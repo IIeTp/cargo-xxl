@@ -33,6 +33,37 @@ int main(void){
     assert(json_is_false(json_object_get(row(data,3),"pdd")));
     assert(json_is_true(json_object_get(row(data,4),"pdd")));
     json_decref(data);
+    char timed[]="Валюта контракта BYN\nВалюта счета: BYN             Начальный баланс: 0.00\n"
+      "29.02.2024 00:01:02 Retail CHN Test WEIXIN*Panduo platform -1 234.50 CNY 01.03.2024 0.00 -450.25\n"
+      "28.02.2024 23:59:59 Credit CHN Test WEIXIN*Pinduoduo 790.00 CNY 01.03.2024 0.00 345.00\n"
+      "28.02.2024 09:59:59 Retail CHN Test WEIXIN*PanduoOther -7.20 CNY 01.03.2024 0.50 -3.00\n"
+      "28.02.2024 01:40:00 Retail CHN Test WEIXIN*Panduo -3 200.00 CNY 01.03.2024 0.00 -1 400.00\n"
+      "28.02.2024 01:40:00 Retail CHN Test WEIXIN*Panduo -13.00 USD 01.03.2024 0.00 -41.20\n"
+      "28.02.2024 24:00:00 Retail CHN Test -1.88 CNY 01.03.2024 0.00 -0.84\n"
+      "28.02.2024 09:61:01 Retail CHN Test -1.88 CNY 01.03.2024 0.00 -0.84\n"
+      "28.02.2024 Retail CHN Test -1.88 CNY 01.03.2024 0.00 -0.84\n"
+      "29.02.2025 09:45:15 Retail CHN Test -1.88 CNY 01.03.2025 0.00 -0.84\n"
+      "28.02.2024 09:45:15 Retail CHN Test -1.88 CNY 01/03.2024 0.00 -0.84\n";
+    assert(cny_parse(timed,&data)==200);
+    assert(json_array_size(json_object_get(data,"rows"))==4);
+    assert(json_integer_value(json_object_get(data,"skipped"))==5);
+    assert(!strcmp(json_string_value(json_object_get(row(data,0),"date")),"2024-02-29"));
+    assert(!strcmp(json_string_value(json_object_get(row(data,0),"posted")),"2024-03-01"));
+    assert(json_integer_value(json_object_get(row(data,0),"cny"))==-123450);
+    assert(json_is_true(json_object_get(row(data,0),"retail")));
+    assert(json_is_true(json_object_get(row(data,0),"pdd")));
+    assert(json_is_true(json_object_get(row(data,1),"pdd")));
+    assert(json_is_false(json_object_get(row(data,1),"retail")));
+    assert(json_integer_value(json_object_get(row(data,1),"byn"))==34500);
+    assert(json_is_false(json_object_get(row(data,2),"pdd")));
+    assert(json_integer_value(json_object_get(row(data,2),"fee"))==50);
+    assert(json_integer_value(json_object_get(row(data,3),"byn"))==-140000);
+    json_decref(data);
+    char other[]="Валюта контракта BYN\nВалюта счёта: USD      Начальный баланс: 1.00\n";
+    char suffix[]="Валюта счета: BYNX\n",mixed[]="Валюта счета: BYN\nВалюта счета: EUR\n";
+    assert(cny_parse(other,&data)==422&&!data);
+    assert(cny_parse(suffix,&data)==422&&!data);
+    assert(cny_parse(mixed,&data)==422&&!data);
     char foreign[]="Валюта счёта\n USD\n",no_account[]="Unknown\n";
     assert(cny_parse(foreign,&data)==422&&!data);
     assert(cny_parse(no_account,&data)==422&&!data);

@@ -148,6 +148,26 @@ class Upgrades(unittest.TestCase):
         self.api("updates",dict(version="1.1.0"),403)
         self.assertFalse(self.server.request.exists())
 
+    def test_container_backup_opt_out_is_explicit_and_versioned(self):
+        done = u.threading.Event()
+        done.set()
+        marker = self.home/"installed.json"
+        skip = self.home/"skip-backup-1.0.0"
+        skip.touch()
+        for container,previous,expected in [(False,"0.9.9",1),(True,None,1),(True,"0.9.9",0),(True,"0.9.9",1)]:
+            u.save(marker,{"version":previous})
+            server=u.Server(self.home,self.app,container)
+            with patch.object(server,"start"),patch.object(u,"backup") as backup:
+                self.assertEqual(server.run(done),0)
+                self.assertEqual(backup.call_count,expected)
+        self.assertFalse(skip.exists())
+        for name,content in [("skip-backup-1.1.0",""),("skip-backup-1.0.0","not empty")]:
+            (self.home/name).write_text(content)
+            u.save(marker,{"version":"0.9.9"})
+            with patch.object(server,"start"),patch.object(u,"backup") as backup:
+                self.assertEqual(server.run(done),0)
+                backup.assert_called_once_with(self.home)
+
     def test_daily_check_and_restart(self):
         with patch.object(u,"latest_release",return_value={"version":"1.0.9"}) as fetch:
             self.server.check(50000)
