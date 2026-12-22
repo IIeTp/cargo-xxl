@@ -1,0 +1,29 @@
+name: Correct release notes
+on:
+  push:
+    branches: [main]
+    paths: [packaging/RELEASE.md]
+permissions:
+  contents: read
+jobs:
+  notes:
+    if: startsWith(github.event.head_commit.message, 'Correct release notes v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Update only the published description if it still matches the previous text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat VERSION)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git log -1 --format=%s)" = "Correct release notes $tag"
+          test "$(git show HEAD^:VERSION)" = "$(cat VERSION)"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
+          test "$(gh release view "$tag" --json body --jq .body)" = "$(git show HEAD^:packaging/RELEASE.md)"
+          gh release edit "$tag" --notes-file packaging/RELEASE.md
