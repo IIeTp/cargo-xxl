@@ -332,7 +332,12 @@ class Server:
             require_existing(self.home/"data")
         prepare_data(self.home/"data", self.app)
         if existing and previous != self.current:
-            backup(self.home)
+            # An operator can opt out for one explicit container upgrade only.
+            skip = self.home/("skip-backup-" + self.current)
+            if self.container and previous and skip.is_file() and skip.stat().st_size == 0:
+                skip.unlink()
+            else:
+                backup(self.home)
         try:
             self.start(self.app)
             save(marker,{"version":self.current})
