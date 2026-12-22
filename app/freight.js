@@ -53,6 +53,7 @@ function priceRow(o){
  const shipping=freight(o),total=totalOf(o,shipping);
  o.cardPrice.textContent=cost===null?'Нет цены в BYN':byn(cost);
  o.cardPrice.classList.toggle('unknown',cost===null);
+ if(currentOrder===o)detailPrice(o);
  o.cardSummary.hidden=total===null&&!refunded(o);
  o.finalPrice.hidden=shipping===null&&!refunded(o);
  o.cardTotal.textContent=total===null?'':byn(total);
@@ -207,7 +208,7 @@ function assignRow(o){
  o.weightDetails=el('div','meta weight-details');
  o.fields.append(o.weightDetails);
  o.loadButton=el('button','order-load');
- o.loadButton.onclick=()=>{orderView.close();loadFor(o)?showLoads(membership[o.id]):loadDialog('assign',[o])};
+ o.loadButton.onclick=()=>closePanel(orderView,()=>loadFor(o)?showLoads(membership[o.id]):loadDialog('assign',[o]));
  o.arrival=el('small','arrival-mark');
  o.row.querySelector('.order').append(o.loadButton,o.arrival);
  const cl=el('label','','Цена, BYN'),p=el('input');

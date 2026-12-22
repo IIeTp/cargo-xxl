@@ -121,9 +121,16 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #clearOrders{width:44px;height:44px;display:grid;place-items:center;padding:0;border:none;background:transparent;color:inherit}
 #orderBatch small{color:var(--inverse-muted);display:block;font-size:12px;text-wrap:balance}
 #groupOrders{color:var(--inverse);border:none;border-radius:10px}
+.parcel-card,#orderView button,#photoView button{-webkit-tap-highlight-color:transparent}
 #orderView{padding:0;border:none;width:min(856px,95vw);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:20px}
 #orderView[open]{display:flex;flex-direction:column}
-.detail-parcel{display:flex;align-items:center;gap:12px;min-width:0}
+.detail-parcel{grid-column:1;grid-row:1;display:flex;align-items:center;gap:12px;min-width:0}
+.detail-nav,.detail-pager{display:contents}
+.detail-nav svg,#detailZoom svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#detailPrice,#detailZoom svg,#closeOrder path:last-child{display:none}
+#detailZoom:disabled{opacity:1;color:var(--muted)}
+#previousOrder{grid-column:2;grid-row:1}
+#nextOrder{grid-column:4;grid-row:1}
 .detail-head{display:grid;grid-template-columns:minmax(0,1fr) 42px 10ch 42px 50px;align-items:center;gap:8px;padding:12px 20px;flex:none;border-bottom:1px solid var(--line)}
 #detailStatus{width:fit-content;max-width:100%;height:44px;padding:0 12px;border:0;background:var(--tone,var(--soft));font:600 14px/1.2 var(--font-ui);white-space:normal}
 #detailStatusNote,#shopFeedback{margin-top:12px;line-height:1.45}
@@ -147,8 +154,8 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #parcelForm .group{margin-top:12px}
 #parcelForm .group button{flex:1}
 #detailStep{min-width:9ch;text-align:center;color:var(--muted);font-size:13px}
-.detail-head button{font:22px/1 var(--font-ui);min-height:42px;width:42px;padding:0;border-color:var(--line)}
-#closeOrder{margin-left:8px}
+.detail-nav button{display:grid;place-items:center;min-height:42px;width:42px;padding:0;border-color:var(--line)}
+#closeOrder{grid-column:5;grid-row:1;margin-left:8px}
 #detailContent{flex:none;padding:22px 24px}
 .detail-info{display:grid;grid-template-columns:clamp(188px,29vh,236px) minmax(0,1fr);grid-template-rows:1fr auto;gap:16px 24px;align-items:center}
 #detailZoom{grid-row:1/3;align-self:start;border-radius:14px;cursor:zoom-in}
@@ -322,15 +329,45 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #groupOrders{padding-inline:10px;font-size:13px}
  #syncSelected,#translateSelected{font-size:13px}
  #orderBatch:has(#syncSelected:not([hidden])){gap:6px}
- .detail-parcel>.dim{display:none}
- .detail-head{padding:10px;gap:5px;grid-template-columns:minmax(0,1fr) 42px 8ch 42px 46px}
- #detailStatus{font-size:12px;padding:0 8px;gap:4px}
- #detailStatus::before{display:none}
- #closeOrder{margin-left:4px}
- #detailStep{min-width:0;font-size:12px}
- #detailContent{padding:14px}
- .detail-info{gap:12px}
- #detailTitle{font-size:17px;line-height:1.22}
+ /* One scroll surface for the entire sheet, including the photograph. */
+ :root:has(#orderView[open]){scrollbar-gutter:auto}
+ #orderView,#photoView{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
+ #orderView{scrollbar-width:none}
+ #orderView::-webkit-scrollbar{display:none}
+ #orderView{--edge:clamp(14px,4.6vw,22px);--bar:calc(68px + env(safe-area-inset-top));overflow:auto;scroll-padding-top:var(--bar);padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+ .detail-head,#detailContent,.detail-info{display:contents}
+ .detail-nav{display:flex;align-items:center;justify-content:space-between;order:-3;position:sticky;top:0;z-index:2;flex:none;height:var(--bar);margin-bottom:calc(-1 * var(--bar));padding:env(safe-area-inset-top) 14px 0;pointer-events:none}
+ .past-photo .detail-nav{background:var(--surface);box-shadow:0 1px var(--line);pointer-events:auto}
+ .detail-nav button{width:44px;height:44px;border:0;border-radius:50%;background:transparent}
+ .detail-pager,#closeOrder{pointer-events:auto;background:#fffffff2;border-radius:var(--radius-pill);box-shadow:0 1px 5px #36231618}
+ .detail-pager{display:flex;align-items:center}
+ #detailStep{min-width:6ch;max-width:40vw;font-size:13px;font-weight:600;color:var(--ink)}
+ #closeOrder{margin:0}
+ #closeOrder path:first-child,.detail-parcel>.dim{display:none}
+ #closeOrder path:last-child{display:block}
+ #detailZoom{order:-2;flex:none;height:50dvh;aspect-ratio:auto;border-radius:0;outline-offset:-3px}
+ #detailZoom img{object-fit:cover}
+ #detailZoom:disabled{height:clamp(136px,23dvh,188px);padding-top:38px;font-size:14px;font-weight:500}
+ #detailZoom:enabled svg{display:block;position:absolute;bottom:14px;right:14px;width:38px;height:38px;padding:9px;color:white;background:#211c186e;border-radius:50%}
+ .detail-parcel,.detail-product,.detail-china,#detailFields,#shopFeedback,#detailStatusNote{flex:none;margin-inline:var(--edge)}
+ .detail-parcel{order:-1;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:12px}
+ #detailPrice{display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap;color:var(--muted);font-size:16px;font-weight:500;line-height:1.2}
+ #detailPrice strong{color:var(--accent);font-size:clamp(23px,6.8vw,30px);letter-spacing:-.035em;font-weight:700}
+ #detailPrice.unknown strong{color:var(--muted);font-size:14px;font-weight:550;letter-spacing:normal}
+ #detailStatus{margin-left:auto;border-radius:var(--radius-pill);font-size:13px;padding:0 12px;gap:6px}
+ #detailTitle{margin-top:7px;font-size:clamp(21px,5.7vw,25px);line-height:1.2;letter-spacing:-.025em;text-wrap:pretty}
+ #detailVariant{margin-block:5px 14px;font-size:15px}
+ .detail-actions{gap:10px}
+ #detailOwner select{font-size:16px}
+ .detail-china{align-self:stretch;margin-top:16px;padding:13px 14px;border-radius:14px}
+ #shopStatus{margin-top:4px}
+ #detailFields{margin-top:6px}
+ #detailFields .cost:has(+[hidden]) :is(strong,.yuan),#detailFields .cost:has(+[hidden])::before{display:none}
+ #photoView{background:#161514;color:white;overflow:hidden}
+ #photoView form,#photoView .zoom-out,#photoLarge{height:100%;margin:0;border-radius:0}
+ #photoView .receipt-title{position:absolute;inset:0 0 auto;z-index:1;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;background:linear-gradient(#0009,transparent)}
+ #photoTitle{font:600 16px/1.35 var(--font-ui);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ #photoView .receipt-title button{border:0;border-radius:var(--radius-pill);background:#ffffff29;color:white;font-size:14px}
  .order-fields .order,.breakdown{gap:8px 12px}
  .breakdown strong{font-size:16px}
 }
@@ -357,15 +394,11 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 @media(max-width:360px){
  #ordersPage #orderSearch{padding-left:10px}
  #ordersPage .order-search svg{display:none}
- .detail-head{grid-template-columns:minmax(0,1fr) 40px 6ch 40px 42px;gap:3px;padding:8px}
- .detail-head button{width:40px}
- #detailStep{min-width:0;font-size:11px}
- #closeOrder{margin:0}
  .detail-china{padding:8px;gap:6px}
  #syncSingle{gap:5px;font-size:13px;padding:6px 8px}
  .detail-china small,#productLink{font-size:12px}
  #shopStatus{font-size:14px}
- #detailStatus{font-size:11px;padding:0 5px}
+ #detailStatus{font-size:12px;padding:0 10px}
  #parcelForm{padding:14px}
  #parcelOptions label{padding-inline:7px}
  #orderStatus span{display:none}

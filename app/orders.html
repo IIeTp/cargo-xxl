@@ -68,13 +68,27 @@
 </section>
 <dialog id="orderView" aria-labelledby="detailTitle">
  <div class="detail-head">
-  <div class="detail-parcel"><span class="dim">Посылка</span><button id="detailStatus" class="tag" aria-haspopup="dialog"></button></div>
-  <button id="previousOrder" aria-label="Предыдущий товар">‹</button><span id="detailStep"></span><button id="nextOrder" aria-label="Следующий товар">›</button>
-  <button id="closeOrder" aria-label="Закрыть">×</button>
+  <div class="detail-nav">
+   <button id="closeOrder" aria-label="Закрыть" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+   <div class="detail-pager">
+    <button id="previousOrder" aria-label="Предыдущий товар"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+    <span id="detailStep" aria-live="polite"></span>
+    <button id="nextOrder" aria-label="Следующий товар"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+   </div>
+  </div>
+  <div class="detail-parcel">
+   <span class="dim">Посылка</span>
+   <div id="detailPrice"><strong></strong><span></span></div>
+   <button id="detailStatus" class="tag" aria-haspopup="dialog"></button>
+  </div>
  </div>
  <div id="detailContent">
   <div class="detail-info">
-   <button id="detailZoom" aria-label="Увеличить фото"><img alt="" width="216" height="216"></button>
+   <button id="detailZoom" aria-label="Увеличить фото" aria-haspopup="dialog">
+    <img alt="" width="216" height="216">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>
+    <span hidden>Нет фото</span>
+   </button>
    <div class="detail-product">
     <h2 id="detailTitle"></h2>
     <p id="detailVariant" class="dim"></p>
