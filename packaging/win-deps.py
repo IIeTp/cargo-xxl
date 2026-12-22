@@ -17,13 +17,13 @@ while files:
     for dll in re.findall(r'DLL Name: ([^\s]+)',headers):
         if dll.lower() in available:
             files.append(available[dll.lower()])
-    if file.parent != source:
-        continue
-    package = subprocess.check_output(['pacman','-Qqo',file],text=True).strip()
-    for path in subprocess.check_output(['pacman','-Qlq',package],text=True).splitlines():
-        p=Path(path)
-        if '/share/licenses/' in path and p.is_file():
-            out=dest/'licenses'/package
-            out.mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(p,out/p.name)
+paths = subprocess.check_output(['pacman','-Ql'],text=True).splitlines()
+packages = {name for name,path in (line.split(' ',1) for line in paths)
+            if path.startswith('/ucrt64/bin/') and Path(path).name.lower() in copied}
+for line in paths:
+    name,path = line.split(' ',1)
+    if name in packages and '/share/licenses/' in path and Path(path).is_file():
+        out=dest/'licenses'/name
+        out.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(path,out/Path(path).name)
 print('Packaged',len(copied),'Windows binaries')

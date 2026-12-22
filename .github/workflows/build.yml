@@ -27,6 +27,16 @@ jobs:
           export PATH="/usr/lib/llvm-19/bin:$PATH"
           make CC=clang test
           for test in tests/test-*.mjs; do node "$test"; done
+      - name: Browser integration against released Chromium extension
+        run: |
+          npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
+          npx playwright install --with-deps chromium firefox
+          curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
+          echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
+          python3 -m zipfile -e /tmp/addon.zip /tmp/addon
+          node tests/test-ledger.cjs
+          node tests/test-parcel-picker.cjs
+          node tests/test-chromium.cjs /tmp/addon
       - uses: actions/upload-artifact@v4
         with:
           name: frontend
@@ -134,3 +144,36 @@ jobs:
           path: dist/
           compression-level: 0
           if-no-files-found: error
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [test, windows-release, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Verify the complete release set
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          cd dist
+          test "$(ls -1 | wc -l)" = 7
+          for arch in amd64 arm64 armv7; do
+            gzip -t "cargo-xxl-container-$arch.tar.gz"
+            unzip -tq "cargo-xxl-linux-$arch.zip"
+          done
+          unzip -tq cargo-xxl-windows-amd64.zip
+          sha256sum *.zip *.tar.gz > SHA256SUMS
+      - name: Publish only after all assets are uploaded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "Cargo XXL $GITHUB_REF_NAME" --notes-file packaging/RELEASE.md
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

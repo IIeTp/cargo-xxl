@@ -20,3 +20,6 @@ __pycache__/
 *.xlsx
 *.bak
 *.pem
+/bundle/
+/firefox/
+*.spec
