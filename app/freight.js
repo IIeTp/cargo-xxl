@@ -39,13 +39,13 @@ function sourceName(o){
 function priceRow(o){
  const cost=valueOfOrder(o),r=debitOf(o),rate=rateFor(o);
  o.price.replaceChildren(el('strong',cost===null?'unknown':'',bankCost(o)||'Нет цены в BYN'),el('b','yuan',yuan(o.amount)));
- if(cost!==null&&o.qty>1)o.price.append(el('small','',unitValue(cost,o.qty,'BYN')));
- if(o.qty>1&&o.amount)o.price.append(el('small','',unitValue(o.amount,o.qty,'CNY')));
- if(rate)o.price.append(el('small','fx','1 ¥ ≈ '+rate+' BYN'));
- o.priceToggle.textContent=sourceName(o)||(r?'Цена снята':'Указать цену');
+ o.priceToggle.textContent=matchesBank(o)?(r?.needsReview?'Проверить списание':'Списано за товар'):cost!==null?'Цена вручную':'Указать цену';
+ o.priceRate.textContent=rate?'Курс 1 ¥ ≈ '+rate+' BYN':r?'Цена снята':'Ввести сумму в BYN';
  o.priceInfo.replaceChildren();
+ if(cost!==null&&o.qty>1)o.priceInfo.append(el('small','',unitValue(cost,o.qty,'BYN')));
+ if(o.qty>1&&o.amount)o.priceInfo.append(el('small','',unitValue(o.amount,o.qty,'CNY')));
  if(r){
-  o.priceInfo.append(el('p','','Банк · '+formatDay(r.date)),el('p','',yuan(-r.cny)+' → '+byn(-r.byn)));
+  o.priceInfo.append(el('p','',(sourceName(o)||'Банк')+' · '+formatDay(r.date)),el('p','',yuan(-r.cny)+' → '+byn(-r.byn)));
   if(r.needsReview)o.priceInfo.append(el('p','pdd-caution','Сумма или дата заказа расходится с выпиской.'));
   if(linkFor(o).kind==='split')o.priceInfo.append(el('p','','Доля товара · '+byn(linkFor(o).share)));
   if(!matchesBank(o))o.priceInfo.append(el('p','','Цена изменена вручную'))
@@ -206,11 +206,10 @@ $('shipment').onsubmit=async e=>{
 };
 function assignRow(o){
  o.weightDetails=el('div','meta weight-details');
- o.fields.append(o.weightDetails);
  o.loadButton=el('button','order-load');
  o.loadButton.onclick=()=>closePanel(orderView,()=>loadFor(o)?showLoads(membership[o.id]):loadDialog('assign',[o]));
  o.arrival=el('small','arrival-mark');
- o.row.querySelector('.order').append(o.loadButton,o.arrival);
+ o.meta.append(o.loadButton,o.arrival);
  const cl=el('label','','Цена, BYN'),p=el('input');
  o.changeOwner=name=>{
   if(name===whoKey(o))return;
@@ -223,8 +222,13 @@ function assignRow(o){
  p.type='text';p.inputMode='decimal';p.autocomplete='off';p.placeholder='—';p.maxLength=14;p.setAttribute('aria-label','Цена BYN · '+o.title);
  cl.append(p);
  const priceDetails=el('details','price-edit');
- o.priceToggle=el('summary');o.priceInfo=el('div','price-info');
- priceDetails.append(o.priceToggle,o.priceInfo,cl);o.price.after(priceDetails);
+ const summary=el('summary'),label=el('span','payment-label');
+ o.priceToggle=el('b');o.priceRate=el('small');o.priceInfo=el('div','price-info');
+ label.append(o.priceToggle,o.priceRate);
+ summary.append(label,o.price);
+ priceDetails.append(summary,o.priceInfo,cl,o.weightDetails);
+ if(!refunded(o))priceDetails.append(o.finalPrice);
+ o.fields.querySelector('.cost').append(priceDetails);
  o.costInput=p;
  p.onchange=()=>{
   const text=p.value.trim(),n=cents(text);

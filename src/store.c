@@ -577,19 +577,33 @@ static int save_pdd(sqlite3 *db,json_t *row,const char *id,bool *changed){
 
 // Called inside the order transaction. Neither the translation nor its flags
 // can be committed separately from a new purchase.
-static int apply_translation(sqlite3 *db,const char *id,const char *title,json_t *fields,bool replace){
+static int apply_translation(sqlite3 *db,const char *id,const char *title,json_t *fields,bool replace,bool manual){
     const char *variant=json_string_value(json_object_get(fields,"variant"));
     if(!field(id,1,64)||!field(title,1,512)||!field(variant,0,512))return 422;
+    if(manual){
+        // Compare with the last displayed values before writing. A cleared variant
+        // is intentional, while an untouched source field can still be imported.
+        sqlite3_stmt *flags=prepare(db,"UPDATE order_localization AS l SET "
+            "title_ru=l.title_ru OR o.title<>?1,variant_ru=l.variant_ru OR o.variant<>?2 "
+            "FROM orders AS o WHERE l.order_id=o.id AND o.id=?3 AND o.cny IS NOT NULL");
+        if(!flags)return 500;
+        sqlite3_bind_text(flags,1,title,-1,SQLITE_STATIC);
+        sqlite3_bind_text(flags,2,variant,-1,SQLITE_STATIC);
+        sqlite3_bind_text(flags,3,id,-1,SQLITE_STATIC);
+        int rc=sqlite3_step(flags);sqlite3_finalize(flags);
+        if(rc!=SQLITE_DONE)return 500;
+    }
     sqlite3_stmt *s=prepare(db,"UPDATE orders SET title=CASE WHEN l.title_ru AND NOT ?4 THEN title ELSE ?1 END,"
         "variant=CASE WHEN l.variant_ru AND NOT ?4 THEN variant ELSE ?2 END FROM order_localization l "
         "WHERE orders.id=?3 AND l.order_id=orders.id AND cny IS NOT NULL");
     if(!s)return 500;
     sqlite3_bind_text(s,1,title,-1,SQLITE_STATIC);sqlite3_bind_text(s,2,variant,-1,SQLITE_STATIC);
-    sqlite3_bind_text(s,3,id,-1,SQLITE_STATIC);sqlite3_bind_int(s,4,replace);
+    sqlite3_bind_text(s,3,id,-1,SQLITE_STATIC);sqlite3_bind_int(s,4,replace||manual);
     int rc=sqlite3_step(s);sqlite3_finalize(s);
     if(rc!=SQLITE_DONE||!sqlite3_changes(db))return 422;
+    if(manual)return 200;
     s=prepare(db,"UPDATE order_localization SET title_ru=1,"
-        "variant_ru=(SELECT variant<>'' FROM orders WHERE id=?1) WHERE order_id=?1");
+        "variant_ru=variant_ru OR (SELECT variant<>'' FROM orders WHERE id=?1) WHERE order_id=?1");
     if(!s)return 500;
     sqlite3_bind_text(s,1,id,-1,SQLITE_STATIC);
     rc=sqlite3_step(s);sqlite3_finalize(s);
@@ -599,7 +613,8 @@ int save_translation(sqlite3 *db,json_t *in,json_t **out){
     const char *id=json_string_value(json_object_get(in,"id")),*title=json_string_value(json_object_get(in,"title"));
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=claim_revision(db,in);
-    if(status==200)status=apply_translation(db,id,title,in,json_is_true(json_object_get(in,"replaceLocalized")));
+    if(status==200)status=apply_translation(db,id,title,in,json_is_true(json_object_get(in,"replaceLocalized")),
+                                            json_is_true(json_object_get(in,"manual")));
     if(status==200)*out=json_pack("{s:I}","version",(json_int_t)(number(in,"version")+1));
     return finish(db,status,out);
 }
@@ -650,7 +665,7 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
             int detail_status=save_pdd(db,row,v[1],&changed);
             if(detail_status!=200){status=detail_status;goto done;}
             if(adding&&translation){
-                int translated=apply_translation(db,v[1],v[2],translation,true);
+                int translated=apply_translation(db,v[1],v[2],translation,true,false);
                 if(translated!=200){status=translated;goto done;}
             }
         }

@@ -6,7 +6,7 @@ const origin='http://127.0.0.1:18770';
 const html=path.resolve(__dirname,'../public/index.html');
 function example(){
  const day='2024-01-31';
- const state={version:1,orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
+ const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
   membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
  const add=(i,title,payment,cny,share,kind,stage='completed')=>{
   const id='240131-'+String(10000000000000+i);
@@ -33,10 +33,13 @@ async function check(engine){
  try{
   const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
   p.setDefaultTimeout(4000);
-  const errors=[];
+  const errors=[],edits=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',r=>{
    const req=r.request(),url=new URL(req.url());
+   if(req.method()==='POST'&&url.origin===origin&&url.pathname==='/api/translation'){
+    edits.push(req.postDataJSON());return r.fulfill({json:{version:2}})
+   }
    if(req.method()==='GET'){
     if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
     if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:example()});
@@ -69,13 +72,20 @@ async function check(engine){
   assert.match(await product.getAttribute('rel'),/noreferrer/);
   assert.ok(await dialog.locator('.finalPrice').isHidden());
   assert.ok(await dialog.locator('.weight-details').isHidden());
+  assert.equal(await el('detailWeight').innerText(),'Нет данных');
+  assert.equal(await el('detailHint').innerText(),'Цена не окончательная');
+  assert.equal(await el('detailPrice').locator('strong').textContent(),'4,51 BYN');
+  assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
   assert.doesNotMatch(await dialog.innerText(),/10,51 BYN|6,00 BYN/);
   assert.equal(await el('detailStep').innerText(),'1 из 2');
   await el('detailZoom').click();await el('photoLarge').click();
   await el('photoView').waitFor({state:'hidden'});
   await el('nextOrder').click();await title('Кубик зелёный');
   assert.equal(await product.getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=900000000102');
-  assert.equal(await dialog.locator('.finalPrice strong').innerText(),'7,50 BYN');
+  assert.equal(await el('detailPrice').locator('strong').textContent(),'7,50 BYN');
+  assert.equal(await el('detailWeight').innerText(),'300 г');
+  assert.match(await el('detailHint').textContent(),/Товар 4,50 BYN.*Доставка 3,00 BYN/);
+  assert.match(await dialog.locator('.payment-value').innerText(),/4,50 BYN/);
   await p.keyboard.press('ArrowLeft');await title('Кубик синий');
   await close();assert.equal(await query.inputValue(),'20.00');
   await rows.nth(1).focus();await p.keyboard.press('Enter');await title('Кубик зелёный');
@@ -107,6 +117,9 @@ async function check(engine){
    if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
    await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);
+   assert.equal(await el('detailPrice').locator('strong').textContent(),'7,50 BYN');
+   assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
+   assert.ok(await el('detailPrice').isVisible());
    if(width<=390){
     const hero=await el('detailZoom').boundingBox();
     assert.ok(hero.x===0&&hero.y===0&&hero.width===width&&hero.height===422,JSON.stringify(hero));
@@ -115,10 +128,9 @@ async function check(engine){
     await dialog.evaluate(d=>d.scrollTop=d.scrollHeight);
     assert.ok(await dialog.evaluate(d=>d.scrollTop>0&&d.clientWidth===innerWidth));
     assert.ok((await el('closeOrder').boundingBox()).y>=0);
-    await dialog.evaluate(d=>d.scrollTop=0);
-    assert.match(await el('detailPrice').innerText(),/4,50 BYN/);
-    assert.match(await el('detailPrice').innerText(),/10,00 ¥/);
-   }else assert.ok(await el('detailPrice').isHidden());
+    if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/order-'+engine.name()+'-'+width+'-bottom.png'});
+    await dialog.evaluate(d=>d.scrollTop=0)
+   }
    if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/order-'+engine.name()+'-'+width+'.png'});
    await close()
   }
@@ -165,6 +177,20 @@ async function check(engine){
   assert.ok(await el('detailZoom').isEnabled());
   await el('detailZoom').tap();await photo.waitFor();
   await p.keyboard.press('Escape');await photo.waitFor({state:'hidden'});await title('Кубик синий');
+  await el('editOrder').tap();await el('itemEditor').waitFor();
+  assert.equal(await el('sourceTitle').innerText(),'PDD');
+  assert.equal(await el('nameDraft').inputValue(),'Кубик синий');
+  if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/order-'+engine.name()+'-editor.png'});
+  await el('nameDraft').fill('Отменённая правка');await p.goBack();
+  await el('itemEditor').waitFor({state:'hidden'});await title('Кубик синий');
+  await el('editOrder').tap();
+  await el('nameDraft').fill('Новый кубик');await el('variantDraft').fill('Синий');
+  await el('keepDraft').tap();await el('itemEditor').waitFor({state:'hidden'});
+  await title('Новый кубик');
+  assert.match(await el('detailVariant').innerText(),/Синий/);
+  assert.deepEqual(edits,[{version:1,id:'240131-10000000000000',manual:true,title:'Новый кубик',variant:'Синий'}]);
+  await el('editOrder').tap();assert.equal(await el('sourceTitle').innerText(),'PDD');
+  await el('cancelDraft').tap();
   await dialog.locator('.order-load').tap();
   await el('freightPage').waitFor();
   assert.equal(await p.evaluate(()=>location.hash),'#freight');

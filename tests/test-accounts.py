@@ -361,13 +361,23 @@ with tempfile.TemporaryDirectory() as work:
         assert marks(user,manual['id'])==(True,False)
         user.update('translation',id=manual['id'],title='Чужой текст',variant='')
         assert marks(user,manual['id'])==(True,False)
+        # Editing just the name must leave the source SKU free to change.
+        user.update('translation',id=manual['id'],title='Lamp',variant='',manual=True)
+        assert marks(user,manual['id'])==(True,False)
         user.update('orders',rows=[dict(manual,action='force',sku='XL',original='新款')])
-        assert user.send('state')['orders'][1][2:4]==['Моя лампа','XL']
+        assert user.send('state')['orders'][1][2:4]==['Lamp','XL']
         user.update('translation',id=manual['id'],title='Ночник',variant='XL',replaceLocalized=True)
         assert marks(user,manual['id'])==(True,True)
         user.update('orders',rows=[dict(manual,action='update',sku='XXL')])
         assert user.send('state')['orders'][1][2:4]==['Ночник','XL']
         assert 'type' not in user.send('state')['pdd'][manual['id']]
+        # A deliberate clear must survive both translation and forced import.
+        user.update('translation',id=manual['id'],title='Ночник',variant='',manual=True)
+        user.update('translation',id=manual['id'],title='Другая',variant='Белая')
+        user.update('orders',rows=[dict(manual,action='force',sku='L',original='改款')])
+        assert user.send('state')['orders'][1][2:6]==['Ночник','','改款','L']
+        assert marks(user,manual['id'])==(True,True)
+        user.update('translation',id=manual['id'],title='Ночник',variant='XL',manual=True)
         admin.send('ai/grant',dict(grantAll=True))
         restored=admin.send('ai/grant',dict(grantAll=False))
         assert {a['login']:a['granted'] for a in restored['admins']}=={'user':True,'later':False}

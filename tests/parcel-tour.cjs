@@ -6,7 +6,7 @@ const out=process.env.PARCEL_TOUR,origin='http://127.0.0.1:18770';
 const code='TEST7000000004';
 const bar=execFileSync('zint',['-b','CODE128','--quietzones','--scale=3','--notext','--filetype=PNG','--direct','-d',code]).toString('base64');
 const names=['Настольная лампа','Беспроводные наушники','Термокружка','Городской рюкзак'];
-const state={version:1,orders:[],saved:{},membership:{},loads:{1:{id:1,name:'Ноябрь',status:'open',created:'2026-11-06 09:00:00'}},recipients:['Анна'],payments:[],delivery:{},ledger:[],pdd:{},bankLinks:{}};
+const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},membership:{},loads:{1:{id:1,name:'Ноябрь',status:'open',created:'2026-11-06 09:00:00'}},recipients:['Анна'],payments:[],delivery:{},ledger:[],pdd:{},bankLinks:{}};
 const items=names.map((title,i)=>{
  const id='261105-'+String(10000000000001+i),date='2026-11-05',photo='sample/'+i+'.png';
  const variant=['Оранжевая · USB-C','Шалфей','Синяя · 450 мл','Бежевый'][i];
