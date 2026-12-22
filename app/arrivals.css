@@ -5,7 +5,6 @@
 #sound[aria-pressed=false]{color:var(--muted)}
 #sound[aria-pressed=true] .mute,#sound[aria-pressed=false] .waves{display:none}
 #testTones{border-top:1px solid var(--line);margin-top:4px;padding-top:12px}
-#testTones label{margin-top:12px}
 #testTones .group{margin-top:8px;gap:6px;flex-wrap:wrap}
 #testTones button{font-size:13px;flex:auto;min-height:44px;padding:6px 9px}
 #soundHint:not(:empty){display:block;color:var(--alert);margin-top:8px}

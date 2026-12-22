@@ -3,7 +3,7 @@ const arrivals=new Map(Object.entries(initialState.arrivals||{}));
 const receiptOf=o=>arrivals.get(parcelKey(o));
 const unknownTracks=new Map();
 let flowMode=false,arrivalScope='active',receiptTab='Waiting',listLimit=40;
-let audioContext=null,soundOn=true,scanningReceipt=false;
+let audioContext=null,currentCue=null,soundOn=true,scanningReceipt=false;
 // Hertz, offset and duration in seconds. Keep both notes of the descending
 // alert above the bass range, even on a small phone speaker.
 const scanTones={
@@ -11,15 +11,7 @@ const scanTones={
  repeat:[[1175,0,.09],[1175,.14,.09]],
  missing:[[932,0,.12],[622,.15,.16]]
 };
-const scanLevels={quiet:.18,medium:.56,loud:.86};
-const scanVolume=$('scanVolume'),volumeKey='cargo.scanVolume';
-try{
- const saved=localStorage.getItem(volumeKey);
- if(Object.hasOwn(scanLevels,saved))scanVolume.value=saved
-}catch{} // A blocked preference store must never block scanning.
-scanVolume.onchange=()=>{
- try{localStorage.setItem(volumeKey,scanVolume.value)}catch{}
-};
+const scanPeak=.86;
 
 function prepareSound(){
  if(!soundOn)return;
@@ -33,7 +25,6 @@ function soundUnavailable(){
  $('soundLabel').textContent='Звук недоступен';
  $('soundHint').textContent='Браузер заблокировал звук. Проверь разрешения и громкость.'
 }
-let currentCue=null;
 function fadeCue(){
  if(!currentCue)return;
  const {output,end}=currentCue;
@@ -51,14 +42,13 @@ function playTone(kind){
  try{
   fadeCue();
   const output=ctx.createGain(),start=ctx.currentTime+.01;
-  const peak=scanLevels[scanVolume.value]??scanLevels.medium;
   output.connect(ctx.destination);
   for(const [hz,delay,duration] of scanTones[kind]){
    const wave=ctx.createOscillator(),envelope=ctx.createGain(),t=start+delay,end=t+duration;
    wave.frequency.value=hz;
    envelope.gain.setValueAtTime(0,t);
-   envelope.gain.linearRampToValueAtTime(peak,t+.006);
-   envelope.gain.setValueAtTime(peak,end-.015);
+   envelope.gain.linearRampToValueAtTime(scanPeak,t+.006);
+   envelope.gain.setValueAtTime(scanPeak,end-.015);
    envelope.gain.linearRampToValueAtTime(0,end);
    wave.connect(envelope);envelope.connect(output);
    wave.start(t);wave.stop(end);

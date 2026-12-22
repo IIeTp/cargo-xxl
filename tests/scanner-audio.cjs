@@ -1,10 +1,10 @@
 // Exercise the real preview buttons. Render to memory, never to a speaker.
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
 module.exports=async function checkScannerAudio(page,browser){
- const results=await page.evaluate(async capture=>{
+ assert.equal(await page.locator('#testTones select, #testTones input[type=range]').count(),0);
+ const results=await page.evaluate(async ()=>{
   const rate=48000,frames=.4*rate;
-  const volume=document.getElementById('scanVolume'),toggle=document.getElementById('sound');
+  const toggle=document.getElementById('sound');
   const press=kind=>document.querySelector('[data-tone="'+kind+'"]').click();
   const context=()=>new OfflineAudioContext(1,frames,rate);
   let audio,now=0;
@@ -35,48 +35,37 @@ module.exports=async function checkScannerAudio(page,browser){
    }
    return ctx
   }
-  async function measure(ctx,save=false){
+  async function measure(ctx){
    const samples=(await ctx.startRendering()).getChannelData(0);
    let peak=0,sum=0,tail=0;
    for(const [i,x] of samples.entries()){
     peak=Math.max(peak,Math.abs(x));sum+=x*x;
     if(i>rate*.08)tail=Math.max(tail,Math.abs(x))
    }
-   return {peak,rms:Math.sqrt(sum/frames),tail,pcm:save&&capture?Array.from(samples,x=>Math.round(x*32767)):undefined}
+   return {peak,rms:Math.sqrt(sum/frames),tail}
   }
-  const initial=volume.value,levels={};
+  const levels={};
   for(const kind of ['new','repeat','missing']){
-   const row=levels[kind]={old:await measure(reference(kind),true)};
-   for(const level of ['quiet','medium','loud']){
-    volume.value=level;volume.dispatchEvent(new Event('change'));
-    press(kind);row[level]=await measure(audio,true)
-   }
+   press(kind);
+   levels[kind]={actual:await measure(audio),old:await measure(reference(kind))}
   }
   press('missing');now=.045;press('repeat');now=.08;press('new');
   const rapid=await measure(audio);
   now=0;press('repeat');now=.045;toggle.click();press('missing');
   const muted=await measure(audio);
-  return {initial,levels,rapid,muted}
- },process.env.GITHUB_EVENT_NAME==='pull_request'&&browser==='chromium');
- const {initial,levels,rapid,muted}=results;
- assert.equal(initial,'medium');
- for(const [kind,row] of Object.entries(levels)){
-  const db=level=>20*Math.log10(row[level].rms/row.old.rms);
-  console.log('Scanner RMS dB vs 1.0.3',browser,kind,'medium',db('medium').toFixed(2),'loud',db('loud').toFixed(2),'peak',row.loud.peak.toFixed(3));
-  assert.ok(row.quiet.rms<row.medium.rms&&row.medium.rms<row.loud.rms);
-  assert.ok(db('medium')>6&&db('loud')>10);
-  assert.ok(row.loud.peak>.8&&row.loud.peak<.9)
+  now=0;toggle.click();press('new');
+  return {levels,rapid,muted,resumed:await measure(audio)}
+ });
+ const {levels,rapid,muted,resumed}=results;
+ for(const [kind,{actual,old}] of Object.entries(levels)){
+  const db=20*Math.log10(actual.rms/old.rms);
+  console.log('Scanner RMS dB vs 1.0.3',browser,kind,db.toFixed(2),'peak',actual.peak.toFixed(3));
+  assert.ok(db>10);
+  assert.ok(Math.abs(actual.peak-.86)<.001)
  }
  assert.ok(rapid.peak>.8&&rapid.peak<.9,'rapid presses must not clip');
  assert.ok(muted.peak>.8&&muted.tail<.0001,'mute cuts short a pending second pulse');
- if(levels.new.old.pcm){
-  const pcm=Object.values(levels).flatMap(row=>['old','medium','loud'].map(level=>row[level].pcm));
-  fs.mkdirSync('/tmp/parcel-tour',{recursive:true});
-  fs.writeFileSync('/tmp/parcel-tour/tones-48k-s16le.pcm',Buffer.from(Int16Array.from(pcm.flat()).buffer))
- }
+ assert.ok(Math.abs(resumed.peak-.86)<.001,'unmuting restores high volume');
  await page.reload();
  await page.locator('main:not([inert])').waitFor();
- const volume=page.locator('#scanVolume');
- assert.equal(await volume.inputValue(),'loud');
- await volume.evaluate(el=>{el.value='medium';el.dispatchEvent(new Event('change'))})
 };
