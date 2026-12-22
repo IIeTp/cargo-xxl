@@ -26,6 +26,10 @@
  <div class="tabs modes group" id="accountTabs">
   <button id="modelTab" aria-pressed="true">Перевод</button><button id="grantsTab" aria-pressed="false">Доступ к модели</button>
  </div>
+ <div id="settingsLoading" hidden role="status">
+  Загружаю настройки…
+  <div aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+ </div>
  <form id="aiForm" autocomplete="off">
   <div id="providerSwitch" hidden><label for="useShared">Подключение</label><select id="useShared"><option value="own">Моя нейросеть</option><option value="shared">Нейросеть суперадминистратора</option></select></div>
   <div id="ownProvider">

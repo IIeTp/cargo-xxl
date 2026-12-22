@@ -54,7 +54,17 @@ button.brand:enabled:hover{color:var(--accent)}
 .account-ident,#translationItem{padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
 .account-ident strong{font-size:18px}
 #accountTabs{margin-bottom:16px}
-#settingsDialog{width:min(640px,96vw)}
+#settingsDialog{
+ --settings-top:max(4svh,50svh - 470px);
+ width:min(640px,96%);margin:var(--settings-top) auto auto;
+ max-height:min(92svh,940px);scrollbar-gutter:stable
+}
+#settingsLoading{font-size:14px;color:var(--muted)}
+#settingsLoading>div{display:grid;gap:18px;margin-top:12px}
+#settingsLoading span{height:var(--field);border-radius:var(--radius-field);background:var(--soft)}
+#settingsLoading span+span{margin-top:18px;position:relative}
+#settingsLoading span+span::before{content:"";position:absolute;top:-21px;left:0;width:26%;height:12px;border-radius:var(--radius-sm);background:var(--soft)}
+#settingsLoading span:last-child{height:124px}
 #aiForm .dim{font-size:13px}
 #logout{flex:none}
 @media(min-width:601px){

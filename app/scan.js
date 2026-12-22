@@ -1,5 +1,4 @@
 const bankCost=o=>info(o).cost?currencyText(info(o).cost,info(o).currency):'';
-const compactScan=window.matchMedia?.('(max-width:820px)');
 let feed=null,tick=null,epoch=0;
 function stop(){
  epoch++;clearTimeout(tick);
@@ -41,6 +40,15 @@ function message(title,text){
  const logo=document.querySelector('.brand svg').cloneNode(true);note.append(logo,el('strong','',title),el('p','',text));$('result').replaceChildren(note)
 }
 function initial(){message('Треков в списке · '+tracks.size,'Отсканируй посылку, проверь имя получателя и введи вес в граммах.')}
+function focusWeight(input){
+ input.focus({preventScroll:true});
+ if(!compactScan?.matches||document.activeElement!==input)return;
+ // Some phones allow an explicit request after the async camera scan. Normal tap-to-type stays enabled.
+ try{window.navigator.virtualKeyboard?.show()}catch{}
+}
+function placeWeightEditor(box,form){
+ box.querySelector(compactScan?.matches?'.scan-summary':'.scan-load').after(form)
+}
 function renderParcel(o){
  const box=el('article','box');box.dataset.id=o.id;const top=el('div','parcel-header'),state=parcelState(o);
  top.append(el('b','',o.tracking),el('span','tag '+state,parcelLabel(state)));box.append(top);
@@ -97,7 +105,12 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  if(reveal&&innerWidth<821)$('result').scrollIntoView({block:'start'});
  if(reveal&&scanned){
   const first=$('result').querySelector('.weigh input:not([readonly])');
-  if(first)first.focus({preventScroll:true})
+  if(first){
+   focusWeight(first);
+   if(compactScan?.matches)requestAnimationFrame(()=>{
+    if(document.activeElement===first)first.form.scrollIntoView({block:'nearest'})
+   })
+  }
  }
 }
 $('searchBox').onsubmit=e=>{
