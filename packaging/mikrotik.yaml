@@ -1,0 +1,24 @@
+name: cargo-xxl
+descr: Cargo XXL
+page: https://github.com/IIeTp/cargo-xxl
+category: productivity
+default-credentials: none
+auto-update: false
+supported-archs:
+  - arm64
+  - arm
+  - x86
+services:
+  cargo:
+    image: ghcr.io/iietp/cargo-xxl:1.0.1
+    ports:
+      - 8777:8777:web
+    volumes:
+      - data:/data
+    environment:
+      - CARGO_ORIGIN=[accessProto]://[accessIP]:[accessPort]
+      - CARGO_EXISTING_ONLY=1
+      - CARGO_PROXY_IP=[networkRouterIP]
+    restart: unless-stopped
+volumes:
+  data:

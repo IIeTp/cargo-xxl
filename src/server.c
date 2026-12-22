@@ -196,10 +196,17 @@ static void route(struct evhttp_request *r,void *arg){
     const char *client=evhttp_find_header(headers,"X-Cargo");
     const char *type=evhttp_find_header(headers,"Content-Type");
     enum evhttp_cmd_type method=evhttp_request_get_command(r);
+    const char *proxy=getenv("CARGO_PROXY_IP");
+    if(proxy){
+        char *peer=NULL;
+        ev_uint16_t port=0;
+        evhttp_connection_get_peer(evhttp_request_get_connection(r),&peer,&port);
+        if(!peer||(strcmp(peer,proxy)&&strcmp(peer,"127.0.0.1"))){fail(r,403);return;}
+    }
     if(!host||!path||strcmp(host,app->host)){fail(r,403);return;}
     // The extension only needs the protocol version, never a copy of the shipment.
     bool health=method==EVHTTP_REQ_GET && !strcmp(path,"/api/health");
-    if(origin && strcmp(origin,app->origin) && !(health && !strncmp(origin,"moz-extension://",16))){
+    if(origin && strcmp(origin,app->origin) && !(health && (!strncmp(origin,"moz-extension://",16)||!strncmp(origin,"chrome-extension://",19)))){
         fail(r,403);return;
     }
     if(health){
@@ -216,6 +223,8 @@ static void route(struct evhttp_request *r,void *arg){
     if(!client||strcmp(client,"8777")){fail(r,403);return;}
     if(strncmp(path,"/api/",5)){fail(r,404);return;}
     const char *op=path+5;
+    bool closed=getenv("CARGO_EXISTING_ONLY")&&!strcmp(getenv("CARGO_EXISTING_ONLY"),"1");
+    if(closed&&(!strcmp(op,"setup")||!strcmp(op,"register"))){fail(r,403);return;}
     bool report=!strcmp(op,"report");
     if(report||!strcmp(op,"login")||!strcmp(op,"logout")||!strcmp(op,"register")||!strcmp(op,"setup")){
         if(method!=EVHTTP_REQ_POST){fail(r,405);return;}
@@ -230,7 +239,8 @@ static void route(struct evhttp_request *r,void *arg){
     }
     Account account={0};
     if(!session_account(app->db,r,&account)){
-        send_response(r,401,"application/json",setup_needed(app->db)?"{\"setup\":true}":"{\"setup\":false}");return;
+        send_response(r,401,"application/json",closed?"{\"setup\":false,\"closed\":true}":
+                      setup_needed(app->db)?"{\"setup\":true}":"{\"setup\":false}");return;
     }
     const char *space=evhttp_find_header(headers,"X-Cargo-Space");
     if((space||method!=EVHTTP_REQ_GET)&&(!space||strcmp(space,account.space))){fail(r,403);return;}

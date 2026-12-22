@@ -1,4 +1,4 @@
-**Windows x64** — распакуйте ZIP и запустите CargoXXL.exe.
+**MikroTik Apps** — шаблон mikrotik.yaml для переноса готовой базы, HTTPS через прокси маршрутизатора и закрытая регистрация. Образ ghcr.io/iietp/cargo-xxl:1.0.1 поддерживает три архитектуры.\n\n**Windows x64** — распакуйте ZIP и запустите CargoXXL.exe.
 
 **Linux** — выберите ZIP для своей архитектуры, установите зависимости по [инструкции](https://github.com/IIeTp/cargo-xxl#linux) и запустите start.sh.
 

@@ -148,6 +148,19 @@ def unpack(archive, target, expected):
         (target/"start.sh").chmod(0o700)
 
 
+def require_existing(folder):
+    db = folder/"cargo.sqlite3"
+    key = folder/"cargo.sqlite3.key"
+    if not db.is_file() or not key.is_file() or key.stat().st_size != 32:
+        raise RuntimeError("Missing database or installation key. Check the data mount.")
+    conn = sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True)
+    try:
+        if conn.execute("SELECT COUNT(*) FROM accounts WHERE super=1").fetchone() != (1,):
+            raise RuntimeError("An existing superadministrator is required")
+    finally:
+        conn.close()
+
+
 def prepare_data(folder, app):
     folder.mkdir(exist_ok=True, mode=0o700)
     db = folder/"cargo.sqlite3"
@@ -315,6 +328,8 @@ class Server:
             raise RuntimeError("Refusing to downgrade the database")
         if (previous or (self.home/"backups").exists()) and not existing:
             raise RuntimeError("Database missing. Restore your backup.")
+        if os.environ.get("CARGO_EXISTING_ONLY") == "1":
+            require_existing(self.home/"data")
         prepare_data(self.home/"data", self.app)
         if existing and previous != self.current:
             backup(self.home)

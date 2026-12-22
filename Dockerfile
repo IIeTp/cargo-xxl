@@ -16,6 +16,7 @@ RUN apt-get update -qq && apt-get install -y --no-install-recommends \
     libsqlite3-0 libevent-2.1-7t64 libjansson4 libsodium23 libcurl4t64 \
     ca-certificates python3 poppler-utils && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data && chown 8777:8777 /data
+LABEL org.opencontainers.image.source="https://github.com/IIeTp/cargo-xxl"
 WORKDIR /app
 COPY --from=build /src/build/cargo ./cargo
 COPY --from=build /src/public/index.html public/index.html

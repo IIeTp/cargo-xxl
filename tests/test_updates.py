@@ -112,6 +112,24 @@ class Upgrades(unittest.TestCase):
     def test_rollback(self):
         self.scenario(True)
 
+    def test_public_instance(self):
+        with patch.dict(os.environ,CARGO_EXISTING_ONLY="1"):
+            with self.assertRaises(RuntimeError):
+                self.server.run(u.threading.Event())
+        self.login()
+        u.stop(self.server.child)
+        u.require_existing(self.db.parent)
+        with patch.dict(os.environ,CARGO_EXISTING_ONLY="1",CARGO_PROXY_IP="192.0.2.1"):
+            self.server.start(self.app)
+            self.assertTrue(self.api("state")["account"]["super"])
+            self.space=self.cookie=""
+            self.assertTrue(self.api("state",expected=401)["closed"])
+            for endpoint in ("register","setup"):
+                self.api(endpoint,dict(login="new-user",password=secrets.token_urlsafe(24)),403)
+        Path(str(self.db)+".key").unlink()
+        with self.assertRaises(RuntimeError):
+            u.require_existing(self.db.parent)
+
     def test_admin_cannot_install(self):
         self.offer()
         self.login()

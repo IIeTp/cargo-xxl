@@ -157,6 +157,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,6 +171,7 @@ jobs:
         run: |
           test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
           python3 packaging/check-archive.py
+          grep -Fq "image: ghcr.io/${GITHUB_REPOSITORY,,}:$(cat VERSION)" packaging/mikrotik.yaml
           cd dist
           test "$(ls -1 | wc -l)" = 7
           for arch in amd64 arm64 armv7; do
@@ -178,10 +180,27 @@ jobs:
           done
           unzip -tq cargo-xxl-windows-amd64.zip
           sha256sum *.zip *.tar.gz > SHA256SUMS
+          (cd ../packaging && sha256sum mikrotik.yaml) >> SHA256SUMS
+      - name: Publish the tested images to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends skopeo
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          version=$(cat VERSION)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$version"
+          for arch in amd64 arm64 armv7; do
+            gzip -dc "dist/cargo-xxl-container-$arch.tar.gz" > "/tmp/$arch.tar"
+            skopeo copy --retry-times 3 --authfile "$HOME/.docker/config.json" "docker-archive:/tmp/$arch.tar" "docker://$image-$arch"
+          done
+          docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64" "$image-armv7"
+          docker buildx imagetools inspect "$image"
       - name: Publish only after all assets are uploaded
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" dist/* packaging/mikrotik.yaml --draft --verify-tag \
             --title "Cargo XXL $GITHUB_REF_NAME" --notes-file packaging/RELEASE.md
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

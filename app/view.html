@@ -84,7 +84,7 @@ Custom one-dimensional reader bundle for Cargo XXL. Minified, uses native Error.
 {{order-filters.js}}
 {{bridge}}
 const response=await fetch('/api/state',{headers:{'X-Cargo':'8777'},cache:'no-store',signal:AbortSignal.timeout(10000)});
-if(response.status===401)return loginPage((await response.json()).setup);
+if(response.status===401)return loginPage(await response.json());
 if(!response.ok)throw new Error('Сервер не вернул заказы');
 const initialState=await response.json();
 const data=initialState.orders;

@@ -13,7 +13,7 @@ async function sendJSON(path,input,headers=authHeaders){
 function gate(which){
  document.querySelector('main').hidden=true;$('gate').hidden=false;$(which).hidden=false
 }
-function loginPage(setup){
+function loginPage({setup,closed=false}){
  gate('loginForm');
  let mode=setup?'setup':'login';
  const password=$('loginPassword'),repeat=$('loginRepeat'),error=$('gateError'),submit=$('loginSubmit'),toggle=$('changeLoginMode');
@@ -27,7 +27,7 @@ function loginPage(setup){
   password.autocomplete=login?'current-password':'new-password';
   $('confirmField').hidden=login;repeat.disabled=login;repeat.required=!login;
   submit.textContent=setup?'Создать суперадминистратора':login?'Войти':'Зарегистрироваться';
-  toggle.hidden=setup;toggle.textContent=login?'Регистрация администратора':'У меня уже есть аккаунт'
+  toggle.hidden=setup||closed;toggle.textContent=login?'Регистрация администратора':'У меня уже есть аккаунт'
  }
  toggle.onclick=()=>{mode=mode==='login'?'register':'login';draw()};
  $('loginForm').onsubmit=async e=>{
