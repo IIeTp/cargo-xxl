@@ -23,7 +23,7 @@
 }
 .parcel-cover .image-missing{display:grid;place-items:center;position:absolute;inset:0;color:var(--muted);font-size:14px}
 .parcel-card>.tag,.parcel-cover>.tag,.parcel-cover>.stage{
- position:absolute;z-index:1;right:12px;top:14px;min-height:30px;padding:3px 10px;border:1px solid #fff9;border-radius:var(--radius-box);
+ white-space:normal;overflow-wrap:anywhere;position:absolute;z-index:1;right:12px;top:14px;min-height:30px;padding:3px 10px;border:1px solid #fff9;border-radius:var(--radius-box);
  background:#fffffff2;font-size:12px;display:inline-flex;align-items:center;line-height:1.25;font-weight:560;box-sizing:border-box;max-width:calc(100% - 24px)
 }
 .parcel-card .tag:not(button),.parcel-cover>.stage{pointer-events:none}
@@ -54,6 +54,10 @@
 }
 .parcel-card .load-photos svg{position:absolute;width:60px;height:60px;inset:0;margin:auto;stroke:var(--muted);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .parcel-card .parcel-info{flex:1}
+.parcel-card .parcel-owner{display:block}
+.parcel-card .parcel-divider{display:none}
+.parcel-card .parcel-info small{line-height:1.45}
+.parcel-card .parcel-info .item-name{margin-bottom:6px}
 .parcel-info small,.load-row small{display:block;font-weight:450;margin-top:4px}
 .parcel-card .load-cost b{color:var(--accent)}
 .parcel-card .load-progress{margin-block:8px 0}

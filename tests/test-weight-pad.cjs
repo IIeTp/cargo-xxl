@@ -101,7 +101,11 @@ async function check(engine){
   const camera=p.locator('#cameraView[open]'),sheet=p.locator('#weightSheet[open]');
   await sheet.waitFor({timeout:12000});
   assert.ok(await camera.isVisible());
-  assert.ok(await camera.evaluate(e=>e.clientHeight>=innerHeight-1&&e.clientWidth>=document.documentElement.clientWidth-1));
+  const frame=await camera.evaluate(e=>{
+   const rect=e.querySelector('video').getBoundingClientRect();
+   return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,innerWidth,innerHeight}
+  });
+  console.log('Live camera',engine.name(),frame);
   assert.ok(await first.evaluate(e=>document.activeElement===e&&e.inputMode==='numeric'));
   const paused=await p.evaluate(()=>window.reads);
   await first.fill('0');await first.press('Enter');
@@ -123,6 +127,8 @@ async function check(engine){
   await p.locator('#closeCamera').tap();
   await camera.waitFor({state:'hidden'});
   assert.equal(await p.evaluate(()=>window.stream.active),false);
+  assert.ok(frame.width>=frame.innerWidth-1&&frame.height>=frame.innerHeight-1&&
+   Math.abs(frame.x)<=1&&Math.abs(frame.y)<=1,JSON.stringify(frame));
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'native numeric input, scan focus, edit, shared track, resize, continuous mode, live pause, retry and resume')
  }finally{await browser.close()}

@@ -1,5 +1,8 @@
 /* Receiving */
-#scanPage .split{align-items:stretch}
+#scanPage .split{align-items:start}
+@media(min-width:821px) and (min-height:740px){
+ #scanPage .scanbox{position:sticky;top:calc(var(--header) + 10px)}
+}
 .scanbox .two{margin:10px 0}
 #scanHint{min-height:40px;margin-bottom:12px;line-height:20px;overflow-wrap:anywhere}
 #searchBox{border-top:1px solid var(--line);padding:16px 0}
@@ -8,8 +11,11 @@
 #cameraView[open]{
  width:min(1100px,96vw);height:min(820px,94dvh);max-width:none;max-height:none;overflow:hidden;padding:0;border:0;background:#171615;color:white
 }
+@media(pointer:coarse){
+ :root{scrollbar-gutter:auto}
+}
 @media(max-width:820px),(pointer:coarse) and (max-height:600px){
- #cameraView[open]{position:fixed;inset:0;margin:0;width:100%;height:100dvh;border-radius:0}
+ #cameraView[open]{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;border-radius:0}
 }
 .lens{position:relative;width:100%;height:100%;overflow:hidden}
 .lens video{display:block;width:100%;height:100%;object-fit:cover}
@@ -23,9 +29,19 @@
 }
 .camera-top{top:0;padding-top:max(16px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(#0009,transparent)}
 #closeCamera{font-size:26px;height:46px;width:46px;border-radius:50%;border:1px solid #fff8;background:#181614aa;color:white;line-height:1;padding:0}
-.camera-bottom{bottom:0;padding-bottom:max(24px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#000a)}
+.camera-bottom{
+ bottom:0;min-height:148px;display:grid;align-content:end;padding-bottom:max(24px,env(safe-area-inset-bottom));
+ background:linear-gradient(transparent,#000a);pointer-events:none
+}
+.scanbox:has(#weightSheet[open]) .camera-bottom{visibility:hidden}
+@media(max-height:500px){
+ .camera-top{padding-block:6px}
+ .camera-bottom{min-height:96px;padding-block:6px}
+ #cameraView #scanEvent{margin-block:0;padding-block:6px}
+ #cameraView #eventDetail{-webkit-line-clamp:1}
+}
 #cameraHint{width:fit-content;margin:auto;text-align:center;padding:10px 14px;border-radius:var(--radius-field);font-size:15px;background:#171615bc}
-#cameraView #scanEvent{max-width:500px;margin:0 auto 12px}
+#cameraView #scanEvent{width:100%;max-width:500px;margin:0 auto 12px}
 #cameraView #scanEvent:not([hidden])+#cameraHint{display:none}
 #weightSheet[open]{
  --vh:var(--visible-height,100dvh);
@@ -39,7 +55,7 @@
 #skipWeight{font-size:14px;padding-inline:10px}
 #weightBody{min-height:0;overflow:auto;overscroll-behavior:contain}
 #weightBody .parcel-card{border:0;border-radius:0;box-shadow:none}
-#weightBody .parcel-cover{max-height:clamp(96px,calc(var(--vh) - 425px),320px);border-radius:0}
+#weightBody .parcel-cover{max-height:clamp(96px,calc(var(--vh) - 425px),380px);border-radius:0}
 #weightBody :is(.meta:not(.scan-summary),.scan-load,details){display:none}
 #weightBody .scan-summary{margin:0;padding-block:10px}
 #weightBody .item-name{min-height:auto;margin:0}

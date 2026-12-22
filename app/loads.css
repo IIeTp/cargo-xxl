@@ -37,6 +37,9 @@
 }
 .load-content{margin-bottom:var(--space)}
 #loadParcels{margin-top:14px}
+#loadParcels:has(.load-parcel:nth-child(5)){
+ max-height:clamp(440px,65svh,840px);overflow:auto;padding:4px;scrollbar-width:thin
+}
 .parcel-info{min-width:0;overflow-wrap:anywhere;line-height:1.35}
 #loadForm{display:grid;gap:14px}
 #loadPrompt{font-size:14px;overflow-wrap:anywhere}
