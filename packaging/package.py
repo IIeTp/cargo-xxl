@@ -14,6 +14,7 @@ if platform.startswith("windows"):
         shutil.copyfile(f,bundle/f)
 else:
     (bundle/"container").unlink()
+(bundle/"platform").write_text(platform)
 shutil.copyfile("README.md",bundle/"README.md")
 Path("dist").mkdir(exist_ok=True)
 with zipfile.ZipFile("dist/cargo-xxl-"+platform+".zip","w",zipfile.ZIP_DEFLATED) as z:

@@ -1,13 +1,14 @@
 if(account?.super&&account.updates){
  const banner=$('updateBanner'),details=$('updateDetails'),button=$('installUpdate');
  const link=$('releaseLink'),summary=$('updateSummary');
- let updateTimer,offered='',waiting=false;
+ let updateTimer,offered='',waiting=false,checking=true;
  async function refresh(){
   try{
    const response=await fetch('/api/updates',{headers:requestHeaders,cache:'no-store',signal:AbortSignal.timeout(6000)});
    if(!response.ok)throw Error();
    const info=await response.json();
    if(waiting&&info.current===offered){location.reload();return}
+   checking=!info.checked;
    offered=info.latest;
    const pending=info.phase==='installing';
    if(!pending&&info.error)waiting=false;
@@ -25,8 +26,9 @@ if(account?.super&&account.updates){
    details.textContent=state;
    banner.hidden=!offered&&!pending&&info.error!=='install'
   }catch{
+   checking=false;
    if(waiting)details.textContent='Ожидаем перезапуска сервера…'
-  }finally{clearTimeout(updateTimer);updateTimer=setTimeout(refresh,waiting||!summary.textContent?2000:60000)}
+  }finally{clearTimeout(updateTimer);updateTimer=setTimeout(refresh,waiting||checking?3000:60000)}
  }
  button.onclick=async()=>{
   if(!offered||waiting||!confirm('Установить Cargo XXL '+offered+'? Сервер создаст резервную копию и перезапустится. Сохраните изменения во всех открытых вкладках.'))return;

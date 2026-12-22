@@ -41,6 +41,11 @@ def installed(path):
 
 
 def platform_asset():
+    if (BASE/"platform").exists():
+        target = (BASE/"platform").read_text().strip()
+        if target in {"windows-amd64","linux-amd64","linux-arm64","linux-armv7"}:
+            return f"cargo-xxl-{target}.zip"
+        raise ValueError("Unsupported installation")
     arch = {"x86_64":"amd64", "amd64":"amd64", "aarch64":"arm64",
             "arm64":"arm64", "armv7l":"armv7"}.get(platform.machine().lower())
     if not arch:
@@ -131,6 +136,8 @@ def unpack(archive, target, expected):
             out.parent.mkdir(parents=True, exist_ok=True)
             with z.open(f) as source, out.open("xb") as dest:
                 shutil.copyfileobj(source,dest)
+    if (target/"platform").exists() and "cargo-xxl-"+(target/"platform").read_text().strip()+".zip" != platform_asset():
+        raise ValueError("Wrong release platform")
     if installed(target) != expected:
         raise ValueError("Unexpected release version")
     for name in (PROGRAM, "public/index.html", "schema.sql", "CargoXXL.exe" if WIN else "launcher.py"):
@@ -231,6 +238,7 @@ class Server:
 
     def start(self, app):
         env = os.environ.copy()
+        env.pop("CARGO_LOCAL_AI",None)
         env["CARGO_UPDATE_STATUS"] = self.status.name
         env.pop("CARGO_UPDATE_REQUEST",None)
         if not self.container:
@@ -304,7 +312,7 @@ class Server:
         previous = load(marker).get("version")
         if previous and version(previous) > version(self.current):
             raise RuntimeError("Refusing to downgrade the database")
-        if previous and not existing:
+        if (previous or (self.home/"backups").exists()) and not existing:
             raise RuntimeError("Database missing. Restore your backup.")
         prepare_data(self.home/"data", self.app)
         if existing and previous != self.current:

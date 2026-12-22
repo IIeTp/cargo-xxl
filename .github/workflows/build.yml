@@ -29,6 +29,7 @@ jobs:
           for test in tests/test-*.mjs; do node "$test"; done
       - name: Browser integration against released Chromium extension
         run: |
+          export HOME=$(mktemp -d)
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
@@ -64,7 +65,9 @@ jobs:
             mingw-w64-ucrt-x86_64-poppler
       - shell: msys2 {0}
         run: |
-          make build/cargo PLATFORM_LIBS=-lws2_32
+          mkdir -p build
+          windres packaging/utf8.rc -O coff -o build/utf8.o
+          make build/cargo PLATFORM_LIBS="build/utf8.o -lws2_32"
           gcc -std=c23 -Iinclude src/cargo.c tests/test_cargo.c -o build/test_cargo
           ./build/test_cargo
           test -f /ucrt64/bin/pdftotext.exe
@@ -137,6 +140,10 @@ jobs:
           python3 packaging/package.py "linux-$ARCH"
           python3 tests/smoke.py container || { docker logs cargo; exit 1; }
           docker stop cargo
+          docker run -d --platform "$PLATFORM" -e CARGO_HOME=/tmp/clean -e CARGO_CHECK_UPDATES=0 \
+            -p 127.0.0.1:8777:8777 -v "$PWD/bundle:/native:ro" --entrypoint /bin/sh --name native "$image" /native/start.sh
+          python3 tests/smoke.py native || { docker logs native; exit 1; }
+          docker stop native
           gzip -1 "$archive"
       - uses: actions/upload-artifact@v4
         with:

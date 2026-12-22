@@ -52,15 +52,15 @@ def smoke(container):
     print("PASS: release startup, empty database, authentication and update permissions")
 
 
-if sys.argv[1]=="container":
-    smoke(True)
+if sys.argv[1] in ("container","native"):
+    smoke(sys.argv[1]=="container")
 else:
     with tempfile.TemporaryDirectory() as home:
-        env=dict(os.environ,CARGO_HOME=home,CARGO_CHECK_UPDATES="0")
+        env=dict(os.environ,CARGO_HOME=str(Path(home)/"Тест"),CARGO_CHECK_UPDATES="0")
         p=subprocess.Popen([str(Path("bundle/CargoXXL.exe").resolve())],env=env)
         try:
             smoke(False)
-            assert (Path(home)/"data/cargo.sqlite3.key").stat().st_size==32
+            assert (Path(home)/"Тест/data/cargo.sqlite3.key").stat().st_size==32
         finally:
             subprocess.run(["taskkill","/PID",str(p.pid),"/T","/F"],check=False)
             p.wait(timeout=10)
