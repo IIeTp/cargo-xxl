@@ -32,7 +32,14 @@
 <input type="file" id="snap" hidden accept="image/*" capture="environment" aria-label="Фото штрихкода"><input type="file" id="gallery" hidden accept="image/*" aria-label="Файл с наклейкой">
 <p id="scanHint" class="dim" role="status">Помести штрихкод целиком в рамку по горизонтали.</p>
 <form id="searchBox"><label for="track">Китайский трек-номер</label><div class="query"><input id="track" type="text" placeholder="Например, JT…" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" required><button id="enterTrack">Найти</button></div></form>
-<details id="testTones"><summary>Проверить звуки</summary><div class="group">
+<details id="testTones"><summary>Громкость и проверка звуков</summary>
+<label for="scanVolume">Громкость сканера</label>
+<select id="scanVolume">
+ <option value="quiet">Тихая</option>
+ <option value="medium" selected>Средняя</option>
+ <option value="loud">Высокая</option>
+</select>
+<div class="group">
  <button data-tone="new">Найдена</button><button data-tone="repeat">Повтор</button><button data-tone="missing">Не найдена</button>
 </div><small id="soundHint" role="status"></small></details>
 </div>
