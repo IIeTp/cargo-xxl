@@ -3,7 +3,7 @@ const arrivals=new Map(Object.entries(initialState.arrivals||{}));
 const receiptOf=o=>arrivals.get(parcelKey(o));
 const unknownTracks=new Map();
 let flowMode=false,arrivalScope='active',receiptTab='Waiting',listLimit=40;
-let audioContext=null,currentCue=null,soundOn=true,scanningReceipt=false;
+let audioContext=null,cueBuffers=null,currentCue=null,soundOn=true,scanningReceipt=false;
 // Hertz, offset and duration in seconds. Keep both notes of the descending
 // alert above the bass range, even on a small phone speaker.
 const scanTones={
@@ -13,12 +13,32 @@ const scanTones={
 };
 const scanPeak=.86;
 
+// Build each entire cue once, before camera capture. During scanning only
+// one source needs to start, even for signals containing two notes.
+function makeCue(ctx,notes){
+ const rate=ctx.sampleRate;
+ const [,offset,length]=notes.at(-1);
+ const buffer=ctx.createBuffer(1,Math.ceil(rate*(offset+length)),rate);
+ const samples=buffer.getChannelData(0);
+ for(const [hz,delay,duration] of notes){
+  const start=Math.round(rate*delay),count=Math.round(rate*duration);
+  for(let i=0;i<count;i++){
+   const envelope=Math.min(1,i/(rate*.006),(count-1-i)/(rate*.015));
+   samples[start+i]=scanPeak*envelope*Math.sin(2*Math.PI*hz*i/rate)
+  }
+ }
+ return buffer
+}
 function prepareSound(){
  if(!soundOn)return;
  try{
   const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!audioContext||audioContext.state==='closed'){currentCue=null;audioContext=new Audio()}
+  if(!audioContext||audioContext.state==='closed'){
+   currentCue=null;cueBuffers=null;
+   audioContext=new Audio({latencyHint:'balanced'})
+  }
   if(audioContext.state!=='running')audioContext.resume().catch(soundUnavailable)
+  if(!cueBuffers)cueBuffers=Object.fromEntries(Object.entries(scanTones).map(([kind,notes])=>[kind,makeCue(audioContext,notes)]))
  }catch{soundUnavailable()}
 }
 function soundUnavailable(){
@@ -38,22 +58,14 @@ function fadeCue(){
 function playTone(kind){
  if(!soundOn)return;
  prepareSound();
- const ctx=audioContext;if(!ctx)return;
+ const ctx=audioContext,buffer=cueBuffers?.[kind];if(!ctx||!buffer)return;
  try{
   fadeCue();
-  const output=ctx.createGain(),start=ctx.currentTime+.01;
-  output.connect(ctx.destination);
-  for(const [hz,delay,duration] of scanTones[kind]){
-   const wave=ctx.createOscillator(),envelope=ctx.createGain(),t=start+delay,end=t+duration;
-   wave.frequency.value=hz;
-   envelope.gain.setValueAtTime(0,t);
-   envelope.gain.linearRampToValueAtTime(scanPeak,t+.006);
-   envelope.gain.setValueAtTime(scanPeak,end-.015);
-   envelope.gain.linearRampToValueAtTime(0,end);
-   wave.connect(envelope);envelope.connect(output);
-   wave.start(t);wave.stop(end);
-   currentCue={output,end}
-  }
+  const source=ctx.createBufferSource(),output=ctx.createGain();
+  source.buffer=buffer;source.connect(output);output.connect(ctx.destination);
+  const start=ctx.currentTime+.02;
+  source.start(start);
+  currentCue={output,end:start+buffer.duration}
  }catch{soundUnavailable()}
 }
 $('sound').onclick=()=>{

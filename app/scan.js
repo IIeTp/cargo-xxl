@@ -10,11 +10,18 @@ function returnResult(){
  sheet.close();
  $('weighPanel').append($('result'))
 }
+// Leave the preview running, but keep pixel readback and barcode decoding
+// out of the short playback window. A suspended audio clock must not block scans.
+function scheduleFrame(interval=150){
+ const remaining=currentCue&&audioContext.state==='running'?currentCue.end-audioContext.currentTime:0;
+ if(remaining>0)interval=Math.max(interval,Math.ceil(remaining*1000)+5);
+ if(interval)tick=setTimeout(readFrame,interval);else readFrame()
+}
 function resumeCamera(){
  if(!sheet.open||sheet.hasAttribute('aria-busy'))return;
  returnResult();
  $('track').value='';initial();
- if(readFrame)tick=setTimeout(readFrame,150)
+ if(readFrame)scheduleFrame()
 }
 function weightViewport(){
  if(!sheet.open||!window.visualViewport)return;
@@ -244,9 +251,9 @@ $('live').onclick=async()=>{
     consecutive=0;candidate='';
     if(++blanks>=3)held=''
    }
-   if(token===epoch&&!sheet.open)tick=setTimeout(step,150)
+   if(token===epoch&&!sheet.open)scheduleFrame()
   };
-  readFrame=step;step()
+  readFrame=step;scheduleFrame(0)
  }catch{if(token===epoch){stop();$('scanHint').textContent='Нет доступа к камере в этом браузере. Нажми «Сделать фото» или выбери файл из галереи.'}}
 };
 window.addEventListener('pagehide',stop);

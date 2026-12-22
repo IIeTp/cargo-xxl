@@ -12,7 +12,9 @@ module.exports=async function checkScannerAudio(page,browser){
    constructor(){
     audio=context();
     this.destination=audio.destination;
-    this.createOscillator=()=>audio.createOscillator();
+    this.sampleRate=rate;
+    this.createBuffer=(...args)=>audio.createBuffer(...args);
+    this.createBufferSource=()=>audio.createBufferSource();
     this.createGain=()=>audio.createGain()
    }
    get currentTime(){return now}
@@ -48,7 +50,14 @@ module.exports=async function checkScannerAudio(page,browser){
     if(i>=3)click=Math.max(click,Math.abs(x-3*samples[i-1]+3*samples[i-2]-samples[i-3]));
     if(i>rate*.08)tail=Math.max(tail,Math.abs(x))
    }
-   return {peak,rms:Math.sqrt(sum/frames),tail,click,burst:Math.sqrt(maxPower/block)}
+   // Count full cycles in two 40 ms windows to check the audible pattern.
+   const cycles=start=>{
+    const from=Math.round(start*rate);
+    let n=0;
+    for(let i=from;i<from+Math.round(.04*rate);i++)if(samples[i-1]<=0&&samples[i]>0)n++;
+    return n
+   };
+   return {peak,rms:Math.sqrt(sum/frames),tail,click,burst:Math.sqrt(maxPower/block),first:cycles(.04),second:cycles(.20)}
   }
   const levels={};
   for(const kind of ['new','repeat','missing']){
@@ -64,6 +73,10 @@ module.exports=async function checkScannerAudio(page,browser){
  },rate);
  for(const rate of [44100,48000]){
   const {levels,rapid,muted,resumed}=await render(rate);
+  const {new:found,repeat,missing}=levels;
+  assert.ok(found.actual.first>60&&found.actual.second===0,'one high chime');
+  assert.ok(repeat.actual.first>44&&Math.abs(repeat.actual.first-repeat.actual.second)<=1,'two equal pulses');
+  assert.ok(missing.actual.first>missing.actual.second&&missing.actual.second>20,'descending alert');
   const cues=Object.values(levels).map(row=>row.actual);
   for(const [kind,{actual,old}] of Object.entries(levels)){
    const db=20*Math.log10(actual.rms/old.rms);
