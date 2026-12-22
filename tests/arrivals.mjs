@@ -11,11 +11,15 @@ export async function checkArrivals(parseHTML,base,request,read){
   return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x264','-depth','8','rgba:-'],{input:png})
  };
  const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*264*4,255);
- let pixels=first,stops=0,tick,offline=false;
- const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:pixels}}})};
+ let pixels=first,stops=0,tick,offline=false,now=1,busyUntil=0;
+ const overlap=[];
+ const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){
+  if(now<busyUntil)overlap.push(Math.round(1000*(busyUntil-now)));
+  return {data:pixels}
+ }})};
  const create=document.createElement.bind(document);
  document.createElement=tag=>tag==='canvas'?canvas:create(tag);
- const calls=[],notes=[];
+ const calls=[],cues=[];
  const navigator={mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){stops++}}]})}};
  const vid=$('video');
  Object.defineProperties(vid,{videoWidth:{value:800},videoHeight:{value:600},clientWidth:{value:800},clientHeight:{value:600}});
@@ -26,12 +30,20 @@ export async function checkArrivals(parseHTML,base,request,read){
  vid.play=async()=>{};
  window.scrollTo=()=>{};
  window.AudioContext=class{
-  state='running';currentTime=1;
-  createOscillator(){return {frequency:{},connect(){},stop(){},start(t){notes.push([this.frequency.value,t])}}}
+  state='running';sampleRate=48000;
+  get currentTime(){return now}
+  createBuffer(channels,size,rate){
+   const samples=new Float32Array(size);
+   return {duration:size/rate,getChannelData:()=>samples}
+  }
+  createBufferSource(){return {connect(){},start(t){
+   busyUntil=t+this.buffer.duration;
+   cues.push(this.buffer)
+  }}}
   createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}}}
  };
  const sandbox=vm.createContext({document,window,navigator,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,innerWidth:1000,
-  location:new URL(base+'/#arrivals'),setTimeout:cb=>{tick=cb;return 5},clearTimeout:()=>{tick=null},
+  location:new URL(base+'/#arrivals'),setTimeout:(cb,ms)=>{tick=()=>{now+=ms/1000;return cb()};return 5},clearTimeout:()=>{tick=null},
   fetch:(path,opts)=>{
    if(path==='/api/arrivals'){
     if(offline)throw Error('offline');
@@ -54,9 +66,9 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal($('weighPanel').hidden,true);
  assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
  await $('live').onclick();
- assert.equal(notes.length,0);
+ assert.equal(cues.length,0);
  await frame(first,5);
- assert.equal(calls.length,1);assert.equal(notes.length,1);assert.equal(notes[0][0],1568);
+ assert.equal(calls.length,1);assert.equal(cues.length,1);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
  assert.equal($('eventKind').textContent,'Посылка прибыла');
  assert.equal(pending(),1,'receiving the shared tracking number removes both purchases');
@@ -64,17 +76,19 @@ export async function checkArrivals(parseHTML,base,request,read){
  await frame(blank,1);await frame(first,2);assert.equal(calls.length,1);
  await frame(blank,3);await frame(first,4);
  assert.equal($('eventKind').textContent,'Уже отмечена');
- assert.deepEqual(notes.slice(1).map(n=>n[0]),[1175,1175]);
+ assert.equal(cues.length,2);assert.notEqual(cues[0],cues[1]);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
  await frame(missing,5);
- assert.deepEqual(notes.slice(3).map(n=>n[0]),[932,622]);
+ assert.equal(cues.length,3);assert.equal(new Set(cues).size,3);
  assert.equal($('eventKind').textContent,'Трек не найден');
  assert.equal($('showUnknown').textContent,'Не найдены · 1');
  assert.equal(calls.length,2);
  await frame(second,2);
+ assert.equal(cues[3],cues[0],'reuse the first cue when another parcel arrives');
  assert.equal($('arrivalCount').textContent,'Прибыло 2 из 2');
  assert.equal(pending(),0);
  assert.equal($('leftCount').textContent,'Всё на месте');
+ assert.deepEqual(overlap,[],'camera frame read during scanner cue (ms remaining)');
  assert.equal(stops,0);
  await $('live').onclick();assert.equal(stops,1);
  const received=await read();
@@ -90,7 +104,9 @@ export async function checkArrivals(parseHTML,base,request,read){
  $('weighMode').onclick();$('track').value='YT000002';$('searchBox').onsubmit(event);
  assert.ok(!(await read()).arrivals.YT000002,'lookup only');
  pixels=second;
- await $('live').onclick();await frame(second);
+ await $('live').onclick();
+ // The manual lookup above is still playing when the camera opens.
+ await frame(second,2);
  assert.equal(stops,1);assert.equal($('lens').hidden,false);
  assert.equal($('weightSheet').open,true);assert.equal($('cameraView').open,true);
  assert.equal(tick,null,'decoder must be paused during weighing');
@@ -101,10 +117,11 @@ export async function checkArrivals(parseHTML,base,request,read){
  await frame(blank,3);await frame(second,2);
  assert.equal($('weightSheet').open,true);
  assert.equal($('eventKind').textContent,'Уже отмечена');
- assert.equal(notes.at(-1)[0],1175);
- $('flowMode').onclick();$('sound').onclick();const n=notes.length;
+ assert.equal(cues.at(-1),cues[1],'the weighing and continuous modes use the same repeat signal');
+ assert.deepEqual(overlap,[],'resuming immediately after skipping weight must respect the cue');
+ $('flowMode').onclick();$('sound').onclick();const n=cues.length;
  $('track').value='yt-000 001';await $('searchBox').onsubmit(event);
- assert.equal(notes.length,n);assert.equal($('eventKind').textContent,'Уже отмечена');
+ assert.equal(cues.length,n);assert.equal($('eventKind').textContent,'Уже отмечена');
  offline=true;
  await $('live').onclick();await frame(second);
  assert.equal($('eventKind').textContent,'Нет подтверждения');assert.equal($('lens').hidden,true);
