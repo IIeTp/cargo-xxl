@@ -192,9 +192,8 @@ function renderDetail(l){
  for(const items of boxes){
   const {card:row,desc,body}=shipmentCard(items,group,'load-parcel');
   const parcel=items[0],state=parcelState(parcel);
-  if(state!=='archived')desc.append(el('small',arrivedOrder(parcel)?'arrival-mark':'',
-   state==='arrived'?('Прибыла · '+receiptTime(receiptOf(parcel))):
-   state==='transit'&&!parcel.tracking?'Без трека':parcelLabels[state]));
+  if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
+  if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
   if(items.some(o=>estimatedGrams.has(o)))desc.append(el('small','','Вес рассчитан предварительно'));
   const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
   if(open){

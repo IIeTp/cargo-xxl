@@ -11,6 +11,7 @@ async function check(engine){
   const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
   p.setDefaultTimeout(5000);
   const errors=[],writes=[];
+  let rejectNext=false;
   p.on('pageerror',e=>errors.push(e.message));
   const ids=['261105-10000000000001','261105-10000000000002'];
   const orders=ids.map((id,i)=>['2026-11-05 13:15:00',id,'Тест '+i,'','PDD','',1,2350,'ZTO',track,'sample/1.png']);
@@ -21,7 +22,10 @@ async function check(engine){
    if(url.origin!==origin)return r.abort();
    if(url.pathname==='/')return r.fulfill({path:path.resolve(__dirname,'../public/index.html'),contentType:'text/html; charset=utf-8'});
    if(url.pathname==='/api/state'){
-    if(req.method()==='PUT'){writes.push(req.postDataJSON().changes);state.version++}
+    if(req.method()==='PUT'){
+     if(rejectNext){rejectNext=false;return r.fulfill({status:422,json:{}})}
+     writes.push(req.postDataJSON().changes);state.version++
+    }
     return r.fulfill({json:state})
    }
    if(url.pathname==='/api/arrivals'&&req.postDataJSON().tracking===track)
@@ -71,8 +75,56 @@ async function check(engine){
   await p.locator('#flowMode').tap();await scan();await p.locator('#scanEvent').waitFor();
   assert.equal(await inputs.count(),0);assert.equal(writes.length,1);
   assert.equal((await requests()).length,2);
+  // A real MediaStream, with generated labels instead of camera hardware.
+  await p.setViewportSize({width:390,height:844});
+  await p.locator('#weighMode').tap();
+  await p.evaluate(async data=>{
+   const label=new Image();label.src=data;await label.decode();
+   const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1600;
+   const ctx=canvas.getContext('2d');
+   window.reads=0;
+   const getPixels=CanvasRenderingContext2D.prototype.getImageData;
+   CanvasRenderingContext2D.prototype.getImageData=function(...args){
+    window.reads++;return getPixels.apply(this,args)
+   };
+   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+    window.stream=canvas.captureStream(12);
+    const paint=()=>{
+     if(!window.stream.active)return;
+     ctx.fillStyle='white';ctx.fillRect(0,0,900,1600);
+     ctx.drawImage(label,100,700,700,200);requestAnimationFrame(paint)
+    };
+    paint();return window.stream
+   }}})
+  },'data:image/png;base64,'+label.toString('base64'));
+  await p.locator('#live').tap();
+  const camera=p.locator('#cameraView[open]'),sheet=p.locator('#weightSheet[open]');
+  await sheet.waitFor({timeout:12000});
+  assert.ok(await camera.isVisible());
+  assert.ok(await camera.evaluate(e=>e.clientHeight>=innerHeight-1&&e.clientWidth>=document.documentElement.clientWidth-1));
+  assert.ok(await first.evaluate(e=>document.activeElement===e&&e.inputMode==='numeric'));
+  const paused=await p.evaluate(()=>window.reads);
+  await first.fill('0');await first.press('Enter');
+  assert.match(await sheet.locator('.statusline').first().innerText(),/больше нуля/);
+  rejectNext=true;
+  await first.fill('125');await first.press('Enter');
+  await sheet.getByText('Повторить',{exact:true}).waitFor();
+  assert.equal(await first.inputValue(),'125');
+  assert.ok(await p.evaluate(()=>window.stream.active));
+  await submit.tap();
+  await p.waitForFunction(()=>document.activeElement===document.querySelectorAll('.weigh input')[1]);
+  assert.equal(writes.at(-1)[ids[0]].grams,125);
+  assert.equal(await p.evaluate(()=>window.reads),paused,'decoding is paused even when retrying');
+  await inputs.last().fill('260');await inputs.last().press('Enter');
+  await sheet.waitFor({state:'hidden'});
+  assert.equal(writes.at(-1)[ids[1]].grams,260);
+  await p.waitForFunction(n=>window.reads>=n+4,paused);
+  assert.ok(await camera.isVisible()&&!await sheet.isVisible(),'same label stays suppressed');
+  await p.locator('#closeCamera').tap();
+  await camera.waitFor({state:'hidden'});
+  assert.equal(await p.evaluate(()=>window.stream.active),false);
   assert.deepEqual(errors,[]);
-  console.log('PASS',engine.name(),'native numeric input, scan focus, edit, shared track, resize, continuous mode')
+  console.log('PASS',engine.name(),'native numeric input, scan focus, edit, shared track, resize, continuous mode, live pause, retry and resume')
  }finally{await browser.close()}
 }
 (async()=>{for(const engine of [chromium,firefox])await check(engine)})().catch(err=>{console.error(err);process.exitCode=1});

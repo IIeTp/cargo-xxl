@@ -29,7 +29,7 @@
 #cameraView #scanEvent:not([hidden])+#cameraHint{display:none}
 #weightSheet[open]{
  --vh:var(--visible-height,100dvh);
- position:fixed;inset:var(--visible-top,0px) 0 auto;margin:auto;top:calc(var(--visible-top,0px) + var(--vh) / 2);
+ position:fixed;inset-inline:0;bottom:auto;margin:auto;top:calc(var(--visible-top,0px) + var(--vh) / 2);
  transform:translateY(-50%);width:min(380px,calc(100% - 24px));display:flex;flex-direction:column;
  padding:0;max-height:calc(var(--vh) - 24px);overflow:hidden
 }

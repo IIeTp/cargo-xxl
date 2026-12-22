@@ -20,7 +20,11 @@ function weightViewport(){
  if(!sheet.open||!window.visualViewport)return;
  const {offsetTop,height}=window.visualViewport;
  sheet.style.setProperty('--visible-top',offsetTop+'px');
- sheet.style.setProperty('--visible-height',height+'px')
+ sheet.style.setProperty('--visible-height',height+'px');
+ // The keyboard may resize the visual viewport after focus has already moved.
+ if(sheet.contains(document.activeElement)&&document.activeElement.matches('.weigh input')){
+  document.activeElement.form.scrollIntoView({block:'nearest'})
+ }
 }
 window.visualViewport?.addEventListener('resize',weightViewport);
 window.visualViewport?.addEventListener('scroll',weightViewport);
