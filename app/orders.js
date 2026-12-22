@@ -9,10 +9,19 @@ function unitValue(n,qty,cur){
  const value=(Math.round(n/qty)/100).toFixed(2).replace('.',',');
  return (n%qty?'≈ ':'')+value+(cur==='CNY'?' ¥':' '+cur)+' / шт.'
 }
-function previewPhoto(img,o,onMissing){
- img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
- img.onerror=()=>{img.onerror=onMissing||(()=>{img.alt='Нет фото'});img.src=o.url};
- img.src=o.thumb
+function previewPhoto(o){
+ const zoom=$('detailZoom'),img=zoom.querySelector('img'),missing=zoom.querySelector('span');
+ const full=window.matchMedia?.('(max-width:600px)').matches;
+ const unavailable=()=>{
+  img.hidden=zoom.disabled=true;missing.hidden=false;
+  zoom.setAttribute('aria-label','Нет фото')
+ };
+ img.alt=o.title;img.decoding='async';img.referrerPolicy='no-referrer';
+ img.hidden=zoom.disabled=false;missing.hidden=true;
+ zoom.setAttribute('aria-label','Увеличить фото');
+ if(!o.path)return unavailable();
+ img.onerror=()=>{img.onerror=unavailable;img.src=full?o.thumb:o.url};
+ img.src=full?o.url:o.thumb
 }
 function checkCorner(input){
  const corner=el('span','check');corner.append(input);return corner
@@ -35,23 +44,65 @@ function shipmentCard(group,list,cls){
  body.append(desc);card.append(cover,body);
  return {card,desc,body}
 }
-const orderView=$('orderView'),grid=$('rows');
+const orderView=$('orderView'),photoView=$('photoView'),grid=$('rows');
 let currentOrder=null,shownOrders=[],orderStatus='allOrders',filterWho='',namesKey;
 // A statement can include returns and archived items hidden by the gallery.
 let detailList=null;
 const detailOrders=()=>detailList??shownOrders;
+// Keep the order and its filtered list in memory. History only records the
+// two levels of the viewer, never parcel data or one entry per arrow click.
+const panelHistory=typeof history!=='undefined'&&history.pushState;
+let lastDetail=null,leavingPanel=false,afterDetail=null;
+function openPanel(dialog){
+ if(dialog.open)return;
+ if(panelHistory&&history.state?.panel!==dialog.id)history.pushState({panel:dialog.id},'');
+ dialog.showModal()
+}
+function closePanel(dialog,after=null){
+ if(leavingPanel||!dialog.open)return;
+ if(panelHistory&&history.state?.panel===dialog.id){
+  leavingPanel=true;afterDetail=after;history.back()
+ }else{
+  dialog.close();after?.()
+ }
+}
+for(const dialog of [orderView,photoView]){
+ dialog.oncancel=e=>{e.preventDefault();closePanel(dialog)}
+}
+photoView.querySelector('form').onsubmit=e=>{e.preventDefault();closePanel(photoView)};
+if(panelHistory)window.addEventListener('popstate',e=>{
+ const next=e.state?.panel;
+ const after=afterDetail;
+ afterDetail=null;leavingPanel=false;
+ if(photoView.open&&next!==photoView.id)photoView.close();
+ if(next===orderView.id||next===photoView.id){
+  // Forward may restore either level, including a jump over the order.
+  if(!lastDetail||lastDetail.url!==location.href)return;
+  if(!orderView.open)showOrder(lastDetail.order,lastDetail.list,true);
+  if(next===photoView.id&&!photoView.open)zoomOrder(currentOrder)
+ }else if(orderView.open)orderView.close();
+ after?.()
+});
 function zoomOrder(o){
  $('photoTitle').textContent=o.title;
  const full=$('photoLarge');full.alt=o.title;full.onerror=()=>{full.onerror=null;full.src=o.thumb};full.src=o.url;
- $('photoView').showModal()
+ openPanel(photoView)
 }
 function restoreFields(){
  if(!currentOrder)return;
  currentOrder.fields.hidden=true;currentOrder.row.append(currentOrder.fields);
  $('detailOwner').replaceChildren();currentOrder=null
 }
-function showOrder(o,list=null){
+function detailPrice(o){
+ const price=$('detailPrice');
+ price.hidden=o.amount===null;
+ price.querySelector('strong').textContent=o.cardPrice.textContent;
+ price.querySelector('span').textContent=yuan(o.amount);
+ price.classList.toggle('unknown',o.cardPrice.classList.contains('unknown'))
+}
+function showOrder(o,list=null,restoring=false){
  restoreFields();currentOrder=o;detailList=list;
+ if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
  $('detailVariant').textContent=o.caption;
  const link=$('productLink'),hasProduct=/^[1-9]\d{0,31}$/.test(o.goodsId);
@@ -64,8 +115,7 @@ function showOrder(o,list=null){
  $('shopStatus').dataset.stage=o.stage||'';
  $('shopFeedback').hidden=true;$('shopFeedback').textContent='';
  refreshDetailStatus(o);
- const image=$('detailZoom').querySelector('img');
- image.alt=o.title;previewPhoto(image,o);
+ detailPrice(o);previewPhoto(o);
  $('detailZoom').onclick=()=>zoomOrder(o);
  if(o.recipient){
   renderWeightDetails(o);
@@ -75,7 +125,7 @@ function showOrder(o,list=null){
  }
  $('detailFields').append(o.fields);o.fields.hidden=false;
  orderView.scrollTop=$('detailContent').scrollTop=0;
- if(!orderView.open)orderView.showModal()
+ if(restoring)orderView.showModal();else openPanel(orderView)
 }
 function stepOrder(delta){
  const items=detailOrders(),i=items.indexOf(currentOrder);
@@ -91,7 +141,8 @@ function stepOrder(delta){
 }
 $('previousOrder').onclick=()=>stepOrder(-1);
 $('nextOrder').onclick=()=>stepOrder(1);
-$('closeOrder').onclick=()=>orderView.close();
+$('closeOrder').onclick=()=>closePanel(orderView);
+orderView.onscroll=()=>orderView.classList.toggle('past-photo',orderView.scrollTop>=$('detailZoom').offsetHeight-64);
 orderView.onclose=()=>{
  if(orderView.open)return;
  restoreFields();detailList=null
@@ -138,7 +189,7 @@ for(const o of orders){
    el('span',o.amount===null?'tag cancel':'tag',o.amount===null?'Отменён':refunded(o)?'Возвращено':'Оплачен'));
  if(o.tracking){
   const trackBtn=el('button','link openParcel',o.tracking);
-  trackBtn.onclick=()=>{orderView.close();switchPage('Scan');lookup(o.tracking)};
+  trackBtn.onclick=()=>closePanel(orderView,()=>{switchPage('Scan');lookup(o.tracking)});
   tracking.append(el('small','',o.carrier||'Трек-номер'),trackBtn)
  }else if(o.amount!==null)tracking.append(el('small','',[o.carrier,'Без трека'].filter(Boolean).join(' · ')));
  const meta=el('div','order');meta.append(order,tracking);

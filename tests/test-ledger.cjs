@@ -105,7 +105,16 @@ async function check(engine){
    const fit=await p.evaluate(()=>[document.documentElement,document.getElementById('statementRows'),...document.querySelectorAll('.ledger-item>span')].every(e=>e.scrollWidth<=e.clientWidth+1));
    assert.ok(fit,engine.name()+' '+width);
    if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
-   await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');await close()
+   await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');
+   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);
+   if(width<=390){
+    const hero=await el('detailZoom').boundingBox();
+    assert.ok(hero.y===0&&hero.width>=width-20&&Math.abs(hero.height-Math.min(width,422))<=1,JSON.stringify(hero));
+    assert.match(await el('detailPrice').innerText(),/4,50 BYN/);
+    assert.match(await el('detailPrice').innerText(),/10,00 ¥/);
+   }else assert.ok(await el('detailPrice').isHidden());
+   if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/order-'+engine.name()+'-'+width+'.png'});
+   await close()
   }
   await el('goOrders').click();
   const cards=p.locator('#rows .card:visible');
@@ -116,6 +125,32 @@ async function check(engine){
   assert.ok(Math.abs(await footerTop(unweighed)-await footerTop(measured))<1);
   await p.locator('#rows .card:visible .photo').first().click();
   assert.equal(await el('detailStep').innerText(),'1 из 21');await close();
+  await p.setViewportSize({width:390,height:844});
+  await el('orderSearch').fill('товар');
+  const cover=cards.nth(8).locator('.photo'),photo=el('photoView'),url=p.url();
+  await cover.evaluate(e=>e.scrollIntoView({block:'center'}));
+  const listY=await p.evaluate(()=>scrollY);
+  assert.ok(listY>0);
+  await cover.tap();await dialog.waitFor();
+  await el('nextOrder').tap();
+  const selected=await el('detailTitle').innerText();
+  await el('detailZoom').tap();await photo.waitFor();
+  assert.equal(p.url(),url);
+  await p.goBack();await photo.waitFor({state:'hidden'});await title(selected);
+  await p.goBack();await dialog.waitFor({state:'hidden'});
+  assert.equal(p.url(),url);
+  assert.equal(await el('orderSearch').inputValue(),'товар');
+  assert.ok(Math.abs((await p.evaluate(()=>scrollY))-listY)<2,'gallery scroll');
+  await p.goForward();await title(selected);
+  await p.goForward();await photo.waitFor();
+  await el('photoLarge').tap();await photo.waitFor({state:'hidden'});await title(selected);
+  await close();assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
+  await el('orderSearch').fill('Кубик синий');
+  await cards.first().locator('.photo').tap();await dialog.waitFor();
+  await dialog.locator('.order-load').tap();
+  await el('freightPage').waitFor();
+  assert.equal(await p.evaluate(()=>location.hash),'#freight');
+  assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'ledger photos, fallback, split, refund, search, dialog, zoom, keyboard, touch, scroll and gallery independence')
  }finally{await browser.close()}
