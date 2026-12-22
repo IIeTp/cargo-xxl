@@ -469,6 +469,40 @@ if(account){
   if(!batch.length){if(skipped)notify('Все выбранные товары уже переведены.');return}
   proposals.clear();pos=applied=0;previewItem();dialog.showModal()
  }
+ const editor=$('itemEditor'),editForm=$('editForm'),draftName=$('nameDraft'),draftVariant=$('variantDraft');
+ const editError=$('editError');
+ $('editOrder').onclick=()=>{
+  const o=currentOrder;
+  $('sourceTitle').textContent=o.original;
+  $('sourceVariant').textContent=o.sku||'Не указан';
+  draftName.value=o.title;draftVariant.value=o.variant;
+  editError.textContent='';
+  editor.showModal();
+  editor.querySelector('.edit-scroll').scrollTop=0
+ };
+ $('sourceCopy').onclick=()=>copyOrderText($('sourceCopy'),[currentOrder.original,currentOrder.sku].filter(Boolean).join('\n'),editor.querySelector('.source-block'));
+ editor.oncancel=e=>{if(editForm.inert)e.preventDefault()};
+ $('cancelDraft').onclick=editor.querySelector('.editor-dismiss').onclick=()=>editor.close();
+ editForm.onsubmit=async e=>{
+  e.preventDefault();
+  if(editForm.inert)return;
+  const o=currentOrder;
+  const read=(input,old)=>input.value===old?old:input.value.trim().replace(/[\t\r\n]+/g,' ');
+  const title=read(draftName,o.title),variant=read(draftVariant,o.variant);
+  if(!title.trim()){editError.textContent='Укажи название товара.';draftName.focus();return}
+  if(title===o.title&&variant===o.variant){editor.close();return}
+  editForm.inert=true;editError.textContent='';$('keepDraft').textContent='Сохраняю…';
+  try{
+   await queue;
+   if(pending||conflict){editError.textContent='Проверь сохранение предыдущих изменений.';return}
+   const result=await postAccount('translation',{version,id:o.id,title,variant,manual:true});
+   version=result.version
+  }catch(err){
+   editError.textContent=err.message==='422'?'Проверь название и характеристики товара.':failAccount(err);
+   return
+  }finally{editForm.inert=false;$('keepDraft').textContent='Сохранить'}
+  updateOrderText(o,title,variant);editor.close()
+ };
  $('translateOrder').onclick=()=>translate([currentOrder],true);
  $('translateSelected').hidden=false;
  $('translateSelected').onclick=()=>translate(actual.filter(o=>o.selected));

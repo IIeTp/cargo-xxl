@@ -53,7 +53,7 @@ const detailOrders=()=>detailList??shownOrders;
 // two levels of the viewer, never parcel data or one entry per arrow click.
 const panelHistory=typeof history!=='undefined'&&typeof history.pushState==='function'?history:null;
 const viewerId=Date.now(); // Entries left by a page reload have no matching in-memory order.
-let lastDetail=null,leavingPanel=false,afterDetail=null;
+let lastDetail=null,leavingPanel=false,afterDetail=null,listScroll=0;
 function openPanel(dialog,restoring=false){
  if(dialog.open)return;
  if(!restoring)panelHistory?.pushState({viewerId,panel:dialog.id},'');
@@ -78,7 +78,7 @@ if(panelHistory)window.addEventListener('popstate',e=>{
  afterDetail=null;leavingPanel=false;
  // Browser Back can bypass the native cancel event of a nested editor.
  if(orderView.open&&!photoView.open&&!next){
-  const editor=document.querySelector('#parcelDialog[open],#translateDialog[open]');
+  const editor=document.querySelector('#parcelDialog[open],#translateDialog[open],#itemEditor[open]');
   if(editor){
    panelHistory.pushState({viewerId,panel:orderView.id},'');
    if(editor.requestClose)editor.requestClose();
@@ -102,17 +102,78 @@ function zoomOrder(o,restoring=false){
 }
 function restoreFields(){
  if(!currentOrder)return;
+ currentOrder.meta.prepend(currentOrder.track);
+ currentOrder.fields.prepend(currentOrder.meta);
  currentOrder.fields.hidden=true;currentOrder.row.append(currentOrder.fields);
  $('detailOwner').replaceChildren();currentOrder=null
 }
 function detailPrice(o){
- const price=$('detailPrice');
- price.hidden=o.amount===null;
- price.querySelector('strong').textContent=o.cardPrice.textContent;
+ const price=$('detailPrice'),hint=$('detailHint'),weight=$('detailWeight');
+ price.hidden=hint.hidden=true;
+ if(o.amount===null)return;
+ const cost=valueOfOrder(o),charge=freight(o),g=weightOf(o);
+ const total=billable(o)?totalOf(o,charge):null;
+ const main=price.querySelector('strong'),sum=total??cost;
+ main.textContent=sum===null?'Нет цены в BYN':(sum/100).toFixed(2).replace('.',',');
+ if(sum!==null)main.append(el('small','',' BYN'));
+ price.hidden=false;
+ price.setAttribute('aria-label',total===null?'Цена товара':'Итого с доставкой');
  price.querySelector('span').textContent=yuan(o.amount);
- price.classList.toggle('unknown',o.cardPrice.classList.contains('unknown'))
+ price.classList.toggle('unknown',sum===null);
+ weight.textContent=g?grams(g):'Нет данных';
+ weight.classList.toggle('absent',!g);
+ recipientAvatar(whoKey(o),$('detailAvatar'));
+ if(!billable(o))return;
+ hint.hidden=false;
+ hint.classList.toggle('final',total!==null);
+ if(total===null){
+  hint.textContent=!g?'Цена не окончательная':charge===null?'Доставка ещё не рассчитана':'Доставка '+byn(charge);
+  return
+ }
+ const part=(label,value)=>{
+  const box=el('span','',label+' ');
+  box.append(el('b','',byn(value)));return box
+ };
+ hint.replaceChildren(part('Товар',cost),el('span','plus','+'),part('Доставка',charge))
+}
+async function copyOrderText(button,text,fallback){
+ try{
+  await navigator.clipboard.writeText(text);
+  button.classList.add('copied');
+  setTimeout(()=>button.classList.remove('copied'),1500)
+ }catch{
+  const range=document.createRange(),selection=window.getSelection();
+  range.selectNodeContents(fallback);selection.removeAllRanges();selection.addRange(range)
+ }
+}
+$('numberCopy').onclick=()=>copyOrderText($('numberCopy'),currentOrder.id,$('numberCopy').querySelector('span'));
+function orderCaption(o){
+ return [o.variant,o.qty+' шт.'].filter(Boolean).join(' · ')
+}
+function updateOrderText(o,title,variant){
+ o.titleRu||=title!==o.title;o.variantRu||=variant!==o.variant;
+ o.title=title;o.variant=variant;o.caption=orderCaption(o);
+ const name=o.row.querySelector('.card-name');
+ name.title=name.textContent=title;
+ o.row.querySelector('.card-meta').textContent=o.caption;
+ o.row.querySelector('.photo').setAttribute('aria-label','Открыть карточку · '+title);
+ o.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);
+ o.input.setAttribute('aria-label','Выбрать · '+title);
+ o.costInput.setAttribute('aria-label','Цена BYN · '+title);
+ for(const box of [o.recipient.box,$('detailOwner')]){
+  box.querySelector('select').setAttribute('aria-label','Получатель · '+title);
+  box.querySelector('input').setAttribute('aria-label','Новое имя · Получатель · '+title)
+ }
+ $('detailTitle').textContent=title;
+ $('detailVariant').textContent=o.caption;
+ $('detailZoom').querySelector('img').alt=title;
+ labelParcel(o.badge,o);update();refreshDetailStatus(o);refreshStatement();
+ renderPeople();renderLoads();refreshArrivalScope()
 }
 function showOrder(o,list=null,restoring=false){
+ // Firefox may restore a different scroll position when leaving a nested photo.
+ // Keep the list position from the first open, also when paging through products.
+ if(panelHistory&&!orderView.open)listScroll=window.scrollY;
  restoreFields();currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
@@ -123,6 +184,13 @@ function showOrder(o,list=null,restoring=false){
  else link.removeAttribute('href');
  $('syncSingle').hidden=$('syncPdd').hidden||o.amount===null;
  $('translateOrder').hidden=!initialState.account||o.amount===null;
+ $('editOrder').hidden=$('translateOrder').hidden;
+ $('detailDate').textContent=formatDay(o.date.slice(0,10));
+ $('detailTime').textContent=o.date.slice(11,16);
+ $('numberCopy').classList.remove('copied');
+ $('numberCopy').querySelector('span').textContent='№ '+o.id;
+ $('detailTrack').append(o.track);
+ $('detailShipment').append(o.meta);
  $('shopStatus').textContent=chinaStatus(o);
  $('shopStatus').dataset.stage=o.stage||'';
  $('shopFeedback').hidden=true;$('shopFeedback').textContent='';
@@ -157,7 +225,8 @@ $('closeOrder').onclick=()=>closePanel(orderView);
 orderView.onscroll=()=>orderView.classList.toggle('past-photo',orderView.scrollTop>=$('detailZoom').offsetHeight-64);
 orderView.onclose=()=>{
  if(orderView.open)return;
- restoreFields();detailList=null
+ restoreFields();detailList=null;
+ if(panelHistory&&lastDetail?.url===location.href&&window.scrollY!==listScroll)window.scrollTo(0,listScroll)
 };
 orderView.onkeydown=e=>{
  if(e.target.matches('select,input,textarea'))return;
@@ -176,7 +245,7 @@ for(const o of orders){
  }
  const body=el('div','card-content'),title=el('button','card-name',o.title);
  title.title=o.title;
- o.caption=[o.variant,o.qty+' шт.'].filter(Boolean).join(' · ');
+ o.caption=orderCaption(o);
  const prices=el('div','cardcost'),goods=el('div'),total=el('div');
  o.cardSummary=total;total.hidden=o.amount===null;
  o.cardPrice=el('strong','','—');o.cardTotal=el('strong','','—');o.priceNote=el('small','','Отменён');
@@ -191,25 +260,20 @@ for(const o of orders){
  china.append(el('span','','Китай'),el('b','',chinaStatus(o,true)));
  body.append(title,el('p','card-meta',o.caption),china,prices,o.end);
  const fields=el('div','order-fields');o.fields=fields;fields.hidden=true;
- if(o.title!==o.original||o.variant!==o.sku){
+ if((!initialState.account||o.amount===null)&&(o.title!==o.original||o.variant!==o.sku)){
   const details=el('details');details.append(el('summary','','Текст заказа'),el('p','',o.original),el('p','',o.sku));
   fields.append(details)
  }
- const date=o.date.slice(0,10).split('-').reverse().join('.');
- const order=el('div','order-info'),tracking=el('div','tracking');
- order.append(el('b','',date+' · '+o.date.slice(11,16)),el('small','','№ '+o.id),
-   el('span',o.amount===null?'tag cancel':'tag',o.amount===null?'Отменён':refunded(o)?'Возвращено':'Оплачен'));
- if(o.tracking){
-  const trackBtn=el('button','link openParcel',o.tracking);
-  trackBtn.onclick=()=>closePanel(orderView,()=>{switchPage('Scan');lookup(o.tracking)});
-  tracking.append(el('small','',o.carrier||'Трек-номер'),trackBtn)
- }else if(o.amount!==null)tracking.append(el('small','',[o.carrier,'Без трека'].filter(Boolean).join(' · ')));
- const meta=el('div','order');meta.append(order,tracking);
+ const code=[o.carrier,o.tracking||'Без трека'].filter(Boolean).join(' · ');
+ o.track=el(o.tracking?'button':'span',o.tracking?'openParcel':'',code);
+ if(o.tracking)o.track.onclick=()=>closePanel(orderView,()=>{switchPage('Scan');lookup(o.tracking)});
+ const meta=el('div','order');o.meta=meta;meta.append(o.track);
+ if(o.amount===null)meta.append(el('span','tag cancel','Отменён'));
  const breakdown=el('div','breakdown'),cost=el('div','cost'),final=el('div','finalPrice');
  o.finalPrice=final;final.hidden=o.amount===null;
  if(refunded(o))final.classList.add('refund-price');
- o.price=el('div');o.ex=el('div');
- if(o.amount===null){o.price.textContent='—';o.ex.textContent='—'}
+ o.price=el('span','payment-value');o.ex=el('div');
+ if(o.amount===null){o.price.textContent='—';o.ex.textContent='—';breakdown.hidden=true}
  cost.append(o.price);final.append(o.ex);breakdown.append(cost,final);fields.append(meta,breakdown);
  r.append(photo,pick,o.badge,body,fields);
  r.onclick=e=>{
