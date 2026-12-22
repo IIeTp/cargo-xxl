@@ -42,7 +42,7 @@ static bool master_key(sqlite3 *db,unsigned char *key){
     if(!file)return false;
     int fd=open(file,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     struct stat st;
-    bool ok=fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode) 
+    bool ok=fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode)
 #ifndef _WIN32
         &&!(st.st_mode&077)
 #endif

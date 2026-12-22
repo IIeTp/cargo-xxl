@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import socket
 import sqlite3
 import tempfile
@@ -154,6 +153,21 @@ class Upgrades(unittest.TestCase):
             self.server.upgrade()
         self.assertEqual(self.server.child.pid,old)
         self.assertEqual(self.api("updates")["error"],"install")
+
+    def test_github_assets(self):
+        digest="a"*64
+        asset={"name":u.platform_asset(),"size":512,"digest":"sha256:"+digest}
+        release={"tag_name":"v1.2.0","assets":[{"name":"other-platform.zip"},asset]}
+        with patch.object(u,"fetch",return_value=io.BytesIO(json.dumps(release).encode())) as fetch:
+            data=u.latest_release(u.platform_asset())
+            fetch.assert_called_once_with("https://api.github.com/repos/IIeTp/cargo-xxl/releases/latest")
+            self.assertEqual(data["sha256"],digest)
+            self.assertEqual(data["version"],"1.2.0")
+        for invalid in [dict(release,tag_name="v1.2.1-rc"),dict(release,prerelease=True),
+                        dict(release,assets=[dict(asset,digest=None)])]:
+            with patch.object(u,"fetch",return_value=io.BytesIO(json.dumps(invalid).encode())):
+                with self.assertRaises(ValueError):
+                    u.latest_release(u.platform_asset())
 
     def test_unsafe_path(self):
         archive=io.BytesIO()

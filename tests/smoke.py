@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from synthetic_pdf import statement_pdf
 
 cookie = ""
 space = ""
@@ -17,8 +18,11 @@ def call(path, body=None, status=200):
     headers = {"Content-Type":"application/json","X-Cargo":"8777","Cookie":cookie}
     if space:
         headers["X-Cargo-Space"]=space
+    pdf=isinstance(body,bytes)
+    if pdf:
+        headers["Content-Type"]="application/pdf"
     try:
-        c.request("POST" if body else "GET","/api/"+path,json.dumps(body) if body else None,headers)
+        c.request("POST" if body else "GET","/api/"+path,body if pdf else json.dumps(body) if body else None,headers)
         r=c.getresponse()
         raw=r.read()
         assert r.status==status,(path,r.status)
@@ -45,11 +49,13 @@ def smoke(container):
     state=call("state")
     assert not state["orders"] and state["account"]["super"]
     space=state["account"]["space"]
+    document=statement_pdf("31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50","WEIXIN*Panduo")
+    assert len(call("statement",document)["rows"])==1
     info=call("updates")
     assert info["container"]==container and not info["installable"]
     assert info["current"]==Path("VERSION").read_text().strip()
     call("updates",dict(version="99.0.0"),403)
-    print("PASS: release startup, empty database, authentication and update permissions")
+    print("PASS: release startup, empty database, PDF, authentication and update permissions")
 
 
 if sys.argv[1] in ("container","native"):

@@ -8,7 +8,7 @@ if(account?.super&&account.updates){
    if(!response.ok)throw Error();
    const info=await response.json();
    if(waiting&&info.current===offered){location.reload();return}
-   checking=!info.checked;
+   checking=info.enabled&&!info.checked;
    offered=info.latest;
    const pending=info.phase==='installing';
    if(!pending&&info.error)waiting=false;
@@ -16,7 +16,7 @@ if(account?.super&&account.updates){
    button.disabled=waiting;
    link.hidden=!offered;
    link.href='https://github.com/IIeTp/cargo-xxl/releases/tag/v'+offered;
-   const state=pending?'Сохраняем резервную копию и обновляем сервер…':
+   const state=!info.enabled?'Проверка обновлений отключена':pending?'Сохраняем резервную копию и обновляем сервер…':
     info.error==='install'?'Установить обновление не удалось. Сохранена прежняя версия.':
     info.error==='check'?'Проверить обновления не удалось. Следующая попытка через сутки.':
     offered?'Доступна версия '+offered+(info.container?'. Обновите образ, сохранив том с данными.':''):

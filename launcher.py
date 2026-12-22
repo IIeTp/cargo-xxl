@@ -202,7 +202,8 @@ class Server:
         self.status = home/"update-status.json"
         self.request = home/"update.request"
         self.cache = home/("container-check.json" if container else "release-check.json")
-        self.meta = load(self.cache)
+        self.enabled = os.environ.get("CARGO_CHECK_UPDATES") != "0"
+        self.meta = load(self.cache) if self.enabled else {}
         self.child = None
         self.port = int(os.environ.get("CARGO_PORT","8777"))
         self.origin = os.environ.get("CARGO_ORIGIN",f"http://127.0.0.1:{self.port}")
@@ -219,7 +220,7 @@ class Server:
         allowed = bool(latest and self.asset and self.asset == self.meta.get("asset")
                        and phase == "idle" and not self.meta.get("failed"))
         save(self.status,dict(current=self.current,latest=latest,phase=phase,container=self.container,
-                              installable=allowed,checked=self.meta.get("checked",0),
+                              enabled=self.enabled,installable=allowed,checked=self.meta.get("checked",0),
                               error=error or ("check" if self.meta.get("failed") else "")))
         return allowed
 
@@ -241,7 +242,7 @@ class Server:
         env.pop("CARGO_LOCAL_AI",None)
         env["CARGO_UPDATE_STATUS"] = self.status.name
         env.pop("CARGO_UPDATE_REQUEST",None)
-        if not self.container:
+        if self.enabled and not self.container:
             env["CARGO_UPDATE_REQUEST"] = self.request.name
         self.child = subprocess.Popen([str(app/PROGRAM),"data/cargo.sqlite3",
                                       (app/"public/index.html").as_posix(),str(self.port)],
@@ -320,13 +321,12 @@ class Server:
         try:
             self.start(self.app)
             save(marker,{"version":self.current})
-            enabled = os.environ.get("CARGO_CHECK_UPDATES") != "0"
             while not finished.wait(1):
                 if self.child.poll() is not None:
                     return self.child.returncode or 1
-                if enabled:
+                if self.enabled:
                     self.check(int(time.time()))
-                if not self.container and self.request.exists():
+                if self.enabled and not self.container and self.request.exists():
                     self.upgrade()
                     save(marker,{"version":self.current})
         finally:

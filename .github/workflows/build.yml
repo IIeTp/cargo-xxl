@@ -169,6 +169,7 @@ jobs:
       - name: Verify the complete release set
         run: |
           test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          python3 packaging/check-archive.py
           cd dist
           test "$(ls -1 | wc -l)" = 7
           for arch in amd64 arm64 armv7; do

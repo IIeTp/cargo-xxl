@@ -245,10 +245,12 @@ static void route(struct evhttp_request *r,void *arg){
     if(db!=app->db)sqlite3_close(db);
 }
 
+#ifndef _WIN32
 static void shutdown_signal(evutil_socket_t fd,short events,void *arg){
     (void)fd;(void)events;
     event_base_loopexit(arg,NULL);
 }
+#endif
 static char *load_page(const char *file){
     FILE *f=fopen(file,"rb");
     if(!f)return NULL;

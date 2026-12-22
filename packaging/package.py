@@ -1,5 +1,4 @@
 """Write a ZIP from CI build outputs in a fresh staging directory."""
-import os
 from pathlib import Path
 import shutil
 import sys
