@@ -10,7 +10,7 @@ supported-archs:
   - x86
 services:
   cargo:
-    image: ghcr.io/iietp/cargo-xxl:1.0.1
+    image: ghcr.io/iietp/cargo-xxl:stable
     ports:
       - 8777:8777:web
     volumes:

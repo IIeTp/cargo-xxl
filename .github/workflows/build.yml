@@ -162,7 +162,11 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   publish:
-    if: github.ref_type == 'tag'
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref_type == 'tag' ||
+       (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')))
+    concurrency: cargo-xxl-release
     needs: [test, windows-release, linux]
     runs-on: ubuntu-24.04
     permissions:
@@ -179,9 +183,19 @@ jobs:
           path: dist
       - name: Verify the complete release set
         run: |
-          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          tag="v$(cat VERSION)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          else
+            test "$(git log -1 --format=%s)" = "Release $tag"
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+            existing=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+            test -z "$existing" || test "$existing" = "$GITHUB_SHA"
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           python3 packaging/check-archive.py
-          grep -Fq "image: ghcr.io/${GITHUB_REPOSITORY,,}:$(cat VERSION)" packaging/mikrotik.yaml
+          grep -Fq "image: ghcr.io/${GITHUB_REPOSITORY,,}:stable" packaging/mikrotik.yaml
           cd dist
           test "$(ls -1 | wc -l)" = 7
           for arch in amd64 arm64 armv7; do
@@ -211,6 +225,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* packaging/mikrotik.yaml --draft --verify-tag \
-            --title "Cargo XXL $GITHUB_REF_NAME" --notes-file packaging/RELEASE.md
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release create "$RELEASE_TAG" dist/* packaging/mikrotik.yaml --draft --target "$GITHUB_SHA" \
+            --title "Cargo XXL $RELEASE_TAG" --notes-file packaging/RELEASE.md
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+
+      - name: Point MikroTik Apps at the published multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create -t "$repo:stable" "$repo:$(cat VERSION)"
+          docker buildx imagetools inspect "$repo:stable"
