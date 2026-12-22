@@ -106,8 +106,12 @@ async function check(engine){
    return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,innerWidth,innerHeight}
   });
   console.log('Live camera',engine.name(),frame);
-  assert.ok(await first.evaluate(e=>document.activeElement===e&&e.inputMode==='numeric'));
+  // The earlier gallery scan already weighed the first item. The next one must get focus.
+  assert.ok(await first.evaluate(e=>e.readOnly&&e.value==='420'));
+  assert.ok(await inputs.last().evaluate(e=>document.activeElement===e&&e.inputMode==='numeric'));
   const paused=await p.evaluate(()=>window.reads);
+  await submit.tap();
+  assert.ok(await first.evaluate(e=>!e.readOnly&&document.activeElement===e));
   await first.fill('0');await first.press('Enter');
   assert.match(await sheet.locator('.statusline').first().innerText(),/больше нуля/);
   rejectNext=true;
