@@ -1,7 +1,48 @@
 const bankCost=o=>info(o).cost?currencyText(info(o).cost,info(o).currency):'';
-let feed=null,tick=null,epoch=0;
+const camera=$('cameraView'),sheet=$('weightSheet');
+let feed=null,tick=null,epoch=0,readFrame=null;
+function cameraTitle(){
+ $('cameraTitle').textContent=flowMode?$('arrivalCount').textContent:'Сканирование с весом'
+}
+function returnResult(){
+ if(!sheet.open)return;
+ sheet.removeAttribute('aria-busy');$('skipWeight').disabled=false;$('weightBody').inert=false;
+ sheet.close();
+ $('weighPanel').append($('result'))
+}
+function resumeCamera(){
+ if(!sheet.open||sheet.hasAttribute('aria-busy'))return;
+ returnResult();
+ $('track').value='';initial();
+ if(readFrame)tick=setTimeout(readFrame,150)
+}
+function weightViewport(){
+ if(!sheet.open||!window.visualViewport)return;
+ const {offsetTop,height}=window.visualViewport;
+ sheet.style.setProperty('--visible-top',offsetTop+'px');
+ sheet.style.setProperty('--visible-height',height+'px')
+}
+window.visualViewport?.addEventListener('resize',weightViewport);
+window.visualViewport?.addEventListener('scroll',weightViewport);
+function showWeight(){
+ clearTimeout(tick);
+ $('weightBody').append($('result'));
+ $('weightTitle').textContent='Взвешивание';
+ $('skipWeight').textContent=$('result').querySelector('.weigh input:not([readonly])')?'Пропустить':'Продолжить';
+ sheet.showModal();weightViewport();$('weightBody').scrollTop=0
+}
+$('skipWeight').onclick=resumeCamera;
+sheet.oncancel=e=>{e.preventDefault();resumeCamera()};
+$('closeCamera').onclick=()=>{stop();$('scanHint').textContent=helpText};
+camera.oncancel=e=>{e.preventDefault();$('closeCamera').click()};
+
 function stop(){
- epoch++;clearTimeout(tick);
+ epoch++;clearTimeout(tick);readFrame=null;
+ returnResult();
+ if(camera.open){
+  camera.close();
+  $('live').after($('scanEvent'))
+ }
  if(feed)feed.getTracks().forEach(t=>t.stop());
  feed=null;frame=null;$('video').srcObject=null;$('lens').hidden=true;$('liveText').textContent=flowMode?'Начать сканирование':'Сканировать камерой';
 }
@@ -47,14 +88,17 @@ function focusWeight(input){
  try{window.navigator.virtualKeyboard?.show()}catch{}
 }
 function placeWeightEditor(box,form){
- box.querySelector(compactScan?.matches?'.scan-summary':'.scan-load').after(form)
+ box.querySelector(camera.open||compactScan?.matches?'.scan-summary':'.scan-load').after(form)
 }
 function renderParcel(o){
- const box=el('article','box');box.dataset.id=o.id;const top=el('div','parcel-header'),state=parcelState(o);
- top.append(el('b','',o.tracking),el('span','tag '+state,parcelLabel(state)));box.append(top);
- const product=el('div','product'),link=el('a'),img=el('img');link.href=o.source;link.rel='noreferrer noopener';link.target='_blank';img.width=104;img.height=104;img.alt=o.title;previewPhoto(img,o);link.append(img);
- const desc=el('div');desc.append(el('h2','',o.title),el('p','dim',o.variant+' · ×'+o.qty),el('strong','price',yuan(o.amount)));
- product.append(link,desc);box.append(product);
+ const card=el('article','parcel-card'),state=parcelState(o);
+ card.dataset.id=o.id;
+ const cover=parcelCover(o,camera.open?null:()=>showOrder(o,matches(o.tracking)));
+ cover.append(el('span','tag '+state,parcelLabel(state)));
+ const box=el('div','card-body'),top=el('div','parcel-header');
+ top.append(el('small','',o.tracking),el('strong','',yuan(o.amount)));
+ box.append(el('h2','item-name',o.title),el('p','item-details',[o.variant,o.qty+' шт.'].filter(Boolean).join(' · ')),top);
+ card.append(cover,box);$('result').append(card);
  const summary=el('div','meta scan-summary'),meta=el('div','meta');
  const current=info(o);
  const owner=el('b','',current.who||'Не указан');
@@ -74,7 +118,7 @@ function renderParcel(o){
   if(freight(o)!==null)meta.append(el('div','','Доставка'),el('b','',byn(freight(o))));
   box.append(el('p','dim',delivered(o)?'Груз доставлен '+loadDate(l.delivered)+'. Повторная приёмка не нужна.':
    'Посылка в истории. Изменить статус можно в «Покупках».'));
-  $('result').append(box);return
+  return
  }
  placeWeightEditor(box,weightEditor(o));
  const edit=el('div','receiver'),label=el('label','','Кому отправить');
@@ -87,11 +131,13 @@ function renderParcel(o){
  edit.append(label,picker.box);
  const pay=el('button','link wide',valueOfOrder(o)===null?'Ввести списание в BYN':'Изменить сумму списания');
  pay.onclick=()=>beginPayment(o);
- const change=el('details');change.append(el('summary','','Изменить получателя или списание'),edit,pay);box.append(change);$('result').append(box)
+ const change=el('details');change.append(el('summary','','Изменить получателя или списание'),edit,pay);box.append(change)
 }
 function lookup(raw,{reveal=true,scanned=false}={}){
  if(flowMode)setScanMode(false);
- stop();$('scanEvent').hidden=true;const result=matches(raw);$('track').value=normal(raw).slice(0,64);
+ const live=scanned&&!!feed&&camera.open;
+ if(!live)stop();
+ $('scanEvent').hidden=true;const result=matches(raw);$('track').value=normal(raw).slice(0,64);
  $('scanHint').textContent=scanned?'Штрихкод прочитан · '+normal(raw):helpText;
  if(!result.length){
   message(scanned?'Штрихкод прочитан':'Трек не найден',
@@ -101,8 +147,8 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  $('result').replaceChildren();if(result.length>1)$('result').append(el('p','dim multi','Один трек · позиций '+result.length+'. Взвесь каждую отдельно.'));for(const o of result)renderParcel(o);
  const again=el('button','wide','Следующая посылка');again.id='again';
  again.onclick=()=>{$('scanEvent').hidden=true;$('track').value='';initial();$('scanHint').textContent=helpText;window.scrollTo(0,0);$('live').focus({preventScroll:true})};
- $('result').append(again);
- if(reveal&&innerWidth<821)$('result').scrollIntoView({block:'start'});
+ if(live)showWeight();else $('result').append(again);
+ if(!live&&reveal&&innerWidth<821)$('result').scrollIntoView({block:'start'});
  if(reveal&&scanned){
   const first=$('result').querySelector('.weigh input:not([readonly])');
   if(first){
@@ -129,9 +175,12 @@ let frame=null;
 function findCode(src,live){
  const w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
  if(!w||!h)return '';
- // The video element is a centered 4:3 crop. Read the horizontal guide only.
- const cropW=live?Math.min(w,h*4/3):w;
- const cropH=live?Math.min(h,w*3/4)*0.44:h;
+ // Map the visible guide back through object-fit:cover, excluding cropped pixels.
+ const guide=$('scanGuide');
+ const scaleToScreen=live?Math.max(src.clientWidth/w,src.clientHeight/h):1;
+ const cropW=live?Math.min(w,guide.offsetWidth/scaleToScreen):w;
+ const cropH=live?Math.min(h,guide.offsetHeight/scaleToScreen):h;
+ if(!cropW||!cropH)return '';
  const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
  const width=Math.max(1,Math.round(cropW*scale)),height=Math.max(1,Math.round(cropH*scale));
  const canvas=frame||(frame=document.createElement('canvas'));
@@ -163,18 +212,23 @@ $('live').onclick=async()=>{
  if(feed||!$('lens').hidden){stop();$('scanHint').textContent=helpText;return}
  if(scanningReceipt)return;
  prepareSound();stop();$('scanEvent').hidden=true;const token=epoch;initial();$('track').value='';$('scanHint').textContent='Разреши камеру и наведи её на штрихкод.';$('lens').hidden=false;$('liveText').textContent='Остановить камеру';
+ cameraTitle();$('cameraHint').textContent='Разреши доступ к камере';
+ $('cameraHint').before($('scanEvent'));camera.showModal();
  try{
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000}},audio:false});
   if(token!==epoch){stream.getTracks().forEach(t=>t.stop());return}
   feed=stream;const vid=$('video');vid.srcObject=feed;await vid.play();
   if(token!==epoch)return;
-  if(compactScan?.matches)document.querySelector('.scanbox').scrollIntoView({block:'start'});
+  for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{
+   if(token===epoch){stop();$('scanHint').textContent='Камера отключена. Запусти сканирование снова.'}
+  });
   $('scanHint').textContent=flowMode?'После сигнала покажи следующий штрихкод.':helpText;
+  $('cameraHint').textContent=$('scanHint').textContent;
   let candidate='',consecutive=0,held='',blanks=0;
   // Accept a stable code once. A different label can follow immediately.
   // Three empty frames re-arm the same label after it leaves the guide.
   const step=async()=>{
-   if(token!==epoch)return;
+   if(token!==epoch||sheet.open)return;
    let key='';try{key=normal(findCode(vid,true))}catch{}
    if(key){
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
@@ -186,8 +240,9 @@ $('live').onclick=async()=>{
     consecutive=0;candidate='';
     if(++blanks>=3)held=''
    }
-   if(token===epoch)tick=setTimeout(step,150)
-  };step()
+   if(token===epoch&&!sheet.open)tick=setTimeout(step,150)
+  };
+  readFrame=step;step()
  }catch{if(token===epoch){stop();$('scanHint').textContent='Нет доступа к камере в этом браузере. Нажми «Сделать фото» или выбери файл из галереи.'}}
 };
 window.addEventListener('pagehide',stop);

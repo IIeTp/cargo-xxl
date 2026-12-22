@@ -18,7 +18,11 @@ export async function checkArrivals(parseHTML,base,request,read){
  const calls=[],notes=[];
  const navigator={mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){stops++}}]})}};
  const vid=$('video');
- Object.defineProperties(vid,{videoWidth:{value:800},videoHeight:{value:600}});
+ Object.defineProperties(vid,{videoWidth:{value:800},videoHeight:{value:600},clientWidth:{value:800},clientHeight:{value:600}});
+ Object.defineProperties($('scanGuide'),{offsetWidth:{value:800},offsetHeight:{value:264}});
+ for(const modal of [$('cameraView'),$('weightSheet')]){
+  modal.showModal=()=>{modal.open=true};modal.close=()=>{modal.open=false}
+ }
  vid.play=async()=>{};
  window.scrollTo=()=>{};
  window.AudioContext=class{
@@ -87,10 +91,15 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.ok(!(await read()).arrivals.YT000002,'lookup only');
  pixels=second;
  await $('live').onclick();await frame(second);
- assert.equal(stops,2);assert.equal($('lens').hidden,true);
+ assert.equal(stops,1);assert.equal($('lens').hidden,false);
+ assert.equal($('weightSheet').open,true);assert.equal($('cameraView').open,true);
+ assert.equal(tick,null,'decoder must be paused during weighing');
  assert.equal($('result').querySelectorAll('.weigh').length,1);
  assert.equal($('eventKind').textContent,'Посылка прибыла');
- await $('live').onclick();await frame(second);
+ $('skipWeight').onclick();await frame(second,2);
+ assert.equal($('weightSheet').open,false,'a held barcode cannot reopen weighing');
+ await frame(blank,3);await frame(second,2);
+ assert.equal($('weightSheet').open,true);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(notes.at(-1)[0],785);
  $('flowMode').onclick();$('sound').onclick();const n=notes.length;

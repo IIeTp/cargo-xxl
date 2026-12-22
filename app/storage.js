@@ -63,7 +63,9 @@ function persist(){
 }
 async function savedNotice(success){
  const done=persist(),ticket=sequence;
- if(await done&&ticket===sequence)notify(success)
+ const ok=await done;
+ if(ok&&ticket===sequence)notify(success);
+ return ok
 }
 $('retrySave').onclick=()=>savedNotice('Изменения сохранены');
 $('reloadState').onclick=()=>location.reload();

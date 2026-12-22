@@ -36,18 +36,13 @@ button.brand:enabled:hover{color:var(--accent)}
 #aiPrompt{margin-bottom:8px}
 #loginForm button,#translationForm button,#aiForm button.main{margin-top:12px}
 #gateError:not(:empty),#settingsNote:not(:empty){margin:12px 0 0}
-#myPurchases{width:min(100%,820px);align-self:start;min-width:0}
+#myPurchases{width:min(100%,var(--page));align-self:start;min-width:0}
 #myBalance,#myItems{margin-top:18px}
 #myBalance .account-totals{margin:0}
 #myBalance .account-totals strong{font-size:18px}
 #myBalance p{margin-top:14px}
 #myName,#myPurchases strong,#translationItem{overflow-wrap:anywhere}
 #myItems small,#myItems strong,#settingsDialog small{display:block}
-.my-item{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.my-item>div:last-child{text-align:right}
-.my-item img{width:92px;height:92px}
-.my-item:last-child{padding-bottom:0}
-.my-item small{margin-top:4px}
 #settingsDialog,#translateDialog{padding:var(--card);width:min(560px,96vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}
 #settingsDialog .receipt-title,#translateDialog .receipt-title{margin:0}
 .account-ident,#grants label,.key-state{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
@@ -88,8 +83,6 @@ button.brand:enabled:hover{color:var(--accent)}
 #forgetKey{font-size:13px;border:none;color:var(--alert);min-height:36px;padding:6px}
 #translateActions{flex-wrap:wrap;margin-top:12px}
 #translateActions button{flex:auto;font-size:14px;padding-inline:8px}
-#translationItem{display:flex;gap:16px}
-#translationItem img{width:80px;height:80px}
 #translationNote{margin-bottom:14px}
 #linkBlock{margin-top:18px;border-top:1px solid var(--line);padding-top:6px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .link-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:-6px}
@@ -115,9 +108,6 @@ button.brand:enabled:hover{color:var(--accent)}
 @media(max-width:600px){
  #myBalance .account-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
  #myBalance .account-totals>div:nth-child(odd){border:none;padding-left:0}
- .my-item{grid-template-columns:72px minmax(0,1fr);gap:8px 14px}
- .my-item img{width:72px;height:72px}
- .my-item>div:last-child{grid-column:2;text-align:left}
  #settingsDialog #accountTabs button{padding-inline:6px;font-size:13px}
  #settingsDialog .account-ident small{font-size:12px}
  #settingsDialog #logout{padding-inline:10px}
@@ -130,3 +120,5 @@ button.brand:enabled:hover{color:var(--accent)}
 #updateDetails{flex:1 1 270px}
 #releaseLink{color:var(--accent);font-weight:600}
 #updateSummary{color:var(--muted);font-size:14px}
+#translationItem{max-width:350px;margin:12px auto}
+#translationItem .item-name{display:block;min-height:0}

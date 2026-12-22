@@ -444,8 +444,9 @@ if(account){
   if(pos>=batch.length){dialog.close();return}
   const item=batch[pos];
   $('translateTitle').textContent=batch.length===1?'Перевод товара':'Перевод · '+(pos+1)+' из '+batch.length;
-  const desc=el('div');desc.append(el('strong','',item.original),el('p','dim',item.sku));
-  $('translationItem').replaceChildren(thumbnail(item,80),desc);
+  const card=el('article','parcel-card');
+  card.append(parcelCover(item),parcelText(item.original,item.sku));
+  $('translationItem').replaceChildren(card);
   proposal=null;formAI.hidden=true;replace.checked=false;replace.disabled=false;
   const localized=item.titleRu||item.variantRu;
   $('replaceTranslationRow').hidden=!single||!localized;

@@ -127,13 +127,12 @@ function showDraft(item){
  item.title.after(fields,source)
 }
 function renderImportItem(item){
- const {row,kind,old}=item,box=el('div','pdd-row'),details=el('div'),side=el('div');
+ const {row,kind,old}=item,box=el('div','pdd-row parcel-card'),details=el('div','card-body'),side=el('div','pdd-side');
  const check=el('input');check.type='checkbox';check.checked=item.selected;
  check.setAttribute('aria-label',(kind==='add'?'Добавить ':kind==='update'?'Обновить ':'Принудительно обновить ')+row.id);
  check.onchange=()=>{item.selected=check.checked;importTotals()};item.check=check;
- const img=el('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
- img.onerror=()=>{img.style.visibility='hidden'};
- img.src='https://img.pddpic.com/'+row.path+'?imageMogr2/format/webp/quality/90/thumbnail/160x';
+ const cover=parcelCover({path:row.path});
+ cover.onclick=()=>{if(!check.disabled)check.click()};
  if(kind==='add'){
   const title=el('input');title.value=incomingTitle(row);
   title.maxLength=512;title.setAttribute('aria-label','Название товара '+row.id);
@@ -142,7 +141,7 @@ function renderImportItem(item){
   details.append(title);
   side.append(el('small','','Получатель'),item.picker.box)
  }else{
-  details.append(el('strong','',old.title));side.append(el('small','',whoKey(old)||'Без получателя'));
+  details.append(el('strong','item-name',old.title));side.append(el('small','',whoKey(old)||'Без получателя'));
   if(bankCost(old))side.append(el('strong','',bankCost(old)))
  }
  details.append(el('small','',pdfDate(row.date.slice(0,10))+' · '+row.id));
@@ -159,7 +158,7 @@ function renderImportItem(item){
   showDraft(item)
  }
  side.append(el('small','pdd-amount',yuan(row.cny)));
- box.append(check,img,details,side);item.box=box;$('pddRows').append(box)
+ details.append(side);box.append(cover,checkCorner(check),details);item.box=box;$('pddRows').append(box)
 }
 function showImportGroup(group,page=0){
  pddGroup=group;pddPage=page;

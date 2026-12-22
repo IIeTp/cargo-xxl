@@ -32,9 +32,10 @@
 .personRow small{display:block;font-weight:400}
 #personal .dismiss{float:right;margin-left:10px}
 #personView{margin-bottom:12px;overflow-wrap:anywhere}
-.personalItem{display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-.personalItem img{border-radius:var(--radius-field);width:72px;height:72px;object-fit:contain}
-.personalItem small{display:block}.personalItem p{font-size:13px;margin:4px 0}.personalItem>div{flex:1;min-width:0}
+.personalItem p{font-size:14px;margin:0}
+.personalItem b{color:var(--accent)}
+#personal{width:min(920px,96%)}
+#personView .parcel-grid{margin-top:16px}
 .personTotal{border:1px solid var(--line);padding:14px;margin-top:14px;background:var(--soft);border-radius:var(--radius-sm)}
 .personTotal small{display:block;margin-top:6px}
 /* end report */
