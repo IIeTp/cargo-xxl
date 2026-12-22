@@ -11,8 +11,12 @@ export async function checkArrivals(parseHTML,base,request,read){
   return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x264','-depth','8','rgba:-'],{input:png})
  };
  const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*264*4,255);
- let pixels=first,stops=0,tick,offline=false;
- const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:pixels}}})};
+ let pixels=first,stops=0,tick,offline=false,now=1,busyUntil=0;
+ const overlap=[];
+ const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){
+  if(now<busyUntil)overlap.push(Math.round(1000*(busyUntil-now)));
+  return {data:pixels}
+ }})};
  const create=document.createElement.bind(document);
  document.createElement=tag=>tag==='canvas'?canvas:create(tag);
  const calls=[],notes=[];
@@ -26,12 +30,12 @@ export async function checkArrivals(parseHTML,base,request,read){
  vid.play=async()=>{};
  window.scrollTo=()=>{};
  window.AudioContext=class{
-  state='running';currentTime=1;
-  createOscillator(){return {frequency:{},connect(){},stop(){},start(t){notes.push([this.frequency.value,t])}}}
+  state='running';get currentTime(){return now}
+  createOscillator(){return {frequency:{},connect(){},stop(t){busyUntil=Math.max(t,busyUntil)},start(t){notes.push([this.frequency.value,t])}}}
   createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}}}
  };
  const sandbox=vm.createContext({document,window,navigator,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,innerWidth:1000,
-  location:new URL(base+'/#arrivals'),setTimeout:cb=>{tick=cb;return 5},clearTimeout:()=>{tick=null},
+  location:new URL(base+'/#arrivals'),setTimeout:(cb,ms)=>{tick=()=>{now+=ms/1000;return cb()};return 5},clearTimeout:()=>{tick=null},
   fetch:(path,opts)=>{
    if(path==='/api/arrivals'){
     if(offline)throw Error('offline');
@@ -75,6 +79,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal($('arrivalCount').textContent,'Прибыло 2 из 2');
  assert.equal(pending(),0);
  assert.equal($('leftCount').textContent,'Всё на месте');
+ assert.deepEqual(overlap,[],'camera frame read during scanner cue (ms remaining)');
  assert.equal(stops,0);
  await $('live').onclick();assert.equal(stops,1);
  const received=await read();

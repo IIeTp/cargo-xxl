@@ -68,12 +68,12 @@ module.exports=async function checkScannerAudio(page,browser){
   for(const [kind,{actual,old}] of Object.entries(levels)){
    const db=20*Math.log10(actual.rms/old.rms);
    console.log('Scanner RMS dB vs 1.0.3',browser,rate,kind,db.toFixed(2),'peak',actual.peak.toFixed(3),'20ms RMS',actual.burst.toFixed(3),'edge',actual.click.toFixed(4));
-   assert.ok(db>6,'keep each cue clearly above the original quiet level')
+   assert.ok(db>10,'keep the loud scanner cues')
   }
   for(const cue of [...cues,rapid,muted,resumed]){
    assert.ok(cue.click<.02,'avoid abrupt waveform discontinuities');
-   assert.ok(cue.burst<.44,'avoid sustained high power in any 20 ms window');
-   assert.ok(cue.peak>.5&&cue.peak<.64,'keep a strong signal with headroom, including rapid presses')
+   assert.ok(cue.burst<.63,'rapid presses must not increase the peak RMS level');
+   assert.ok(Math.abs(cue.peak-.86)<.001,'keep the same high level including rapid presses')
   }
   assert.ok(muted.tail<.0001,'mute cuts short a pending second pulse');
   assert.ok(Math.abs(resumed.peak-levels.new.actual.peak)<.001,'unmuting restores the same level')
