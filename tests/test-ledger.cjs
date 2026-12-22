@@ -109,7 +109,13 @@ async function check(engine){
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);
    if(width<=390){
     const hero=await el('detailZoom').boundingBox();
-    assert.ok(hero.y===0&&hero.width>=width-20&&Math.abs(hero.height-Math.min(width,422))<=1,JSON.stringify(hero));
+    assert.ok(hero.x===0&&hero.y===0&&hero.width===width&&hero.height===422,JSON.stringify(hero));
+    assert.equal(await el('detailZoom').locator('img').evaluate(i=>getComputedStyle(i).objectFit),'cover');
+    assert.equal(await el('photoLarge').evaluate(i=>getComputedStyle(i).objectFit),'contain');
+    await dialog.evaluate(d=>d.scrollTop=d.scrollHeight);
+    assert.ok(await dialog.evaluate(d=>d.scrollTop>0&&d.clientWidth===innerWidth));
+    assert.ok((await el('closeOrder').boundingBox()).y>=0);
+    await dialog.evaluate(d=>d.scrollTop=0);
     assert.match(await el('detailPrice').innerText(),/4,50 BYN/);
     assert.match(await el('detailPrice').innerText(),/10,00 ¥/);
    }else assert.ok(await el('detailPrice').isHidden());
@@ -144,9 +150,21 @@ async function check(engine){
   await p.goForward();await title(selected);
   await p.goForward();await photo.waitFor();
   await el('photoLarge').tap();await photo.waitFor({state:'hidden'});await title(selected);
+  await el('detailStatus').tap();await el('parcelDialog').waitFor();
+  await p.goBack();await el('parcelDialog').waitFor({state:'hidden'});await title(selected);
   await close();assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
+  await el('orderSearch').fill('Длинное название');
+  await cards.first().locator('.photo').tap();await dialog.waitFor();
+  await el('detailZoom').locator('span').waitFor();
+  assert.ok(await el('detailZoom').isDisabled());
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/missing-'+engine.name()+'.png'});
+  await p.goBack();await dialog.waitFor({state:'hidden'});
   await el('orderSearch').fill('Кубик синий');
   await cards.first().locator('.photo').tap();await dialog.waitFor();
+  assert.ok(await el('detailZoom').isEnabled());
+  await el('detailZoom').tap();await photo.waitFor();
+  await p.keyboard.press('Escape');await photo.waitFor({state:'hidden'});await title('Кубик синий');
   await dialog.locator('.order-load').tap();
   await el('freightPage').waitFor();
   assert.equal(await p.evaluate(()=>location.hash),'#freight');

@@ -121,6 +121,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #clearOrders{width:44px;height:44px;display:grid;place-items:center;padding:0;border:none;background:transparent;color:inherit}
 #orderBatch small{color:var(--inverse-muted);display:block;font-size:12px;text-wrap:balance}
 #groupOrders{color:var(--inverse);border:none;border-radius:10px}
+.parcel-card,#orderView button,#photoView button{-webkit-tap-highlight-color:transparent}
 #orderView{padding:0;border:none;width:min(856px,95vw);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:20px}
 #orderView[open]{display:flex;flex-direction:column}
 .detail-parcel{grid-column:1;grid-row:1;display:flex;align-items:center;gap:12px;min-width:0}
@@ -329,7 +330,10 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #syncSelected,#translateSelected{font-size:13px}
  #orderBatch:has(#syncSelected:not([hidden])){gap:6px}
  /* One scroll surface for the entire sheet, including the photograph. */
- #orderView,#photoView{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
+ :root:has(#orderView[open]){scrollbar-gutter:auto}
+ #orderView,#photoView{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
+ #orderView{scrollbar-width:none}
+ #orderView::-webkit-scrollbar{display:none}
  #orderView{--edge:clamp(14px,4.6vw,22px);--bar:calc(68px + env(safe-area-inset-top));overflow:auto;scroll-padding-top:var(--bar);padding-bottom:calc(22px + env(safe-area-inset-bottom))}
  .detail-head,#detailContent,.detail-info{display:contents}
  .detail-nav{display:flex;align-items:center;justify-content:space-between;order:-3;position:sticky;top:0;z-index:2;flex:none;height:var(--bar);margin-bottom:calc(-1 * var(--bar));padding:env(safe-area-inset-top) 14px 0;pointer-events:none}
@@ -341,7 +345,9 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #closeOrder{margin:0}
  #closeOrder path:first-child,.detail-parcel>.dim{display:none}
  #closeOrder path:last-child{display:block}
- #detailZoom{order:-2;flex:none;height:min(50dvh,100vw);aspect-ratio:auto;border-radius:0;outline-offset:-3px}
+ #detailZoom{order:-2;flex:none;height:50dvh;aspect-ratio:auto;border-radius:0;outline-offset:-3px}
+ #detailZoom img{object-fit:cover}
+ #detailZoom:disabled{height:clamp(136px,23dvh,188px);padding-top:38px;font-size:14px;font-weight:500}
  #detailZoom:enabled svg{display:block;position:absolute;bottom:14px;right:14px;width:38px;height:38px;padding:9px;color:white;background:#211c186e;border-radius:50%}
  .detail-parcel,.detail-product,.detail-china,#detailFields,#shopFeedback,#detailStatusNote{flex:none;margin-inline:var(--edge)}
  .detail-parcel{order:-1;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:12px}

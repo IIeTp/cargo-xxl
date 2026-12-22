@@ -51,18 +51,19 @@ let detailList=null;
 const detailOrders=()=>detailList??shownOrders;
 // Keep the order and its filtered list in memory. History only records the
 // two levels of the viewer, never parcel data or one entry per arrow click.
-const panelHistory=typeof history!=='undefined'&&typeof history.pushState==='function';
+const panelHistory=typeof history!=='undefined'&&typeof history.pushState==='function'?history:null;
+const viewerId=Date.now(); // Entries left by a page reload have no matching in-memory order.
 let lastDetail=null,leavingPanel=false,afterDetail=null;
-function openPanel(dialog){
+function openPanel(dialog,restoring=false){
  if(dialog.open)return;
- if(panelHistory&&history.state?.panel!==dialog.id)history.pushState({panel:dialog.id},'');
+ if(!restoring)panelHistory?.pushState({viewerId,panel:dialog.id},'');
  dialog.showModal()
 }
 function closePanel(dialog,after=null){
  if(leavingPanel)return;
  if(!dialog.open)return after?.();
- if(panelHistory&&history.state?.panel===dialog.id){
-  leavingPanel=true;afterDetail=after;history.back()
+ if(panelHistory?.state?.viewerId===viewerId&&panelHistory.state.panel===dialog.id){
+  leavingPanel=true;afterDetail=after;panelHistory.back()
  }else{
   dialog.close();after?.()
  }
@@ -72,22 +73,32 @@ for(const dialog of [orderView,photoView]){
 }
 photoView.querySelector('form').onsubmit=e=>{e.preventDefault();closePanel(photoView)};
 if(panelHistory)window.addEventListener('popstate',e=>{
- const next=e.state?.panel;
+ const next=e.state?.viewerId===viewerId&&e.state.panel;
  const after=afterDetail;
  afterDetail=null;leavingPanel=false;
+ // Browser Back can bypass the native cancel event of a nested editor.
+ if(orderView.open&&!photoView.open&&!next){
+  const editor=document.querySelector('#parcelDialog[open],#translateDialog[open]');
+  if(editor){
+   panelHistory.pushState({viewerId,panel:orderView.id},'');
+   if(editor.requestClose)editor.requestClose();
+   else if(!editor.querySelector('form[inert]'))editor.close();
+   return
+  }
+ }
  if(photoView.open&&next!==photoView.id)photoView.close();
  if(next===orderView.id||next===photoView.id){
   // Forward may restore either level, including a jump over the order.
   if(!lastDetail||lastDetail.url!==location.href)return;
   if(!orderView.open)showOrder(lastDetail.order,lastDetail.list,true);
-  if(next===photoView.id&&!photoView.open)zoomOrder(currentOrder)
+  if(next===photoView.id&&!photoView.open)zoomOrder(currentOrder,true)
  }else if(orderView.open)orderView.close();
  after?.()
 });
-function zoomOrder(o){
+function zoomOrder(o,restoring=false){
  $('photoTitle').textContent=o.title;
  const full=$('photoLarge');full.alt=o.title;full.onerror=()=>{full.onerror=null;full.src=o.thumb};full.src=o.url;
- openPanel(photoView)
+ openPanel(photoView,restoring)
 }
 function restoreFields(){
  if(!currentOrder)return;
@@ -126,7 +137,7 @@ function showOrder(o,list=null,restoring=false){
  }
  $('detailFields').append(o.fields);o.fields.hidden=false;
  orderView.scrollTop=$('detailContent').scrollTop=0;
- if(restoring)orderView.showModal();else openPanel(orderView)
+ openPanel(orderView,restoring)
 }
 function stepOrder(delta){
  const items=detailOrders(),i=items.indexOf(currentOrder);
