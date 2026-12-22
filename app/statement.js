@@ -1,0 +1,199 @@
+const pdfTabs={Match:'Сопоставлены',Other:'Без пары',Refund:'Возвраты',Credit:'Зачисления',All:'Все'};
+const pdfDate=formatDay;
+const ledgerSum=list=>list.reduce((s,r)=>s+r.byn,0);
+const ledger=[...transactions.values()];
+for(const r of ledger)r.group=r.refundOf!=null?'Refund':r.byn>0?'Credit':r.items.length?'Match':'Other';
+$('filterRefund').hidden=!refunds.size;
+$('filterCredit').hidden=refunds.size>0&&!ledger.some(r=>r.group==='Credit');
+let pdfFilter=ledger.some(r=>r.group==='Match')?'Match':'All';
+if(refunds.size&&typeof location!=='undefined'&&location.hash==='#statement-refunds')pdfFilter='Refund';
+function showManualPayment(){
+ $('statement').hidden=true;$('manualBank').hidden=false;
+ $('returnStatement').hidden=!ledger.length
+}
+function showStatement(){
+ $('manualBank').hidden=true;$('statement').hidden=false;
+ refreshStatement()
+}
+function drawStatementSummary(){
+ const dates=ledger.map(r=>r.date).sort();
+ $('pdfPeriod').textContent=pdfDate(dates[0])+' — '+pdfDate(dates.at(-1))+' · Операций · '+ledger.length;
+ const stats=$('statementStats');stats.replaceChildren();
+ function metric(label,rows,sign){
+  const block=el('div');
+  block.append(el('small','',label),el('strong','',byn(sign*ledgerSum(rows))));
+  stats.append(block)
+ }
+ const spent=ledger.filter(r=>r.byn<0),credits=ledger.filter(r=>r.byn>0);
+ metric('Списания · '+spent.length,spent,-1);
+ metric('Зачисления · '+credits.length,credits,1);
+ metric('Чистый расход',ledger,-1)
+}
+const paymentLabels={exact:'Сумма и дата',repeat:'Равные списания',split:'Доля платежа',previous:'Дата по Минску'};
+const ledgerItems=r=>transactions.get(r.refundOf)?.items||r.items;
+let visiblePurchases=[];
+function ledgerDay(r){
+ const day=el('span','ledger-day',pdfDate(r.date));
+ day.append(el('small','','По счёту '+pdfDate(r.posted)));
+ return day
+}
+function ledgerAmounts(belarusian,chinese){
+ const amounts=el('span','ledger-amount');
+ amounts.append(el('b','',(belarusian>0?'+':'−')+byn(Math.abs(belarusian))));
+ if(Number.isSafeInteger(chinese))amounts.append(el('small','ledger-cny',(chinese>0?'+':chinese<0?'−':'')+yuan(Math.abs(chinese))));
+ return amounts
+}
+function ledgerParcel(o){
+ const parcel=el('span','ledger-parcel'),load=loadFor(o);
+ const state=parcelState(o);
+ parcel.append(el('span','tag '+state,parcelLabel(state)));
+ if(o.stage)parcel.append(el('small','ledger-china','Китай · '+chinaStatus(o,true)));
+ if(o.tracking)parcel.append(el('small','ledger-track',[o.carrier||'Трек',o.tracking].join(' ')));
+ if(load)parcel.append(el('small','','Груз '+load.name));
+ return parcel
+}
+function ledgerItem(r,o){
+ const button=el('button','ledger-item'),product=el('span','ledger-product'),day=ledgerDay(r);
+ const original=transactions.get(r.refundOf),credit=refunds.get(r.id);
+ const link=linkFor(o),split=link.kind==='split';
+ button.type='button';
+ button.setAttribute('aria-haspopup','dialog');
+ button.onclick=()=>showOrder(o,visiblePurchases);
+ product.append(el('strong','',o.title),el('small','ledger-variant',o.caption.replace(/ шт\.$/,'\u00a0шт.')),
+  el('small','ledger-number','№\u00a0'+o.id));
+ if(whoKey(o))product.append(el('small','ledger-owner','Кому · '+whoKey(o)));
+ let parcel;
+ if(original||credit){
+  const debit=original||r,refund=credit||r;
+  parcel=el('span','ledger-counterpart');
+  parcel.append(el('small','',original?'Списано '+pdfDate(debit.date):'Возвращено '+pdfDate(refund.date)),
+   el('small','',original?byn(-debit.byn)+' · '+yuan(-debit.cny):'+'+byn(refund.byn)+' · +'+yuan(refund.cny)),
+   el('small','ledger-difference',refundBalance(debit,refund)));
+  day.append(el('span','tag returned',original?'Возврат':'Возвращено'));
+  if(o.tracking)product.append(el('small','','Трек '+o.tracking))
+ }else{
+  parcel=ledgerParcel(o);
+  day.append(el('span','ledger-match',paymentLabels[link.kind]));
+  if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
+ }
+ if(!original){
+  if(r.needsReview)product.append(el('small','pdd-caution','Проверь сумму и дату после обновления заказа.'));
+  if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
+ }
+ const amount=split?ledgerAmounts(-link.share,r.needsReview?null:-o.amount):ledgerAmounts(r.byn,r.cny);
+ const arrow=el('span','row-arrow','›');arrow.setAttribute('aria-hidden','true');
+ const img=thumbnail(o,88,()=>img.replaceWith(el('span','thumbnail ledger-placeholder','Нет фото')));
+ button.append(img,product,parcel,day,amount,arrow);
+ return button
+}
+function statementRow(r){
+ const row=el('div','ledger-row'+(r.byn>0?' credit':''));
+ const items=ledgerItems(r);
+ if(items.length){
+  if(items.length>1){
+   const header=el('div','ledger-batch');
+   header.append(el('strong','','Общий платёж · позиций '+items.length),
+    el('span','',byn(-r.byn)+' · '+yuan(-r.cny)));
+   row.append(header)
+  }
+  for(const o of items)row.append(ledgerItem(r,o));
+  return row
+ }
+ row.classList.add('ledger-unlinked');
+ const details=el('div');
+ const reason=r.byn>0?'Не вычитается из цены товара':!r.pdd?'Продавец Pinduoduo не подтверждён':
+  !r.retail||r.fee?'Проверь вид операции и комиссию':'Нет однозначной пары или цена уже введена вручную';
+ details.append(el('strong','',r.byn>0?'Зачисление':r.pdd?'Покупка Pinduoduo':'Списание'),el('small','',reason));
+ if(r.fee)details.append(el('small','','Комиссия '+byn(r.fee)));
+ if(r.group==='Other'&&r.retail&&r.pdd&&!r.fee){
+  const manual=el('button','link','Сопоставить вручную');
+  manual.onclick=()=>{
+   startPayment(-r.byn,r);
+   drawChoices();
+   if(window.scrollY)window.scrollTo(0,0);
+   $('paymentSource').focus?.({preventScroll:true})
+  };
+  details.append(manual)
+ }
+ row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.cny));
+ return row
+}
+// Search whole operations, keeping all shares and the original total together.
+let statementEntries=[];
+function filterStatement(){
+ const query=$('ledgerSearch').value.toLocaleLowerCase('ru').trim();
+ const amount=query.replace(/^(\d+)\.(\d{1,2})$/,'$1,$2');
+ const rows=[];
+ for(const {r,row,search} of statementEntries){
+  row.hidden=!!query&&!search.includes(query)&&!search.includes(amount);
+  if(!row.hidden)rows.push(r)
+ }
+ // In “Все” both sides of a refund lead to the same purchase.
+ visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
+ const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
+  Other:'Когда появятся новые заказы, приложение повторит сверку автоматически.',
+  Refund:'В чистом расходе учтена разница между списанием и возвратом в BYN.',
+  Credit:'Зачисления учтены в чистом расходе. Цены заказов остаются без изменений.',
+  All:'Все сохранённые операции по счёту в BYN.'};
+ $('ledgerStatus').textContent=rows.length?(query&&pdfFilter!=='Match'?'Найдено операций · '+rows.length:notes[pdfFilter]):
+  query?'По этому запросу операций нет.':'Нет операций в этой группе.'
+}
+$('ledgerSearch').oninput=filterStatement;
+function refreshStatement(){
+ if(!ledger.length||$('statement').hidden||$('bankPage').hidden)return;
+ for(const [id,title] of Object.entries(pdfTabs)){
+  const btn=$('filter'+id);
+  btn.setAttribute('aria-pressed',String(pdfFilter===id));
+  btn.textContent=title+' · '+(id==='All'?ledger.length:ledger.filter(r=>r.group===id).length)
+ }
+ statementEntries=ledger.filter(r=>pdfFilter==='All'||r.group===pdfFilter).map(r=>{
+  const row=statementRow(r);
+  const search=[r.date,r.posted,row.textContent,...ledgerItems(r).map(orderSearchText)].join(' ').toLocaleLowerCase('ru');
+  return {r,row,search}
+ });
+ filterStatement();
+ $('statementRows').replaceChildren(...statementEntries.map(entry=>entry.row))
+}
+for(const id of Object.keys(pdfTabs))$('filter'+id).onclick=()=>{
+ pdfFilter=id;refreshStatement();
+ if(typeof history!=='undefined'&&(id==='Refund'||location.hash==='#statement-refunds'))
+  history.replaceState(null,'',id==='Refund'?'/#statement-refunds':'/#statement')
+};
+$('pickStatement').onclick=()=>$('statementFile').click();
+$('showManual').onclick=()=>{
+ if(!statementPayment){showManualPayment();drawChoices();return}
+ startPayment(null);drawChoices()
+};
+$('returnStatement').onclick=showStatement;
+$('ledgerAdd').onclick=()=>{showManualPayment();drawChoices();$('statementFile').click()};
+$('viewPrices').onclick=()=>switchPage('Orders');
+$('statementFile').onchange=async()=>{
+ const file=$('statementFile').files[0];if(!file)return;
+ $('statementFile').value='';
+ const message=$('pdfStatus'),button=$('pickStatement');
+ if(pending||conflict){message.textContent='Дождись сохранения изменений. Если данные изменились в другой вкладке, обнови страницу.';return}
+ if(file.size>4194304){message.textContent='Выбери PDF размером до 4 МБ.';return}
+ button.disabled=true;document.querySelector('main').inert=true;message.textContent='Сверяю покупки с выпиской…';
+ try{
+  const result=await fetch('/api/bank',{method:'POST',headers:{...requestHeaders,'X-Cargo-Version':String(version),'Content-Type':'application/pdf'},
+    body:file,cache:'no-store',signal:AbortSignal.timeout(20000)});
+  if(!result.ok){
+   message.textContent=({409:'База изменилась в другой вкладке. Обнови страницу и повтори загрузку.',413:'Выписка слишком большая. Выбери меньший период.',422:'Не удалось прочитать все операции. Нужна текстовая выписка Приорбанка по счёту в BYN. Цены не изменены.',503:'Временно не удалось обработать выписку.'})[result.status]||'Не удалось обработать PDF.';
+   return
+  }
+  const data=await result.json();
+  location.replace('/#statement-'+data.added);
+  location.reload()
+ }catch{
+  message.textContent='Нет подтверждения от сервера. Обнови страницу и проверь списания. Файл можно загрузить повторно.'
+ }finally{button.disabled=false;document.querySelector('main').inert=false}
+};
+if(ledger.length){drawStatementSummary();showStatement()}
+if(typeof location!=='undefined'&&/^#statement(?:-\d+|-refunds)?$/.test(location.hash)){
+ const added=location.hash.match(/^#statement-(\d+)$/)?.[1];
+ switchPage('Bank');
+ if(added){
+  notify(added==='0'?'Все операции уже учтены':'Добавлено операций · '+added+' · Цены в покупках обновлены');
+  history.replaceState(null,'','/#statement')
+ }
+}

@@ -1,0 +1,31 @@
+<input type="file" id="billFile" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog id="billDialog" aria-labelledby="billTitle">
+ <form id="billForm" novalidate>
+  <div class="receipt-title bill-heading">
+   <div><h2 id="billTitle">Накладная карго 8777</h2><p class="dim" id="billSubtitle"></p></div>
+   <button type="button" id="billCancel">Отмена</button>
+  </div>
+  <div id="billReading">
+   <p role="status" id="billProgressText"></p>
+   <progress id="billProgress"></progress>
+   <button type="button" id="billRetry" hidden>Выбрать другой файл</button>
+  </div>
+  <div id="billReview" hidden>
+   <aside id="billSource">
+    <div id="billTable"></div>
+    <div id="billZoom"><span id="billZoomLabel"></span><div id="billCell"></div></div>
+    <p class="dim" id="billConfidence"></p>
+   </aside>
+   <div id="billFields">
+    <div id="billDestination"><label for="billTarget">Сборный груз</label><select id="billTarget"></select></div>
+    <p id="billTargetNote" class="dim"></p>
+    <div id="billInputs"></div>
+    <label id="billConfirmLine" hidden><input type="checkbox" id="billConfirm"> Я сверил расхождения с накладной</label>
+   </div>
+  </div>
+  <div id="billFooter" hidden>
+   <div><p id="billCoverage" class="dim"></p><p id="billCheck" role="status"></p><p id="billError" role="alert"></p></div>
+   <button id="billSave" class="main">Сохранить накладную</button>
+  </div>
+ </form>
+</dialog>

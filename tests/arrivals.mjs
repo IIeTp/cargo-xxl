@@ -1,0 +1,104 @@
+// Feed synthetic frames through the production decoder and UI. Use the same
+// temporary C server as test-loads. Only video, timers and speakers are fakes.
+import {strict as assert} from 'node:assert';
+import {execFileSync} from 'node:child_process';
+import vm from 'node:vm';
+export async function checkArrivals(parseHTML,base,request,read){
+ const {document,window}=parseHTML(await (await request('/')).text());
+ const $=id=>document.getElementById(id);
+ const image=code=>{
+  const png=execFileSync('zint',['-b','CODE128','--quietzones','--scale=2','--notext','--filetype=PNG','--direct','-d',code]);
+  return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x264','-depth','8','rgba:-'],{input:png})
+ };
+ const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*264*4,255);
+ let pixels=first,stops=0,tick,offline=false;
+ const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:pixels}}})};
+ const create=document.createElement.bind(document);
+ document.createElement=tag=>tag==='canvas'?canvas:create(tag);
+ const calls=[],notes=[];
+ const navigator={mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){stops++}}]})}};
+ const vid=$('video');
+ Object.defineProperties(vid,{videoWidth:{value:800},videoHeight:{value:600}});
+ vid.play=async()=>{};
+ window.scrollTo=()=>{};
+ window.AudioContext=class{
+  state='running';currentTime=1;
+  createOscillator(){return {frequency:{},connect(){},stop(){},start(t){notes.push([this.frequency.value,t])}}}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+ };
+ const sandbox=vm.createContext({document,window,navigator,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,innerWidth:1000,
+  location:new URL(base+'/#arrivals'),setTimeout:cb=>{tick=cb;return 5},clearTimeout:()=>{tick=null},
+  fetch:(path,opts)=>{
+   if(path==='/api/arrivals'){
+    if(offline)throw Error('offline');
+    calls.push(JSON.parse(opts.body))
+   }
+   return request(path,opts)
+  }});
+ for(const script of document.querySelectorAll('script'))await vm.runInContext(script.textContent,sandbox);
+ const event={preventDefault(){}};
+ const frame=async (data,n=1)=>{
+  pixels=data;
+  for(let i=0;i<n;i++){
+   const run=tick;tick=null;assert.equal(typeof run,'function','camera must keep reading');await run()
+  }
+ };
+ const before=await read();
+ const pending=()=>[...$('rows').children].filter(r=>!r.hidden).length;
+ $('chinaFilter').querySelector('[value="pending"]').selected=true;$('chinaFilter').onchange();
+ assert.equal(pending(),3);
+ assert.equal($('weighPanel').hidden,true);
+ assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
+ await $('live').onclick();
+ assert.equal(notes.length,0);
+ await frame(first,5);
+ assert.equal(calls.length,1);assert.equal(notes.length,1);assert.equal(notes[0][0],990);
+ assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ assert.equal($('eventKind').textContent,'Посылка прибыла');
+ assert.equal(pending(),1,'receiving the shared tracking number removes both purchases');
+ assert.equal($('result').querySelector('.weigh'),null);
+ await frame(blank,1);await frame(first,2);assert.equal(calls.length,1);
+ await frame(blank,3);await frame(first,4);
+ assert.equal($('eventKind').textContent,'Уже отмечена');
+ assert.deepEqual(notes.slice(1).map(n=>n[0]),[785,785]);
+ assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ await frame(missing,5);
+ assert.deepEqual(notes.slice(3).map(n=>n[0]),[330,196]);
+ assert.equal($('eventKind').textContent,'Трек не найден');
+ assert.equal($('showUnknown').textContent,'Не найдены · 1');
+ assert.equal(calls.length,2);
+ await frame(second,2);
+ assert.equal($('arrivalCount').textContent,'Прибыло 2 из 2');
+ assert.equal(pending(),0);
+ assert.equal($('leftCount').textContent,'Всё на месте');
+ assert.equal(stops,0);
+ await $('live').onclick();assert.equal(stops,1);
+ const received=await read();
+ assert.equal(received.version,before.version);
+ assert.deepEqual(received.saved,before.saved);
+ assert.deepEqual(received.delivery,before.delivery);
+ assert.deepEqual(Object.keys(received.arrivals),['YT000001','YT000002']);
+ $('showReceived').onclick();
+ const undo=$('arrivalList').querySelector('.undo-arrival');await undo.onclick();await undo.onclick();
+ assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ assert.ok(!(await read()).arrivals.YT000002);
+ assert.equal(pending(),1,'undo puts the in-transit purchase back');
+ $('weighMode').onclick();$('track').value='YT000002';$('searchBox').onsubmit(event);
+ assert.ok(!(await read()).arrivals.YT000002,'lookup only');
+ pixels=second;
+ await $('live').onclick();await frame(second);
+ assert.equal(stops,2);assert.equal($('lens').hidden,true);
+ assert.equal($('result').querySelectorAll('.weigh').length,1);
+ assert.equal($('eventKind').textContent,'Посылка прибыла');
+ await $('live').onclick();await frame(second);
+ assert.equal($('eventKind').textContent,'Уже отмечена');
+ assert.equal(notes.at(-1)[0],785);
+ $('flowMode').onclick();$('sound').onclick();const n=notes.length;
+ $('track').value='yt-000 001';await $('searchBox').onsubmit(event);
+ assert.equal(notes.length,n);assert.equal($('eventKind').textContent,'Уже отмечена');
+ offline=true;
+ await $('live').onclick();await frame(second);
+ assert.equal($('eventKind').textContent,'Нет подтверждения');assert.equal($('lens').hidden,true);
+ offline=false;await $('retryArrival').onclick();assert.equal($('eventKind').textContent,'Уже отмечена');
+ console.log('PASS: live Code 128 frames, first / repeat / unknown tones, stationary code, continuous loop, standard weighing, no weight edits, mute, undo and retry.');
+}

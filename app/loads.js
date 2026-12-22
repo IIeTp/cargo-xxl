@@ -1,0 +1,445 @@
+// A load is a group of physical parcels. Each parcel may contain multiple orders.
+let loads=initialState.loads||{},membership=initialState.membership||{};
+let selectedLoad=0,archive=false,scope='current',loadBusy=false;
+const stages={open:'Собирается',closed:'Закрыт',delivered:'Доставлен'};
+const loadFor=o=>loads[membership[o.id]];
+const delivered=o=>loadFor(o)?.status==='delivered';
+const movable=o=>o.amount!==null&&(!loadFor(o)?!refunded(o):loadFor(o).status==='open');
+const configured=l=>l&&Number.isSafeInteger(l.gross);
+// A saved payment and a known gross weight need not imply a rate yet.
+const hasDeliveryRate=l=>configured(l)&&Number.isSafeInteger(l.tare);
+const net=l=>l.gross-(l.tare??0);
+const byLoad=new Map(),members=id=>byLoad.get(id)||[];
+const weighed=items=>items.reduce((sum,o)=>sum+weightOf(o),0);
+const sortedLoads=()=>Object.values(loads).sort((a,b)=>b.id-a.id);
+const loadName=l=>l.name+' · '+stages[l.status];
+function parcels(items){
+ const groups=new Map();
+ for(const o of items){
+  const key=normal(o.tracking)||o;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(o)
+ }
+ return [...groups.values()]
+}
+function parcelItems(items){
+ return parcels(items).flatMap(([o])=>normal(o.tracking)?matches(o.tracking):[o]).filter(o=>!refunded(o)||loadFor(o))
+}
+function matchesScope(o){
+ const l=loadFor(o);
+ if(scope==='current')return activeParcel(o);
+ if(scope.startsWith('parcel:'))return parcelState(o)===scope.slice(7);
+ if(scope==='free')return o.amount!==null&&!l&&!refunded(o);
+ if(scope==='all')return true;
+ return l&&(scope===l.status||scope===String(l.id))
+}
+function optionFor(value,label,selected){
+ const node=el('option','',label);
+ node.value=String(value);node.selected=String(value)===String(selected);return node
+}
+function refreshLoadFilter(){
+ if(/^\d+$/.test(scope)&&!loads[scope])scope='current';
+ const filter=$('loadFilter');
+ filter.replaceChildren(...[['current','Актуальные покупки'],['free','Без груза'],['open','Собираются'],['closed','Закрытые грузы'],['delivered','Доставленные грузы'],['all','Все покупки']].map(([key,title])=>optionFor(key,title,scope)));
+ const states=el('optgroup');states.label='Статус посылки';
+ for(const [key,label] of Object.entries(parcelLabels))states.append(optionFor('parcel:'+key,label,scope));
+ filter.append(states);
+ const groups=el('optgroup');groups.label='Сборные грузы';
+ for(const l of sortedLoads())groups.append(optionFor(l.id,loadName(l),scope));
+ if(groups.children.length)filter.append(groups)
+}
+$('loadFilter').onchange=()=>{scope=$('loadFilter').value;orderStatus='allOrders';update()};
+function viewOrders(key){
+ scope=key;refreshLoadFilter();showPersonOrders('',true)
+}
+let listOrigin=null;
+function showLoads(id=0,source=null){
+ const origin=!id&&!$('freightPage').hidden?listOrigin:null;
+ listOrigin=source?{id,top:source.getBoundingClientRect().top}:null;
+ selectedLoad=id;
+ if(id)archive=loads[id].status==='delivered';
+ renderLoads();refreshForm();switchPage('Freight');
+ const row=origin&&$('loadRow-'+origin.id);
+ if(row){
+  window.scrollTo(0,(window.scrollY||0)+row.getBoundingClientRect().top-origin.top);
+  row.focus({preventScroll:true})
+ }else window.scrollTo(0,0)
+}
+$('backLoads').onclick=()=>showLoads();
+$('manageLoads').onclick=()=>{archive=false;showLoads()};
+$('unassignedOrders').onclick=()=>viewOrders('free');
+$('viewLoadOrders').onclick=()=>viewOrders(String(selectedLoad));
+function selectLoadList(delivered){
+ archive=delivered;
+ const rows=$('loadRows'),active=$(archive?'deliveredList':'currentList');
+ for(const panel of rows.children)panel.toggleAttribute('inert',panel!==active);
+ if(rows.firstElementChild!==active)rows.prepend(active);
+ $('currentLoads').setAttribute('aria-pressed',String(!archive));
+ $('archivedLoads').setAttribute('aria-pressed',String(archive));
+ // The other panel provides layout only. Fetch its photos on first visit.
+ for(const photos of active.querySelectorAll('.load-photos:empty')){
+  for(const o of members(Number(photos.dataset.load)).slice(0,3))photos.append(thumbnail(o,48))
+ }
+}
+function releaseLoadScroll(){
+ if(window.scrollY>0)return;
+ $('freightPage').style.minBlockSize='';
+ window.removeEventListener('scroll',releaseLoadScroll)
+}
+function switchLoadList(delivered){
+ // Let the card end at its last row. Keep only the existing page offset
+ // when the shorter list would otherwise force the browser back to the top.
+ const page=$('freightPage');
+ if(window.scrollY>0){
+  page.style.minBlockSize=Math.ceil(window.innerHeight-page.getBoundingClientRect().top)+'px';
+  window.addEventListener('scroll',releaseLoadScroll,{passive:true})
+ }
+ selectLoadList(delivered)
+}
+$('currentLoads').onclick=()=>switchLoadList(false);
+$('archivedLoads').onclick=()=>switchLoadList(true);
+$('newLoad').onclick=()=>loadDialog('create');
+$('collectParcels').onclick=()=>loadDialog('collect');
+function loadDate(s){
+ if(!s)return '';
+ return new Date(s.replace(' ','T')+'Z').toLocaleDateString('ru-RU')
+}
+function renderLoads(){
+ const l=loads[selectedLoad];
+ $('loadOverview').hidden=!!l;$('loadDetail').hidden=!l;
+ $('freightPage').setAttribute('aria-labelledby',l?'loadTitle':'freightTitle');
+ if(l){renderDetail(l);return}
+ const all=sortedLoads(),rows=$('loadRows'),current=all.filter(x=>x.status!=='delivered');
+ $('loadSummary').textContent='Собираются · '+current.filter(x=>x.status==='open').length+'   /   Закрыты · '+current.filter(x=>x.status==='closed').length;
+ $('currentLoads').querySelector('span').textContent='· '+current.length;
+ $('archivedLoads').querySelector('span').textContent='· '+(all.length-current.length);
+ $('unassignedOrders').querySelector('span').textContent='· '+parcels(members(0)).length;
+ const shared=Math.min(current.length,all.length-current.length);
+ rows.style.setProperty('--shared-rows',shared);
+ const photoCount=all.reduce((max,item)=>Math.max(max,Math.min(3,members(item.id).length)),0);
+ rows.dataset.photos=photoCount;
+ for(const panel of rows.children)panel.replaceChildren();
+ // Unpaired rows belong only to the tab that contains them.
+ const extra=el('div','load-extra');
+ for(const item of all){
+  const done=item.status==='delivered',panel=$(done?'deliveredList':'currentList');
+  const group=members(item.id),line=el('button','load-row'),name=el('span'),count=el('span'),cost=el('span');
+  line.setAttribute('aria-label','Открыть груз · '+item.name);
+  name.append(el('strong','',item.name),el('small','',loadDate(item.delivered||item.closed||item.created)));
+  const boxes=parcels(done?group:group.filter(billable));
+  const arrived=boxes.filter(g=>receiptOf(g[0])).length;
+  const title=done?'Посылок · '+boxes.length:'Прибыло '+arrived+' из '+boxes.length;
+  count.append(el('b','',title),el('small','','Позиций · '+group.length+' · '+grams(weighed(group))));
+  cost.append(el('b','',configured(item)?byn(item.charge):item.waybill?billUSD(item.waybill.total):'—'),
+    el('small','',item.waybill?(configured(item)?billUSD(item.waybill.total):'По накладной'):'Доставка'));
+  count.className='load-count';
+  if(boxes.length&&!done){
+   const bar=el('progress','load-progress');bar.max=boxes.length;bar.value=arrived;
+   bar.setAttribute('aria-hidden','true');count.append(bar)
+  }
+  if(photoCount){
+   const photos=el('span','load-photos');
+   if(group.length)photos.dataset.load=item.id;
+   else photos.append($('goFreight').querySelector('svg').cloneNode(true));
+   name.prepend(photos)
+  }
+  name.className='load-name';cost.className='load-cost';
+  line.append(name,el('span','stage '+item.status,stages[item.status]),count,cost,el('span','row-arrow','›'));
+  line.id='loadRow-'+item.id;
+  line.onclick=()=>showLoads(item.id,line);
+  if(panel.children.length<shared)panel.append(line);
+  else{
+   if(!extra.parentNode)panel.append(extra);
+   extra.append(line)
+  }
+ }
+ for(const panel of rows.children){
+  if(panel.children.length)continue;
+  const done=panel.id==='deliveredList',empty=el('div','empty');
+  empty.append(el('strong','',done?'Нет доставленных грузов':'Нет текущих грузов'),
+   el('p','',done?'Здесь сохраняется история доставок.':'Создай груз или выбери посылки в разделе «Покупки».'));
+  panel.append(empty)
+ }
+ selectLoadList(archive)
+}
+function parcelDescription(group){
+ const o=group[0],info=el('span','parcel-info');
+ const names=[...new Set(group.map(x=>whoKey(x)||'Без получателя'))];
+ const meta=el('small','',o.tracking||'№ '+o.id);
+ meta.append(el('span','parcel-divider',' · '),el('span','parcel-owner',names.join(', ')));
+ info.append(el('b','',group.map(x=>x.title).join(' · ')),meta);
+ return info
+}
+function renderDetail(l){
+ const group=members(l.id),boxes=parcels(group),open=l.status==='open',done=l.status==='delivered';
+ $('loadTitle').textContent=l.name;
+ const dates=[['Создан',l.created],['Закрыт',l.closed],['Доставлен',l.delivered]].filter(([,s])=>s).map(([v,s])=>v+' '+loadDate(s));
+ $('loadDates').replaceChildren(el('span','stage '+l.status,stages[l.status]),document.createTextNode(dates.pop()||''));
+ $('loadHistory').hidden=!dates.length;
+ $('loadHistory').textContent=dates.join(' · ');
+ const actions=$('loadActions');actions.replaceChildren();
+ const add=(action,title,cls='')=>{
+  const button=el('button',cls,title);button.onclick=()=>loadDialog(action);actions.append(button);return button
+ };
+ if(!done&&boxes.length){
+  const check=el('button','link','Проверить прибытие');
+  check.onclick=()=>checkLoad(l.id);actions.append(check)
+ }
+ if(!done&&!l.waybill){
+  const upload=el('button','link','Загрузить накладную');upload.onclick=chooseBill;actions.append(upload)
+ }
+ if(!done)add('rename','Переименовать');
+ if(!open)add('reopen','Открыть заново');
+ if(open&&group.length)add('close','Закрыть груз','main');
+ if(open&&!group.length)add('remove','Удалить пустой груз');
+ if(l.status==='closed')add('deliver','Отметить доставленным','main');
+ $('collectParcels').hidden=!open;$('viewLoadOrders').hidden=!group.length;
+ const expected=boxes.filter(g=>billable(g[0]));
+ $('loadStats').textContent=(done?'Посылок · '+boxes.length:'Прибыло посылок · '+expected.filter(g=>receiptOf(g[0])).length+' из '+expected.length)+'   /   Взвешено позиций · '+group.filter(weightOf).length+' из '+group.length+'   /   '+grams(weighed(group));
+ const list=$('loadParcels');list.replaceChildren();
+ if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
+ for(const items of boxes){
+  const row=el('div','load-parcel'),img=thumbnail(items[0],66);
+  const desc=parcelDescription(items);
+  const parcel=items[0],state=parcelState(parcel);
+  if(state!=='archived')desc.append(el('small',arrivedOrder(parcel)?'arrival-mark':'',
+   state==='arrived'?('Прибыла · '+receiptTime(receiptOf(parcel))):
+   state==='transit'&&!parcel.tracking?'Без трека':parcelLabels[state]));
+  if(items.some(o=>estimatedGrams.has(o)))desc.append(el('small','','Вес рассчитан предварительно'));
+  row.append(img,desc,el('b','',weightLabel(items)));
+  if(open){
+   const change=el('button','link','Перенести');
+   change.onclick=()=>loadDialog('assign',items);row.append(change)
+  }
+  list.append(row)
+ }
+ renderBill(l,group);
+ renderRates(l,group);
+ renderParticipants(group)
+}
+function renderRates(l,group,draft=false){
+ const configuredRate=hasDeliveryRate(l),weight=weighed(group);
+ const missing=unweighedParcels(group).length,rest=configuredRate?net(l)-weight:0;
+ const allocated=!configuredRate||!weight?null:draft?distributeLoad(l,group):group.reduce((s,o)=>s+(freight(o)||0),0);
+ $('rates').replaceChildren();
+ for(const [k,v] of [['Вес товаров',configuredRate?grams(net(l)):'—'],['Ставка за 1 кг',configuredRate?cargoRate(l).toFixed(4).replace('.',',')+' BYN':'—'],['Взвешено',grams(weight)],['Распределено',byn(allocated)]]){
+  $('rates').append(el('div','',k),el('b','',v))
+ }
+ if(configuredRate&&l.tare)$('rates').append(el('div','','Упаковка на 1 кг товара'),el('b','','≈ '+grams(l.tare*1000/net(l))));
+ if(missing&&rest>0)$('rates').append(el('div','','На посылку без веса'),el('b','','≈ '+grams(rest/missing)));
+ const note=configured(l)&&l.tare===null?
+  'Доставка пока не начисляется. Укажи вес упаковки или 0 г, если её нет.':
+  !configuredRate?'Расчёт появится после ввода параметров доставки.':
+  missing&&rest>0?'Предварительно. Остаток '+grams(rest)+' делится поровну между посылками без веса ('+missing+').':
+  missing?'Весь вес уже учтён. Проверь взвешенные позиции и упаковку.':
+  rest?'До веса груза осталось '+grams(rest)+'. Расчёт предварительный.':'Вес сходится с весом груза.';
+ $('reconcile').textContent=note+(configuredRate&&draft?' Начисления обновятся после сохранения.':'')
+}
+function renderParticipants(group){
+ const names=[...new Set(group.map(whoKey).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+ const missing=group.filter(o=>!whoKey(o)).length,list=$('people');list.replaceChildren();
+ if(missing)list.append(el('p','explain','Без получателя · '+missing+'. Укажи имя в разделе «Покупки».'));
+ for(const name of names){
+  const items=group.filter(o=>whoKey(o)===name),b=el('button','personRow'),title=el('span','',name);
+  title.append(el('small','','Позиций · '+items.length+'   /   '+measuredSummary(items)));
+  b.append(recipientAvatar(name),title,el('b','','Отчёт ›'));b.onclick=()=>personal(name,items);list.append(b)
+ }
+}
+
+let loadAction,loadOrders;
+const loadModal=$('loadDialog'),loadForm=$('loadForm');
+function loadNameField(){
+ const show=['create','rename'].includes(loadAction)||(loadAction==='assign'&&$('loadTarget').value==='new');
+ $('loadNameField').hidden=!show;$('loadName').required=show;
+ if(loadAction==='assign')$('saveLoad').textContent=show?'Создать и перенести':$('loadTarget').value==='0'?'Убрать из груза':'Перенести'
+}
+$('loadTarget').onchange=loadNameField;
+$('cancelLoad').onclick=()=>loadModal.close();
+loadModal.oncancel=e=>{if(loadBusy)e.preventDefault()};
+// One checkbox per physical parcel. Keep the same inputs while filtering
+// so a search never discards a selection or starts new image downloads.
+function createParcelPicker(){
+ const pickList=$('pickParcels'),pickAll=$('pickAllParcels'),pickQuery=$('parcelQuery');
+ let rows=[];
+ function sync(){
+  let total=0,visible=0,marked=0;
+  for(const {label,check} of rows){
+   if(check.checked)total++;
+   if(label.hidden)continue;
+   visible++;
+   if(check.checked)marked++
+  }
+  pickAll.disabled=!visible;
+  pickAll.checked=visible>0&&marked===visible;
+  pickAll.indeterminate=marked>0&&marked<visible;
+  $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+visible;
+  $('clearParcelPicks').hidden=!total;
+  $('pickEmpty').hidden=!!visible;
+  pickList.hidden=!visible;
+  $('saveLoad').disabled=!total;
+  $('saveLoad').textContent=total?'Добавить в груз · '+total:'Добавить в груз'
+ }
+ function filter(){
+  const q=pickQuery.value.trim().toLocaleLowerCase('ru');
+  for(const {label,search} of rows)label.hidden=!search.includes(q);
+  pickList.scrollTop=0;
+  sync()
+ }
+ function render(groups){
+  pickQuery.value='';
+  rows=groups.map(group=>{
+   const label=el('label','pick-parcel'),check=el('input'),products=el('span','pick-products');
+   check.type='checkbox';check.value=group[0].id;
+   for(const item of group){
+    const product=el('span','pick-product'),photo=thumbnail(item,68);
+    photo.draggable=false;
+    product.append(photo,parcelDescription([item]));
+    products.append(product)
+   }
+   label.append(check,products);
+   const search=group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ');
+   return {label,check,search}
+  });
+  pickList.replaceChildren(...rows.map(row=>row.label));
+  pickList.scrollTop=0;
+  sync()
+ }
+ pickQuery.oninput=filter;
+ pickQuery.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();pickQuery.blur()}
+ };
+ $('resetParcelQuery').onclick=()=>{pickQuery.value='';filter();pickQuery.focus()};
+ pickList.onchange=sync;
+ pickAll.onchange=()=>{
+  for(const {label,check} of rows)if(!label.hidden)check.checked=pickAll.checked;
+  sync()
+ };
+ $('clearParcelPicks').onclick=()=>{
+  for(const {check} of rows)check.checked=false;
+  sync()
+ };
+ function selected(){
+  return rows.filter(row=>row.check.checked).map(row=>row.check.value)
+ }
+ loadModal.onclose=()=>{
+  if(!loadModal.open){rows=[];pickList.replaceChildren()}
+ };
+ return {render,selected}
+}
+const parcelPicker=createParcelPicker();
+function loadDialog(action,items=[]){
+ const l=loads[selectedLoad],name=l?'«'+l.name+'»':'';
+ const available=items.filter(movable),locked=items.length-available.length;
+ loadAction=action;loadOrders=parcelItems(available);
+ const assign=action==='assign',collect=action==='collect';
+ const count='Посылок · '+parcels(loadOrders).length+'   /   Позиций · '+loadOrders.length;
+ const description={
+  create:['Новый сборный груз','После создания выбери посылки и укажи стоимость доставки.','Создать груз'],
+  assign:['В сборный груз',count+(loadOrders.length>available.length?'. Включены все позиции с общим треком.':'')+(locked?' Останутся в закрытых или доставленных грузах · '+locked+'.':''),'Перенести'],
+  collect:['Добавить посылки','Груз · '+l?.name,'Добавить в груз'],
+  rename:['Изменить название',name,'Сохранить'],
+  close:['Закрыть груз?',name+' · Состав будет зафиксирован. Можно продолжать взвешивание и уточнять доставку.','Закрыть груз'],
+  deliver:['Груз доставлен?',name+' перейдёт в историю. Его посылки исчезнут из текущих покупок. Расчёты и долги сохранятся.','Подтвердить доставку'],
+  reopen:['Вернуть в работу?',name+' снова можно будет редактировать. Даты закрытия и доставки будут сброшены.','Открыть заново'],
+  remove:['Удалить пустой груз?',name+' будет удалён. Покупки останутся в базе.','Удалить груз']
+ }[action];
+ if(action==='deliver'&&(!hasDeliveryRate(l)||members(l.id).some(o=>!weightOf(o))||net(l)!==weighed(members(l.id)))){
+  description[1]+=' Расчёт доставки ещё не завершён. Чтобы исправить вес или параметры позже, открой груз заново.'
+ }
+ $('loadDialogTitle').textContent=description[0];$('loadPrompt').textContent=description[1];
+ $('saveLoad').textContent=description[2];$('saveLoad').disabled=false;
+ $('loadError').textContent='';$('loadName').value=action==='rename'?l.name:'';
+ $('loadDestination').hidden=!assign;
+ const review=$('moveSummary');review.hidden=!assign;review.replaceChildren();
+ if(assign){
+  for(const group of parcels(loadOrders)){
+   const row=parcelDescription(group);
+   row.append(el('small','',loadFor(group[0])?.name||'Без груза'));review.append(row)
+  }
+  const dest=$('loadTarget'),choices=sortedLoads().filter(x=>x.status==='open'&&!loadOrders.every(o=>membership[o.id]===x.id));
+  dest.replaceChildren(...choices.map(x=>optionFor(x.id,x.name)),optionFor('new','+ Создать новый груз'));
+  if(loadOrders.some(loadFor))dest.append(optionFor(0,'Убрать из груза'));
+  dest.options[0].selected=true;
+  if(loadOrders.some(o=>!movable(o))){
+   $('loadError').textContent='Часть общего трека уже в закрытом грузе. Сначала открой его заново.';$('saveLoad').disabled=true
+  }
+ }
+ const free=collect?parcels(members(0)):[];
+ loadModal.classList.toggle('collecting',free.length>0);
+ $('loadChoices').hidden=!free.length;
+ if(free.length)parcelPicker.render(free);
+ else if(collect){
+  $('loadPrompt').textContent='Нет свободных посылок. Для переноса из другого груза выбери покупки и нажми «В сборный груз».';
+  $('saveLoad').disabled=true
+ }
+ loadNameField();loadModal.showModal()
+}
+async function submitLoad(request,error){
+ if(loadBusy)return false;
+ if(conflict||pending){
+  error.textContent=conflict?'Обнови страницу перед сохранением.':'Дождись сохранения изменений.';return false
+ }
+ const form=request.shipment?document.querySelector('main'):request.waybill?$('billForm'):loadForm;
+ loadBusy=form.inert=true;error.textContent='Сохраняю…';
+ try{
+  const result=await fetch(request.shipment?'/api/state':'/api/loads',{method:request.shipment?'PUT':'POST',headers:requestHeaders,
+    body:JSON.stringify({version,...request}),cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(result.status===409){
+   conflict=true;error.textContent='Данные изменились в другой вкладке. Обнови страницу.';
+   status('error','Есть другая версия','Обнови страницу и проверь состав груза.');return false
+  }
+  if(!result.ok){
+   error.textContent='Изменения не сохранены. Проверь название, статус и допустимый вес груза.';return false
+  }
+  const data=await result.json();
+  version=data.version;loads=data.loads;membership=data.membership;
+  if(request.waybill||(request.action==='create'&&loadAction==='create'))selectedLoad=data.loadId;
+  if(request.action==='remove')selectedLoad=0;
+  if(selectedLoad)archive=loads[selectedLoad].status==='delivered';
+  refreshLoadFilter();recalculate();
+  for(const o of actual)if(data.delivery[o.id]!==undefined)delivery.set(o,data.delivery[o.id]);
+  if(request.waybill||request.shipment||!['assign','rename','collect'].includes(loadAction))refreshForm();
+  refreshLogistics(false);
+  if(!$('scanPage').hidden&&$('result').querySelector('.parcel-header'))lookup($('track').value,{reveal:false});
+  error.textContent='';status('ok','Сохранено на сервере');
+  return true
+ }catch{
+  error.textContent='Нет подтверждения записи. Обнови страницу и проверь состав груза.';return false
+ }finally{loadBusy=form.inert=false}
+}
+loadForm.onsubmit=async e=>{
+ e.preventDefault();
+ const error=$('loadError'),request={action:loadAction,id:selectedLoad};
+ if(loadAction==='collect'){
+  const picked=parcelPicker.selected();
+  if(!picked.length){error.textContent='Выбери хотя бы одну посылку.';return}
+  Object.assign(request,{action:'assign',orders:picked})
+ }
+ if(loadAction==='assign'){
+  request.orders=loadOrders.map(o=>o.id);
+  if($('loadTarget').value==='new')request.action='create';
+  else request.id=Number($('loadTarget').value)
+ }
+ if(['create','rename'].includes(request.action)){
+  const name=$('loadName').value.trim().replace(/\s+/gu,' ');
+  if(!name){error.textContent='Введи название груза.';return}
+  if(sortedLoads().some(l=>(request.action==='create'||l.id!==selectedLoad)&&l.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
+   error.textContent='Такое название уже есть.';return
+  }
+  request.name=name
+ }
+ if(request.action==='assign'){
+  const toMove=parcelItems(request.orders.map(id=>actualById.get(id)));
+  if(toMove.some(o=>!movable(o))){
+   error.textContent='У посылки общий трек с заказом в закрытом грузе. Сначала открой этот груз заново.';return
+  }
+  const combined=new Set([...members(request.id),...toMove]);
+  if(configured(loads[request.id])&&weighed([...combined])>net(loads[request.id])){
+   error.textContent='Вес посылок больше веса груза без упаковки. Уточни параметры доставки или выбери другой груз.';return
+  }
+ }
+ if(!await submitLoad(request,error))return;
+ if(loadAction==='assign')clearOrderSelection();
+ loadModal.close();
+ notify(({create:'Груз создан',rename:'Название сохранено',assign:'Состав груза обновлён',close:'Груз закрыт',deliver:'Груз доставлен и перемещён в историю',reopen:'Груз снова в работе',remove:'Пустой груз удалён'})[request.action])
+};

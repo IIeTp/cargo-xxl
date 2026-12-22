@@ -1,0 +1,62 @@
+<section id="peoplePage" class="view" aria-labelledby="peopleTitle" hidden>
+ <div class="topline heading-tools">
+  <div><h1 id="peopleTitle">Пользователи</h1><p class="dim">Покупки, доставка и баланс получателей</p></div>
+  <button id="newPerson" class="main"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 20v-1a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v1M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M19 8v7m-3.5-3.5h7"/></svg>Добавить пользователя</button>
+ </div>
+ <div class="box account-panel">
+  <div class="account-totals">
+   <div><small>За товары и доставку</small><strong id="accountTotal"></strong></div>
+   <div><small>Внесено</small><strong id="accountPaid"></strong></div>
+   <div><small>Осталось получить</small><strong id="accountDebt"></strong></div>
+   <div><small>Авансы и переплаты</small><strong id="accountCredit"></strong></div>
+  </div>
+  <p class="dim" id="accountHint"></p>
+  <div class="account-list">
+   <div class="account-grid account-head" aria-hidden="true"><span>Получатель</span><span>Товары</span><span>Доставка</span><span>Внесено</span><span>Остаток</span><span></span></div>
+   <div id="accountRows"></div>
+  </div>
+ </div>
+</section>
+<dialog id="reportDialog" aria-label="Личная страница">
+ <div class="report-tools">
+  <button type="button" class="main" id="copyPreview">Скопировать ссылку</button>
+  <a id="openPreview" target="_blank" rel="noopener noreferrer">Открыть в новой вкладке ↗</a>
+  <button type="button" id="closePreview" autofocus>Закрыть</button>
+ </div>
+ <input id="previewUrl" readonly aria-label="Личная ссылка" hidden>
+ <p id="previewNote" role="status"></p>
+</dialog>
+<dialog id="personDialog" aria-labelledby="personTitle">
+ <form id="personForm">
+  <div class="receipt-title"><h2 id="personTitle"></h2><button id="closePerson" type="button">Закрыть</button></div>
+  <div id="entryName"><label for="personName">Имя для администратора</label><input id="personName" maxlength="64" autocomplete="off">
+   <div id="clientName"><label for="displayName">Имя пользователя на личной странице</label><input id="displayName" maxlength="64" autocomplete="off" placeholder="По умолчанию такое же"></div>
+   <div id="linkBlock" hidden>
+    <div class="link-heading"><h3>Личная страница</h3><button type="button" id="viewReport">Открыть</button></div>
+    <div id="linkActions">
+     <button type="button" class="link" id="copyReport"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>Скопировать ссылку</button>
+     <button type="button" id="rotateReport" aria-label="Заменить личную ссылку">Заменить</button>
+    </div>
+    <input id="recipientUrl" readonly aria-label="Личная ссылка" hidden>
+    <p id="shareNote" role="status">По ссылке без пароля будут видны только покупки этого получателя и его баланс.</p>
+   </div>
+  </div>
+  <div id="entryPayment">
+   <div id="personSummary" class="personTotal"></div>
+   <div class="two tabs modes payment-type">
+    <button type="button" id="payIn" aria-pressed="true">Взнос</button>
+    <button type="button" id="payOut" aria-pressed="false">Возврат</button>
+   </div>
+   <div class="payment-fields">
+    <div><label for="paymentAmount">Сумма, BYN</label><input id="paymentAmount" autocomplete="off" inputmode="decimal" maxlength="15" placeholder="0,00"></div>
+    <div><label for="paymentDay">Дата</label><input id="paymentDay" type="date" min="2015-01-01" max="2099-12-31"></div>
+   </div>
+   <label for="paymentNote">Комментарий</label>
+   <input id="paymentNote" maxlength="160" placeholder="Необязательно" autocomplete="off">
+   <p class="dim" id="paymentResult" aria-live="polite"></p>
+  </div>
+  <p id="personError" role="alert"></p>
+  <div class="group person-actions"><button type="button" id="removePerson">Удалить</button><button type="submit" class="main" id="savePersonChange"></button></div>
+  <div id="personHistory"></div>
+ </form>
+</dialog>

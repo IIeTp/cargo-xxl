@@ -1,0 +1,136 @@
+name: Server
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm
+          npm install --ignore-scripts --no-save linkedom@0.18.12
+          mkdir -p firefox
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/884ca901f8558657250d31ad486daad20e78e683/firefox/deliver.js -o firefox/deliver.js
+          echo "417de4d3af5fc2ed2a630c296230df6fc8d5729da81ba0d1a544f876fc511d05  firefox/deliver.js" | sha256sum -c -
+      - name: C23, WebAssembly, SQLite, PDF and browser tests
+        run: |
+          export PATH="/usr/lib/llvm-19/bin:$PATH"
+          make CC=clang test
+          for test in tests/test-*.mjs; do node "$test"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend
+          path: public/index.html
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            make python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-libevent
+            mingw-w64-ucrt-x86_64-jansson
+            mingw-w64-ucrt-x86_64-libsodium
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-poppler
+      - shell: msys2 {0}
+        run: |
+          make build/cargo PLATFORM_LIBS=-lws2_32
+          gcc -std=c23 -Iinclude src/cargo.c tests/test_cargo.c -o build/test_cargo
+          ./build/test_cargo
+          test -f /ucrt64/bin/pdftotext.exe
+          /usr/bin/python3 packaging/win-deps.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bin
+          path: bundle/
+          if-no-files-found: error
+  windows-release:
+    runs-on: windows-latest
+    needs: [test, windows]
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-bin
+          path: bundle
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend
+          path: public
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install pyinstaller
+          python -m PyInstaller --onedir --name CargoXXL --distpath runtime launcher.py
+          python packaging/package.py windows-amd64
+          python tests/smoke.py windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, platform: linux/amd64, runner: ubuntu-24.04}
+          - {arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm}
+          - {arch: armv7, platform: linux/arm/v7, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v3
+        if: matrix.arch == 'armv7'
+        with:
+          platforms: arm
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Linux and Docker / MikroTik packages
+        run: |
+          mkdir -p dist bundle
+          image="cargo-xxl:$(cat VERSION)"
+          archive="dist/cargo-xxl-container-$ARCH.tar"
+          docker buildx build --platform "$PLATFORM" --provenance=false -t "$image" --output "type=docker,dest=$archive" .
+          docker load -i "$archive"
+          docker run -d --platform "$PLATFORM" -e CARGO_CHECK_UPDATES=0 -p 127.0.0.1:8777:8777 --name cargo "$image"
+          docker cp cargo:/app/. bundle/
+          python3 packaging/package.py "linux-$ARCH"
+          python3 tests/smoke.py container || { docker logs cargo; exit 1; }
+          docker stop cargo
+          gzip -1 "$archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error

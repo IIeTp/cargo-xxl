@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https://img.pddpic.com; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml;base64,{{favicon}}">
+<title>Cargo XXL · Покупки Pinduoduo</title>
+<style>
+{{theme.css}}
+</style>
+<style id="typeface">
+/* {{fontlicense}} */
+@font-face{font-family:"Adwaita UI";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,{{uifont}}) format("woff2")}
+:root{--font-ui:"Adwaita UI","Adwaita Sans",system-ui,sans-serif;--muted:#5e5751;--label-size:14px}
+:root{font-synthesis:none;font-variant-numeric:tabular-nums}
+b,strong{font-weight:650}
+</style>
+<script>
+// Start decoding the embedded font before the navigation is laid out.
+document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
+</script>
+<style>
+{{layout.css}}
+{{components.css}}
+{{phone.css}}
+{{freight.css}}
+{{loads.css}}
+{{waybill.css}}
+{{arrivals.css}}
+{{people.css}}
+{{statement.css}}
+{{import.css}}
+{{orders.css}}
+{{gallery.css}}
+{{access.css}}
+</style>
+{{access.html}}
+<main inert>
+<div class="shell"><div class="shell-inner"><header><button class="brand" id="accountMenu" aria-label="Аккаунт и настройки" title="Аккаунт и настройки">{{brand.svg}}Cargo XXL</button><small id="storeStatus" role="status">Открываю заказы…</small></header>
+<nav aria-label="Разделы">
+ <button id="goScan" aria-controls="scanPage" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg>Приёмка</button>
+ <button id="goOrders" aria-controls="ordersPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.5 7.5h15L21 21H3L4.5 7.5Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>Покупки</button>
+ <button id="goPeople" aria-controls="peoplePage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1m0-15a3.5 3.5 0 0 1 0 7m2 2c2 .5 4 2.5 4 5v1"/></svg><span>Пользователи</span></button>
+ <button id="goFreight" aria-controls="freightPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h12v12H8m-4 0H2V5m12 4h4l4 4v4h-2m-4 0h-2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Грузы</button>
+ <button id="goBank" aria-controls="bankPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 10h18M6 15h4"/></svg>Списания</button>
+</nav>
+</div></div>
+<aside id="updateBanner" hidden role="status"><span id="updateDetails"></span><a id="releaseLink" target="_blank" rel="noreferrer">На GitHub</a><button id="installUpdate" hidden>Обновить сервер</button></aside>
+<div id="saveWarning" class="saveWarning" hidden role="alert">
+ <span id="saveMessage"></span>
+ <div class="group"><button id="retrySave">Повторить</button><button id="reloadState">Обновить страницу</button></div>
+</div>
+<script>
+if(typeof location!=='undefined'){
+ const route=location.hash.slice(1).split('-')[0];
+ const page={orders:'Orders',pdd:'Orders',people:'People',freight:'Freight',statement:'Bank'}[route];
+ if(typeof page==='string'){
+  document.querySelector('main').dataset.opening=page;
+  document.getElementById('goScan').setAttribute('aria-pressed','false');
+  document.getElementById('go'+page).setAttribute('aria-pressed','true')
+ }
+}
+</script>
+{{scan.html}}
+{{orders.html}}
+{{people.html}}
+{{freight.html}}
+{{waybill.html}}
+{{bank.html}}
+</main><div role="status" id="notice" class="notice"></div>
+<template id="third-party-notices">
+ZXing JS 0.23.0, Copyright ZXing authors. https://github.com/zxing-js/library
+Custom one-dimensional reader bundle for Cargo XXL. Minified, uses native Error.
+{{license}}
+{{pddlicense}}
+{{ocrlicense}}
+</template>
+{{import.html}}
+<script>{{reader.min.js}}</script>
+<script>
+'use strict';
+(async function start(){
+{{gate.js}}
+{{order-filters.js}}
+{{bridge}}
+const response=await fetch('/api/state',{headers:{'X-Cargo':'8777'},cache:'no-store',signal:AbortSignal.timeout(10000)});
+if(response.status===401)return loginPage((await response.json()).setup);
+if(!response.ok)throw new Error('Сервер не вернул заказы');
+const initialState=await response.json();
+const data=initialState.orders;
+const yuan=n=>n===null?'—':(n/100).toFixed(2).replace('.',',')+' ¥';
+const thumbWidth=window.devicePixelRatio>1.5?512:375;
+const orders=data.map(([date,id,title,variant,original,sku,qty,amount,carrier,tracking,path])=>{
+ const url='https://img.pddpic.com/'+path;
+ return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:url+'?imageMogr2/format/webp/quality/90/thumbnail/'+thumbWidth+'x9999%3E',selected:false,source:url}
+});
+let timer;
+function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3600)}
+{{orders.js}}
+{{storage.js}}
+{{recipients.js}}
+{{scan.js}}
+{{bank.js}}
+{{people.js}}
+{{loads.js}}
+{{waybill-ocr.js}}
+{{waybill.js}}
+{{arrivals.js}}
+{{parcels.js}}
+{{freight.js}}
+{{statement.js}}
+{{pdd-json.js}}
+{{import.js}}
+{{account.js}}
+{{updates.js}}
+if(typeof location!=='undefined'&&location.hash==='#arrivals')setScanMode(true);
+if(typeof location!=='undefined'&&location.hash==='#people')switchPage('People');
+if(typeof location!=='undefined'&&location.hash==='#freight')switchPage('Freight');
+delete document.querySelector('main').dataset.opening;
+document.querySelector('main').removeAttribute('inert');
+})().catch(err=>{
+ const retry=document.createElement('button');
+ retry.type='button';retry.textContent='Повторить';retry.onclick=()=>location.reload();
+ const main=document.querySelector('main');
+ main.removeAttribute('inert');
+ main.replaceChildren('Не удалось открыть заказы. Проверь, запущен ли сервер Cargo XXL. ',retry);
+ console.error(err);
+});
+</script></html>

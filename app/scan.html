@@ -1,0 +1,51 @@
+<section id="scanPage" class="view" aria-labelledby="scanTitle">
+<div class="topline heading-tools">
+ <div><h1 id="scanTitle">Приёмка посылок</h1><p class="dim" id="scanSubtitle">Укажи вес каждой позиции в посылке.</p></div>
+ <div class="tabs modes group scan-modes" role="group" aria-label="Режим сканирования">
+  <button id="weighMode" aria-pressed="true">С весом</button>
+  <button id="flowMode" aria-pressed="false">Непрерывно</button>
+ </div>
+</div>
+<div class="split">
+<div class="box scanbox">
+<div class="receipt-title scan-title"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg>Сканер</h2>
+ <button id="sound" aria-label="Звук сканера" aria-pressed="true">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path class="waves" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/><path class="mute" d="m17 10 5 5m0-5-5 5"/></svg>
+  <span id="soundLabel">Звук включён</span>
+ </button>
+</div>
+<div class="lens" id="lens" hidden><video id="video" playsinline muted></video><span></span></div>
+<button id="live" class="main wide"><svg viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg><span id="liveText">Сканировать камерой</span></button>
+<div id="scanEvent" role="status" hidden><strong id="eventKind"></strong><span id="eventCode"></span><small id="eventDetail"></small><button id="retryArrival" hidden>Повторить запись</button></div>
+<div class="two"><button id="take" class="with-icon"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>Сделать фото</button><button id="choose" class="with-icon"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM3 17l5-5 4 4 4-5 5 6M10 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg>Из галереи</button></div>
+<input type="file" id="snap" hidden accept="image/*" capture="environment" aria-label="Фото штрихкода"><input type="file" id="gallery" hidden accept="image/*" aria-label="Файл с наклейкой">
+<p id="scanHint" class="dim" role="status">Помести штрихкод целиком в рамку по горизонтали.</p>
+<form id="searchBox"><label for="track">Китайский трек-номер</label><div class="query"><input id="track" type="text" placeholder="Например, JT…" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" required><button id="enterTrack">Найти</button></div></form>
+<details id="testTones"><summary>Проверить звуки</summary><div class="group">
+ <button data-tone="new">Найдена</button><button data-tone="repeat">Повтор</button><button data-tone="missing">Не найдена</button>
+</div><small id="soundHint" role="status"></small></details>
+</div>
+<div class="box receiving" id="weighPanel">
+<h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9q5-4 10 0M12 13l2-4"/></svg>Взвешивание</h2>
+<div class="shipstrip"><div class="stripline"><span id="scannedCount">Взвешено —</span><span id="totalGrams">— г</span></div><progress id="progress" max="9" value="0" aria-label="Прогресс взвешивания"></progress></div>
+<div id="result" aria-live="polite" class="result"><div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M3 7l9-4 9 4v11l-9 4-9-4zM3 7l9 4 9-4m-9 4v11M7.5 5l9 4v5"/></svg><strong>Загружаю заказы…</strong><p>Отсканируй посылку, проверь имя получателя и введи вес в граммах.</p></div></div>
+</div>
+<div class="box arrivals" id="flowPanel" hidden>
+ <div class="receipt-title"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Прибытие посылок</h2></div>
+ <div id="arrivalSummary" hidden>
+ <select id="arrivalScope" aria-label="Проверяемый груз"></select>
+ <div class="shipstrip">
+  <div class="stripline"><strong id="arrivalCount" aria-live="polite"></strong><span id="leftCount"></span></div>
+  <progress id="arrivalBar" max="1" value="0" aria-label="Прогресс приёмки"></progress>
+ </div>
+ </div>
+ <div id="arrivalTabs" class="tabs group arrival-tabs" role="group" aria-label="Статус посылок">
+  <button id="showWaiting" aria-pressed="true">Ожидаются</button>
+  <button id="showReceived" aria-pressed="false">Прибыли</button>
+  <button id="showUnknown" aria-pressed="false">Не найдены</button>
+ </div>
+ <div id="arrivalList"></div>
+ <p class="dim" id="arrivalNote"></p>
+</div>
+</div>
+</section>

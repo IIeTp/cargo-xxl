@@ -1,0 +1,41 @@
+#include "statement.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static json_t *row(json_t *data,size_t i){
+    return json_array_get(json_object_get(data,"rows"),i);
+}
+int main(void){
+    char input[]="Валюта счета\n BYN\n"
+      "29/02/24 Retail CHN Test -1,234.50 CNY 01/03/24 0.00 -450.25\n  WEIXIN*Panduo platfo\n"
+      "01/03/24 Retail CHN Test -3.50 USD 01/03/24 0.00 -12.02\n"
+      "01/03/24 Retail BY -12.02 BYN 01/03/24 0.00 -12.02\n"
+      "01/03/24 Credit CHN Test +1.88 CNY 04/03/24 0.00 +0.84\nWEIXIN*Panduo platform\n"
+      "01/03/24 Retail CHN Test -1.88 CNY 04/03/24 0.00 -0.84\nWEIXIN*PanduoOther\n"
+      "01/03/2024 Retail CHN Test -1.88 CNY 04/03/2024 0.00 -0.84\n"
+      "01/03/24 Retail CHN Test -1.88 CNY 04/03/24 0.00 -0.84\nWEIXIN*Pinduoduo\n"
+      "01/03/24 Retail CHN Test -2.01 CNY 04/03/24 0.00 0.84\n"
+      "29/02/25 Retail CHN Test -2.01 CNY 04/03/25 0.00 -0.84\n"
+      "01/03/24 Retail CHN Test -2.015 CNY 04/03/24 0.00 -0.84\n";
+    json_t *data=NULL;
+    assert(cny_parse(input,&data)==200);
+    assert(json_array_size(json_object_get(data,"rows"))==5);
+    assert(json_integer_value(json_object_get(data,"skipped"))==3);
+    assert(!strcmp(json_string_value(json_object_get(row(data,0),"date")),"2024-02-29"));
+    assert(!strcmp(json_string_value(json_object_get(row(data,0),"posted")),"2024-03-01"));
+    assert(json_integer_value(json_object_get(row(data,0),"cny"))==-123450);
+    assert(json_integer_value(json_object_get(row(data,0),"byn"))==-45025);
+    assert(json_is_true(json_object_get(row(data,0),"pdd")));
+    assert(json_is_false(json_object_get(row(data,1),"retail")));
+    assert(json_integer_value(json_object_get(row(data,1),"byn"))==84);
+    assert(json_is_false(json_object_get(row(data,2),"pdd")));
+    assert(json_is_false(json_object_get(row(data,3),"pdd")));
+    assert(json_is_true(json_object_get(row(data,4),"pdd")));
+    json_decref(data);
+    char foreign[]="Валюта счёта\n USD\n",no_account[]="Unknown\n";
+    assert(cny_parse(foreign,&data)==422&&!data);
+    assert(cny_parse(no_account,&data)==422&&!data);
+    assert(cny_preview("wrong",5,&data)==422&&!data);
+    puts("CNY parsing, dates, currency, fee fields, signs and duplicate preservation passed");
+}

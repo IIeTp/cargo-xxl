@@ -1,0 +1,95 @@
+// Playwright. Local fixtures only. No account, external images or writes.
+const {chromium,firefox}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const html=path.resolve(__dirname,'../public/index.html');
+const origin='http://127.0.0.1:18770';
+function fixture(){
+ const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'01-01-TEST-1',status:'open',created:'2026-11-16 11:00:00'}},
+   membership:{},recipients:['Тест А','Тест Б'],payments:[],delivery:{},ledger:[],bankLinks:{}};
+ const titles=['Настольная лампа с регулировкой яркости','Беспроводные наушники','Термокружка','Городской рюкзак'];
+ for(let i=0;i<95;i++){
+  const id='261105-'+String(10000000000000+i);
+  const title=i===6?'Комнатная лампа с длинным названием '+ 'A'.repeat(78):titles[i%4];
+  const track='TEST700000'+(i>=89?i-80:i);
+  state.orders.push(['2026-11-16 11:00:00',id,title,'','PDD','',1,3990,'ZTO',track,'sample/'+i%4+'.png']);
+  state.saved[id]={who:i?state.recipients[i%2]:'',cost:1816,currency:'BYN'}
+ }
+ return state
+}
+async function check(engine){
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
+  page.setDefaultTimeout(4500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{
+   const req=r.request(),url=new URL(req.url());
+   if(req.method()==='GET'){
+    if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
+    if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:fixture()});
+    if(url.hostname==='img.pddpic.com')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#efe9e2"/><circle cx="36" cy="36" r="20" fill="#af602d"/></svg>'})
+   }
+   errors.push(req.method()+' '+url.pathname);return r.abort()
+  });
+  const el=id=>page.locator('#'+id),dialog=el('loadDialog'),rows=dialog.locator('.pick-parcel');
+  const first=rows.first(),all=el('pickAllParcels'),save=el('saveLoad'),query=el('parcelQuery');
+  const count=()=>rows.locator('input:checked').count();
+  const shot=async label=>{
+   if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
+  };
+  await page.goto(origin+'/#freight');
+  await el('loadRow-1').click();await el('collectParcels').click();
+  assert.equal(await rows.count(),89);
+  assert.equal(await rows.locator('img').count(),95);
+  assert.ok(await save.isDisabled());
+  await page.waitForFunction(()=>document.querySelector('.pick-parcel img')?.naturalWidth>0);
+  await first.locator('img').click();assert.equal(await count(),1);
+  assert.ok(await all.evaluate(e=>e.indeterminate));
+  await first.locator('b').click();assert.equal(await count(),0);
+  await first.locator('small').click();assert.equal(await count(),1);
+  await first.click({position:{x:(await first.boundingBox()).width-5,y:7}});
+  assert.equal(await count(),0);
+  await first.locator('input').focus();await page.keyboard.press('Space');assert.equal(await count(),1);
+  await all.click();assert.equal(await count(),89);assert.ok(await all.isChecked());
+  await all.click();assert.equal(await count(),0);
+  await rows.nth(9).locator('img').last().click();assert.equal(await count(),1);
+  await query.fill('TEST70000022');await query.press('Enter');
+  assert.equal(await rows.filter({visible:true}).count(),1);
+  await el('pickAllLabel').click();assert.equal(await count(),2);
+  assert.match(await save.textContent(),/· 2$/);
+  await all.click();assert.equal(await count(),1);
+  await query.fill('');assert.ok(await all.evaluate(e=>e.indeterminate));
+  await el('clearParcelPicks').click();assert.equal(await count(),0);
+  for(const [width,height] of [[1440,940],[1024,740],[768,1024],[390,844],[320,568],[740,360]]){
+   await page.setViewportSize({width,height});
+   await first.locator('img').tap();assert.equal(await count(),1);
+   const layout=()=>dialog.evaluate(d=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    return {top:rect('parcelQuery').top,bottom:rect('saveLoad').bottom,
+     overflow:d.scrollWidth-d.clientWidth,scroll:d.scrollHeight-d.clientHeight,visible:rect('pickParcels').height}
+   });
+   const size=await layout();
+   await shot(String(width));
+   assert.ok(size.top>=0&&size.bottom<=height&&size.overflow<=1&&size.scroll<=1&&size.visible>=70,JSON.stringify({width,size}));
+   await query.fill('нет в списке');
+   assert.ok(await el('pickEmpty').isVisible());assert.ok(await all.isDisabled());
+   assert.equal((await layout()).top,size.top);assert.equal((await layout()).bottom,size.bottom);
+   await el('resetParcelQuery').click();assert.equal(await count(),1);
+   await rows.last().tap();assert.equal(await count(),2);
+   assert.equal((await layout()).bottom,size.bottom);
+   await el('clearParcelPicks').click();assert.ok(await save.isDisabled());
+   await el('pickParcels').evaluate(e=>e.scrollTop=0)
+  }
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await el('collectParcels').click();assert.equal(await count(),0);
+  await el('cancelLoad').click();
+  await el('loadActions').getByText('Переименовать').click();
+  assert.ok(await el('loadChoices').isHidden());assert.ok(await save.isEnabled());
+  assert.deepEqual(errors,[]);
+  console.log('PASS',engine.name(),'89 parcels, 95 photos, full row, keyboard, touch, search, shared track, responsive dialog, cancel')
+ }finally{await browser.close()}
+}
+(async()=>{for(const engine of [chromium,firefox])await check(engine)})().catch(err=>{console.error(err);process.exitCode=1});
+

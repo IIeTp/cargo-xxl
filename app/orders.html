@@ -1,0 +1,117 @@
+<section id="ordersPage" class="view" aria-labelledby="ordersTitle" hidden>
+ <div class="topline">
+  <div><h1 id="ordersTitle">Покупки</h1><p class="dim" id="orderCount">Загружаю заказы…</p></div>
+  <div class="amount" role="group" aria-label="Суммы показанных покупок без доставки">
+   <div><small id="pricedCount">Цена в BYN</small><strong id="sumBYN">—</strong></div>
+   <div><small>В юанях</small><strong id="sum">—</strong></div>
+  </div>
+  <div class="group">
+   <button id="openPdf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 12h6m-6 4h4"/></svg>Выписка PDF</button>
+   <button id="pddOpen" class="main"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Импорт заказов</button>
+  </div>
+ </div>
+ <div class="order-filters" role="group" aria-label="Поиск и фильтры">
+  <div class="order-search">
+   <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+   <input id="orderSearch" type="search" aria-label="Поиск по покупкам" placeholder="Товар или трек" autocomplete="off">
+  </div>
+  <div class="order-field">
+   <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20v-1a7 5 0 0 1 14 0v1"/></svg>
+   <select id="orderPerson" aria-label="Получатель"><option value="">Все получатели</option></select>
+  </div>
+  <div class="order-field">
+   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h1"/><circle cx="7" cy="17" r="2.25"/><circle cx="18.5" cy="17" r="2.25"/></svg>
+   <select id="chinaFilter" aria-label="Доставка по Китаю">
+    <option value="all" selected>Все статусы</option>
+    <option value="pending">Ещё не на складе</option>
+    <optgroup label="Статус Pinduoduo">
+     <option value="waiting">Ждёт отправки</option>
+     <option value="transit">В пути</option>
+     <option value="signed">Вручено</option>
+     <option value="completed">Сделка закрыта</option>
+     <option value="refunded">Возврат</option>
+     <option value="unknown">Нет данных</option>
+    </optgroup>
+   </select>
+  </div>
+  <div class="order-field">
+   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+   <select id="loadFilter" aria-label="Груз и статус посылки"><option value="current">Актуальные покупки</option></select>
+  </div>
+ </div>
+ <div class="order-tools">
+  <div id="orderStatus" class="tabs" role="group" aria-label="Статус покупки">
+   <button id="allOrders" aria-pressed="true">Все <span>0</span></button>
+   <button id="onTheWay" aria-pressed="false">В пути <span>0</span></button>
+   <button id="receivedOrders" aria-pressed="false">Прибыли <span>0</span></button>
+   <button id="missingOnly" aria-pressed="false">Без цены <span>0</span></button>
+  </div>
+  <div class="order-actions">
+   <label><input id="checkShown" type="checkbox" aria-label="Выбрать все видимые покупки">Выбрать все</label>
+   <button id="manageLoads" class="link">Все грузы<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+   <div class="order-field order-sort">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16m-3-3 3 3 3-3M10 5h11m-11 5h8m-8 5h5"/></svg>
+    <select id="orderSort" aria-label="Сортировка"><option value="date">Сначала новые</option><option value="price">Сначала дорогие, ¥</option><option value="low">Сначала дешёвые, ¥</option><option value="arrival">Сначала прибывшие</option></select>
+   </div>
+  </div>
+ </div>
+ <div id="orderOptions" role="listbox" tabindex="-1" popover="auto"></div>
+ <div class="gallery" id="rows" aria-label="Заказы Pinduoduo"></div>
+ <div id="noOrders" class="empty" hidden><strong></strong><p></p><button id="resetOrders">Сбросить фильтры</button></div>
+ <section id="orderBatch" aria-label="Выбранные покупки" hidden>
+  <button id="clearOrders" aria-label="Снять выделение"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  <div aria-live="polite"><strong id="hint"></strong><small id="batchAmount"></small></div>
+  <button id="syncSelected" hidden>Обновить из Pinduoduo</button>
+  <button id="translateSelected" hidden>Перевести</button>
+  <button id="groupOrders">В сборный груз</button>
+ </section>
+</section>
+<dialog id="orderView" aria-labelledby="detailTitle">
+ <div class="detail-head">
+  <div class="detail-parcel"><span class="dim">Посылка</span><button id="detailStatus" class="tag" aria-haspopup="dialog"></button></div>
+  <button id="previousOrder" aria-label="Предыдущий товар">‹</button><span id="detailStep"></span><button id="nextOrder" aria-label="Следующий товар">›</button>
+  <button id="closeOrder" aria-label="Закрыть">×</button>
+ </div>
+ <div id="detailContent">
+  <div class="detail-info">
+   <button id="detailZoom" aria-label="Увеличить фото"><img alt="" width="216" height="216"></button>
+   <div class="detail-product">
+    <h2 id="detailTitle"></h2>
+    <p id="detailVariant" class="dim"></p>
+    <div class="detail-actions">
+     <div id="detailOwner"></div>
+     <button class="link" id="translateOrder" hidden>Перевести товар</button>
+    </div>
+   </div>
+   <div class="detail-china">
+    <div>
+     <small id="shopLabel">Китай · Pinduoduo</small>
+     <a id="productLink" target="_blank" rel="noopener noreferrer" aria-label="Открыть товар на Pinduoduo в новой вкладке" hidden>Товар на Pinduoduo<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+     <strong id="shopStatus"></strong>
+    </div>
+    <button id="syncSingle" aria-label="Обновить из Pinduoduo" title="Обновить из Pinduoduo" hidden>
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 10a8.2 8.2 0 0 1 15.4-2L20 10M4 14l.6 2A8.2 8.2 0 0 0 20 14"/></svg><span>Обновить</span>
+    </button>
+   </div>
+  </div>
+  <p id="shopFeedback" class="dim" role="status" hidden></p>
+  <p id="detailStatusNote" class="dim" hidden></p>
+  <div id="detailFields"></div>
+ </div>
+</dialog>
+<dialog id="parcelDialog" aria-labelledby="parcelHeading" aria-describedby="parcelTarget">
+ <form id="parcelForm">
+  <h2 id="parcelHeading">Статус посылки</h2>
+  <p id="parcelTarget" class="dim"></p>
+  <div id="parcelOptions" role="radiogroup" aria-labelledby="parcelHeading"></div>
+  <p id="parcelImpact" class="dim" aria-live="polite"></p>
+  <p id="parcelError" role="alert"></p>
+  <div class="group"><button type="button" id="cancelParcel">Отмена</button><button class="main" id="saveParcel">Сохранить</button></div>
+ </form>
+</dialog>
+<dialog id="photoView" aria-labelledby="photoTitle">
+ <form method="dialog">
+  <div class="receipt-title"><h2 id="photoTitle"></h2><button>Закрыть</button></div>
+  <button class="zoom-out" aria-label="Закрыть фото"><img id="photoLarge" alt=""></button>
+ </form>
+</dialog>

@@ -1,0 +1,32 @@
+<dialog id="pddDialog" aria-labelledby="pddHeading">
+ <div class="pdd-bar"><h2 id="pddHeading">Импорт из Pinduoduo</h2><button id="pddClose" aria-label="Закрыть импорт">Закрыть</button></div>
+ <div id="pddIntro">
+  <p>Открой «Мои заказы» в Firefox или Chromium с расширением «Cargo XXL». Отметь покупки, нажми «Собрать выбранные», затем «Передать в Cargo XXL».</p>
+  <div class="pdd-bar"><a class="pdd-link" href="https://mobile.yangkeduo.com/orders.html" target="_blank" rel="noopener noreferrer">Открыть мои заказы ↗</a>
+   <button id="pddFileBtn">Выбрать файл JSON</button></div>
+  <button class="link wide" hidden id="syncPdd">Обновить заказы в пути</button>
+  <p class="dim" style="margin:12px 0 0">Подойдут JSON от «Cargo XXL», pdd-order-export и pdd-status. Файл разбирается в браузере. На сервер попадут только выбранные данные покупок.</p>
+ </div>
+ <input id="pddFile" type="file" accept=".json,application/json" hidden>
+ <textarea id="pddInbox" hidden aria-hidden="true" autocomplete="off"></textarea>
+ <p class="dim" id="pddStatus" role="status"></p>
+ <div id="pddSummary" hidden>
+  <div class="tabs pdd-tabs" role="group" aria-label="Группы заказов">
+   <button id="pddAdd">Новые</button><button id="pddUpdate">Изменения</button><button id="pddForce">Без изменений</button>
+  </div>
+  <div class="pdd-bar pdd-select">
+   <label><input type="checkbox" id="pddAll"><span id="pddAllText"></span></label>
+   <div id="pddPages" class="group" hidden><button id="pddPrev" aria-label="Назад">‹</button><small id="pddPage"></small><button id="pddNext" aria-label="Вперёд">›</button></div>
+  </div>
+  <p class="dim" id="pddGuide"></p>
+ </div>
+ <div id="pddRows"></div>
+ <div id="pddCommit" hidden>
+  <div>
+   <strong id="pddTotal" aria-live="polite"></strong>
+   <label id="pddAiChoice" hidden><input type="checkbox" id="pddAi" checked><span id="pddAiLabel">Перевести новые товары</span></label>
+   <p class="dim" id="pddHint" role="status"></p>
+  </div>
+  <button class="main" id="pddSave">Сохранить в покупках</button>
+ </div>
+</dialog>

@@ -1,0 +1,30 @@
+<div id="statement" hidden>
+ <div class="box ledger-box">
+  <div class="ledger-head">
+   <div><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3ZM3 10h18M6 15h4"/></svg>Операции по счёту</h2><p class="dim" id="pdfPeriod"></p></div>
+   <div class="group">
+    <button id="ledgerAdd" class="main">Добавить PDF</button>
+   </div>
+  </div>
+  <div class="ledger-stats" id="statementStats"></div>
+
+ </div>
+ <div class="box ledger-box">
+  <div class="ledger-head">
+   <div><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3L5 7Zm4 2V6a3 3 0 0 1 6 0v3"/></svg>Сверка с покупками</h2></div>
+   <div class="group"><button id="showManual">Ввести вручную</button><button id="viewPrices" class="link">К покупкам</button></div>
+  </div>
+  <div class="ledger-tools">
+   <div class="ledger-tabs tabs" role="group" aria-label="Показать операции">
+    <button id="filterMatch">Сопоставлены</button><button id="filterOther">Без пары</button>
+    <button id="filterRefund" hidden>Возвраты</button><button id="filterCredit">Зачисления</button><button id="filterAll">Все</button>
+   </div>
+   <div class="order-search">
+    <svg class="section-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+    <input id="ledgerSearch" type="search" autocomplete="off" placeholder="Товар, заказ или трек" aria-label="Поиск по товару, заказу, треку, получателю, грузу, дате или сумме в выписке">
+   </div>
+  </div>
+  <p id="ledgerStatus" class="dim" role="status"></p>
+  <div id="statementRows"></div>
+ </div>
+</div>

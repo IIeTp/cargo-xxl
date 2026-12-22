@@ -1,0 +1,518 @@
+"""Integration tests use a fresh, synthetic database and a loopback-only process."""
+import http.client,json,os,sqlite3,socket,subprocess,tempfile
+from pathlib import Path
+from contextlib import contextmanager
+root=Path(__file__).resolve().parents[1]
+
+def statement_pdf(*lines):
+    """Make a single-page text statement without a bank file or a PDF library."""
+    content='BT /F 10 Tf 30 740 Td 15 TL\n'+''.join(
+        f'({line}) Tj T*\n' for line in ('Account currency','BYN',*lines))+'ET\n'
+    objects=['<< /Type /Catalog /Pages 2 0 R >>',
+             '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+             '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R '
+             '/Resources << /Font << /F 5 0 R >> >> >>',
+             f'<< /Length {len(content)} >>\nstream\n{content}endstream',
+             '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>']
+    doc='%PDF-1.4\n'
+    offsets=[]
+    for i,body in enumerate(objects,1):
+        offsets.append(len(doc))
+        doc+=f'{i} 0 obj\n{body}\nendobj\n'
+    xref=len(doc)
+    doc+='xref\n0 6\n0000000000 65535 f \n'+''.join(f'{n:010} 00000 n \n' for n in offsets)
+    return (doc+f'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n').encode('ascii')
+
+@contextmanager
+def serve(path):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    proc=subprocess.Popen([str(root/'build/cargo'),str(path),str(root/'public/index.html'),str(port)],stdout=subprocess.PIPE)
+    try:
+        assert b'http://127.0.0.1:' in proc.stdout.readline()
+        for route,origin,expected in [
+                ('/api/health','moz-extension://test',200),
+                ('/api/health','https://unrelated.example',403),
+                ('/api/state','moz-extension://test',403),
+                ('/api/orders','moz-extension://test',403)]:
+            c=http.client.HTTPConnection('127.0.0.1',port,timeout=4)
+            c.request('GET',route,headers={'Origin':origin})
+            r=c.getresponse()
+            assert r.status==expected,(route,r.status)
+            if expected==200: assert json.loads(r.read())=={'service':'cargo-xxl','protocol':1}
+            c.close()
+        auth={'X-Cargo':'8777','Content-Type':'application/json'}
+        for mode in ('login','setup'):
+            c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+            c.request('POST','/api/'+mode,json.dumps({'login':'operator','password':'only-in-these-tests'}),auth)
+            r=c.getresponse();r.read();c.close()
+            if r.status==200:
+                auth['Cookie']=r.getheader('Set-Cookie').split(';')[0]
+                break
+        assert 'Cookie' in auth
+        def request(data=None,status=200,path='/api/state',version=None):
+            conn=http.client.HTTPConnection('127.0.0.1',port,timeout=4)
+            headers=auth.copy()
+            if data is not None:headers['Origin']='http://127.0.0.1:'+str(port)
+            if version is not None:headers['X-Cargo-Version']=str(version)
+            if isinstance(data,bytes):
+                headers['Content-Type']='application/pdf'
+                conn.request('POST',path,data,headers)
+            else:
+                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
+            res=conn.getresponse()
+            assert res.status==status,(res.status,status)
+            result=res.read()
+            conn.close()
+            return result if path=='/' else json.loads(result)
+        auth['X-Cargo-Space']=request()['account']['space']
+        yield request
+    finally:
+        proc.terminate();assert proc.wait(timeout=5)==0
+
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'test.sqlite3'
+    db=sqlite3.connect(path)
+    db.executescript((root/'schema.sql').read_text())
+    db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,50800,4000,65001,'')")
+    for i in range(105):
+        db.execute('INSERT INTO orders(ordered_at,id,title,variant,original,sku,qty,cny,carrier,tracking,image_path) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                   ['2026-01-01',str(i),'Пример','','商品','',1,1320 if i<104 else None,'X','ABC000'+str(i),'demo.png'])
+    db.execute("UPDATE orders SET cost=990,currency='USD' WHERE id='1'")
+    db.commit();db.close()
+    with serve(path) as api:
+        assert b'ParcelCode.scan(' in api(path='/')
+        state=api()
+        assert len(state['orders'])==105 and len(state['saved'])==104
+        assert len(state['delivery'])==104 and sum(state['delivery'].values())==65001
+        assert set(state['delivery'].values())=={625,626} and '104' not in state['delivery']
+        shipment=state['loads']['1']
+        assert shipment['charge']==65001 and shipment['localCharge']==0
+        first={'version':state['version'],'shipment':shipment,'changes':{'0':{'who':'Лена','grams':350,'cost':1203,'currency':'BYN'}}}
+        res=api(first)
+        assert res['delivery']['0']==486 and sum(res['delivery'].values())==65001
+        assert not any('grams' in item for k,item in api()['saved'].items() if k!='0')
+        api(first,409)
+        assert api()['saved']['0']==first['changes']['0']
+        v=res['version']
+        for currency in ('CNY','RUB','USD'):
+            api({'version':v,'changes':{'0':dict(first['changes']['0'],currency=currency)}},422)
+        legacy=state['saved']['1']
+        api({'version':v,'changes':{'1':dict(legacy,cost=991)}},422)
+        assert api()['saved']==dict(state['saved'],**first['changes'])
+        v=api({'version':v,'changes':{'1':dict(legacy,grams=1)}})['version']
+        assert api()['saved']['1']==dict(legacy,grams=1)
+        v=api({'version':v,'changes':{'1':legacy}})['version']
+        for bad in [{'0':{'who':'Я','grams':46801}},{'0':{'who':'Я','grams':0}},{'1':{'who':'А'},'104':{'who':'Б'}},{'0':{'who':'Я','cost':2}},{'0':{'who':'Я','grams':1.5}}]:
+            api({'version':v,'shipment':shipment,'changes':bad},422)
+            now=api()
+            assert now['version']==v and now['saved']['1']['who']=='' and now['delivery']==res['delivery']
+        api({'version':v,'shipment':dict(shipment,tare=50800),'changes':{}},422)
+        records={str(i):{'who':'Получатель '+str(i%9),'grams':450+(1 if i%2 else -1)*((i//2*83)%311)} for i in range(104)}
+        assert sum(r['grams'] for r in records.values())==46800
+        for charge in [0,1,65001,65002,999999999]:
+            res=api({'version':v,'shipment':dict(shipment,charge=charge),'changes':records})
+            v=res['version']
+            for name in set(r['who'] for r in records.values()):
+                ids=[k for k in records if records[k]['who']==name]
+                total=sum(records[k]['grams'] for k in ids)
+                target=(charge*total+23400)//46800
+                assert sum(res['delivery'][k] for k in ids)==target
+                for k in ids:assert abs(res['delivery'][k]-target*records[k]['grams']/total)<1
+        after=api()
+        assert after['saved']==records
+    with serve(path) as api:
+        assert after==api()
+        new={'version':after['version'],'shipment':after['loads']['1'],'changes':{'0':{'who':''}}}
+        cleared=api(new)
+        assert 'grams' not in api()['saved']['0']
+        assert '0' in cleared['delivery'] and sum(cleared['delivery'].values())==999999999
+    print('PASS: database restart, two writers, atomic rollback, clearing weight, 104 orders / 9 recipients, 5 tariffs.')
+    with serve(path) as api:
+        before=api()
+        row={'id':'260311-000000000000123','date':'2026-03-11 12:45:00','title':'Зажимы','qty':1,
+             'original':'Food clips','sku':'Blue','tracking':'','carrier':'','path':'images/example.jpg',
+             'who':'ТестА','cny':608,'paid':True}
+        def add(*rows,status=200,version=None):
+            return api({'version':version or api()['version'],'rows':list(rows)},status,'/api/orders')
+        api(None,405,'/api/orders')
+        for bad in [dict(path='../other.jpg'),dict(id='invalid'),dict(date='2026-02-29 12:00:00'),
+                    dict(tracking='bad track'),dict(cny=6.08),dict(paid=False),dict(qty=0),dict(who='*'*65)]:
+            add(row,dict(row,**bad),status=422)
+            assert api()==before
+        assert add(row,row)=={'added':1,'updated':0,'skipped':1}
+        state=api()
+        assert state['version']==before['version']+1
+        assert state['orders'][-1]==[row[k] for k in ['date','id','title','sku','original','sku','qty','cny','carrier','tracking','path']]
+        add(row,status=409,version=before['version'])
+        edits={'who':'Аня','grams':1,'cost':281,'currency':'BYN'}
+        api({'shipment':state['loads']['1'],'version':state['version'],'changes':{row['id']:edits}})
+        state=api()
+        update=dict(row,tracking='JT0000000000001',carrier='极兔速递',who='Коля',title='Replacement')
+        skipped={'added':0,'updated':0,'skipped':1}
+        updated={'added':0,'updated':1,'skipped':0}
+        assert add(update)==skipped and api()==state
+        assert add(dict(update,action='add'))==skipped
+        add(dict(update,action='overwrite'),status=422)
+        assert add(dict(update,action='update'))==updated
+        state=api()
+        assert state['orders'][-1][8:10]==[update['carrier'],update['tracking']]
+        assert state['orders'][-1][2]==row['title'] and state['saved'][row['id']]==edits
+        assert {'Аня','ТестА'}<=set(state['recipients']) and 'Коля' not in state['recipients']
+        assert add(dict(update,action='update'))==skipped
+        assert add(dict(row,action='update',sku=''))==skipped and api()==state
+        changed=dict(update,action='update',tracking='JT0000000000002',qty=3,cny=2110,
+                     path='goods/other.jpg',sku='Green',original='Clip',date='2026-03-12 00:01:10')
+        assert add(changed,changed)==dict(updated,skipped=1)
+        now=api()
+        assert len(now['orders'])==len(state['orders']) and now['saved']==state['saved']
+        assert now['orders'][-1]==[changed['date'],row['id'],row['title'],'Green','Clip','Green',3,2110,
+                                   update['carrier'],changed['tracking'],changed['path']]
+        add(dict(update,action='force'),version=state['version'],status=409)
+        assert add(dict(changed,action='force',sku='',carrier='',tracking=''))==updated
+        state=api()
+        assert state==dict(now,version=now['version']+1)
+        other=dict(changed,id='260312-333333333333333',title='Clip')
+        assert add(other)==skipped and add(dict(other,action='force'))==skipped
+        assert api()==state
+        assert add(dict(other,action='add'))['added']==1
+        assert add(dict(other,original='New clip'))==updated
+        state=api()
+        assert state['orders'][-1][2]=='New clip'
+        assert state['orders'][-1][9]==state['orders'][-2][9]
+        assert state['recipients'].count('Коля')==1
+        add(dict(changed,cny=15),dict(other,path='../../'),status=422)
+        assert api()==state
+    print('PASS: add, explicit update, force, no duplicates, shared tracks, local fields and persistent recipients.')
+    with serve(path) as api:
+        first=dict(row,id='260401-123456789012345',date='2026-04-01 02:29:00',cny=1245)
+        later=dict(row,id='260402-123456789012345',date='2026-04-02 12:00:00',cny=400)
+        add(first)
+        lines=['31/03/26 Retail CHN -12.45 CNY 02/04/26 0.00 -5.60','WEIXIN*Panduo',
+               '02/04/26 Retail CHN -4.00 CNY 03/04/26 0.00 -1.82','WEIXIN*Pinduoduo',
+               '02/04/26 Retail CHN -4.00 USD 03/04/26 0.00 -12.82']
+        pdf=statement_pdf(*lines)
+        before=api()
+        v=before['version']
+        assert len(api(pdf,200,'/api/statement')['rows'])==2
+        api(pdf,400,'/api/bank')
+        api(pdf,409,'/api/bank',v+1)
+        api(statement_pdf(*lines,'03/04/26 Retail CHN -2.00 CNY'),422,'/api/bank',v)
+        assert api()==before
+        assert api(pdf,200,'/api/bank',v)=={'added':2}
+        matched=api()
+        assert matched['bankLinks'][first['id']]['kind']=='previous'
+        assert matched['saved'][first['id']]==dict(who=first['who'],cost=560,currency='BYN')
+        assert api(pdf,200,'/api/bank',matched['version'])=={'added':0}
+        assert api()==matched
+        assert add(dict(first,action='update',tracking='JT12345678',who='Other'))['updated']==1
+        assert api()['bankLinks']==matched['bankLinks'] and api()['saved']==matched['saved']
+        add(later)
+        after=api()
+        assert after['saved'][later['id']]['cost']==182 and len(after['bankLinks'])==2
+        assert after['saved'][row['id']]==edits
+    with serve(path) as api:
+        assert api()==after
+    print('PASS: PDF preview, atomic bank import, stale/partial rejection, midnight conversion, replay, later orders and restart.')
+    with serve(path) as api:
+        refund=dict(row,id='240131-123456789012345',date='2024-01-31 13:12:34',stage='refunded',tracking='',cny=1200)
+        lines=['31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50','WEIXIN*Panduo',
+               '05/02/24 Credit CHN +12.00 CNY 06/02/24 0.00 +5.30','WEIXIN*Panduo']
+        assert api(statement_pdf(*lines),200,'/api/bank',api()['version'])=={'added':2}
+        assert not any('refundOf' in entry for entry in api()['ledger'])
+        assert add(refund)['added']==1
+        matched=api()
+        oid=refund['id']
+        assert matched['pdd'][oid]['stage']=='refunded' and not matched['pdd'][oid]['refresh']
+        assert api(path='/api/pdd')[oid]==dict(day='2024-01-31',refresh=False,refunded=True)
+        assert matched['saved'][oid]['cost']==550
+        assert [(x['refundOf'],x['byn']) for x in matched['ledger'] if 'refundOf' in x]==[(matched['bankLinks'][oid]['payment'],530)]
+        assert add(refund)==skipped
+        assert api(statement_pdf(*lines),200,'/api/bank',matched['version'])=={'added':0}
+        api(dict(version=matched['version'],order=oid,status='transit',receiptId=0),422,'/api/parcels')
+        assert api()==matched
+    with serve(path) as api:
+        assert api()==matched
+        assert add(dict(later,action='update',stage='refunded'))==updated
+        assert api()['pdd'][later['id']]['stage']=='refunded'
+        assert api()['bankLinks']==matched['bankLinks']
+        # Older shipping snapshots cannot resurrect a refunded order.
+        add(dict(later,action='update',stage='waiting'))
+        assert api()['pdd'][later['id']]['stage']=='refunded'
+        assert api(statement_pdf(*lines,*lines[2:]),200,'/api/bank',api()['version'])=={'added':1}
+        assert not any('refundOf' in x for x in api()['ledger'])
+    print('PASS: confirmed PDD refund, bank credit, BYN difference, import order, replay, restart and ambiguous credit.')
+    with serve(path) as api:
+        before=api()
+        many=[dict(row,id='260311-'+str(10000000000000+i),original='题'*470,title='Товар '+str(i)) for i in range(1100)]
+        add(*many,dict(many[0],date='2026-02-31 00:00:00'),status=422)
+        assert api()==before
+        assert add(*many,many[0])=={'added':1100,'updated':0,'skipped':1}
+        state=api()
+        assert state['version']==before['version']+1 and len(state['orders'])==len(before['orders'])+1100
+        assert add(*many)=={'added':0,'updated':0,'skipped':1100}
+        assert api()==state
+    print('PASS: atomic import, rollback, replay and deduplication for 1100 orders over 1 MiB.')
+    with serve(path) as api:
+        def person(action,name='Вероника',expected=200,**fields):
+            return api(dict(action=action,name=name,version=api()['version'],**fields),expected,'/api/people')
+        person('create','   ',422)
+        person('create')
+        person('create',expected=422)
+        person('create','Временный')
+        person('remove','Временный')
+        before=api()
+        payment=dict(action='payment',name='Вероника',amount=2301,note='Перевод',day='2026-04-04',version=before['version'])
+        for patch in [{'day':'2026-02-29'},{'amount':0},{'amount':-1},{'amount':1.5},{'amount':10**11},{'note':'a'*161},{'name':'Не существует'}]:
+            api(dict(payment,**patch),422,'/api/people')
+        assert api()==before
+        res=api(payment,200,'/api/people')
+        api(payment,409,'/api/people')
+        assert res['payments']==[dict(name='Вероника',day='2026-04-04',amount=2301,note='Перевод')]
+        person('payment',amount=199,note='',day='2026-04-05')
+        person('payment',expected=422,amount=-2501,note='',day='2026-04-05')
+        person('payment',amount=-500,note='Возврат',day='2026-04-05')
+        person('remove',expected=422)
+        state=api()
+        api(dict(version=state['version'],shipment=state['loads']['1'],changes={first['id']:dict(state['saved'][first['id']],who='Вероника')}))
+        person('rename',newName='Вероника 2')
+        state=api()
+        assert 'Вероника' not in state['recipients'] and state['saved'][first['id']]['who']=='Вероника 2'
+        assert sum(p['amount'] for p in state['payments'] if p['name']=='Вероника 2')==2000
+        person('remove','Вероника 2',422)
+        person('create','Борис')
+        person('rename','Вероника 2',422,newName='Борис')
+        state=api()
+        assert state['saved'][first['id']]['who']=='Вероника 2'
+    with serve(path) as api:
+        assert api()==state
+    print('PASS: recipient CRUD, payment history, refunds, replay, rename, constraints and restart.')
+
+    path=Path(tmp)/'loads.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript((root/'schema.sql').read_text())
+        db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,50800,4000,65001,'')")
+    db.close()
+    with serve(path) as api:
+        assert api()['loads']=={}
+        def load(action,expected=200,**args):
+            payload=dict(version=api()['version'],action=action)
+            payload.update(args)
+            return api(payload,expected,'/api/loads')
+        def change(changes,expected=200,**args):
+            return api(dict(version=api()['version'],changes=changes,**args),expected)
+        a,b,c,d=['260311-00000000000012'+str(x) for x in range(4)]
+        add(*(dict(row,id=key,tracking=track) for key,track in zip([a,b,c,d],['YT000010','yt000010','',''])))
+        change({x:dict(who='Ира',grams=100) for x in [a,b,c,d]})
+        assert api()['delivery']=={}
+        old=api()
+        first=load('create',name='Китай 01',orders=[a])
+        one=first['loadId']
+        assert first['membership']=={a:one,b:one} and not first['delivery']
+        load('create',409,version=old['version'],name='Повтор')
+        load('create',422,name='Китай 01')
+        load('create',422,name='Не создавать',orders=['x'])
+        assert len(api()['loads'])==1
+        two=load('create',name='Китай 02')['loadId']
+        load('close',422,id=two)
+        load('deliver',422,id=one)
+        load('rename',id=two,name='Китай 2')
+        load('assign',id=two,orders=[c,d])
+        load('assign',id=0,orders=[d])
+        assert api()['membership']=={a:one,b:one,c:two}
+        load('assign',id=one,orders=[c,d])
+        unknown=dict(id=one,gross=50800,tare=None,cargoCharge=65001,localCharge=235)
+        waiting=change({},shipment=unknown)
+        assert waiting['delivery']=={} and waiting['estimatedGrams']=={}
+        assert waiting['loads'][str(one)]['charge']==65236 and waiting['loads'][str(one)]['tare'] is None
+        for invalid in [dict(unknown,tare=t) for t in [-1,0.5,'',False,50800]]+[dict(unknown,gross=399)]:
+            change({},422,shipment=invalid)
+        change({a:dict(who='Ира',grams=50800)},422)
+        pending_load=api()
+    with serve(path) as api:
+        assert api()==pending_load
+        assert api()['loads'][str(one)]['tare'] is None and api()['loads'][str(one)]['localCharge']==235
+        assert change({},shipment=dict(unknown,tare=0,gross=400))['delivery']=={a:16309,b:16309,c:16309,d:16309}
+        assert change({},shipment=unknown)['delivery']=={}
+        print('PASS: saved payment with unknown packaging survives restart, explicit zero allocates, invalid weights rejected.')
+        # One weighed parcel, one shared track with two rows and one untracked parcel.
+        mixed=dict(id=one,gross=50000,tare=5000,cargoCharge=45000,localCharge=5000)
+        estimate=change({a:{'who':'А'},b:{'who':'Б'},c:{'who':'А','grams':18000},d:{'who':'Б'}},shipment=mixed)
+        assert estimate['delivery']=={a:7500,b:7500,c:20000,d:15000}
+        assert estimate['estimatedGrams']=={a:6750,b:6750,d:13500}
+        for status in ('cancelled','returned','lost'):
+            api(dict(order=a,status=status,receiptId=0,version=api()['version']),200,'/api/parcels')
+            assert api()['delivery']=={c:20000,d:30000} and api()['estimatedGrams']=={d:27000}
+        api(dict(order=a,status='transit',receiptId=0,version=api()['version']),200,'/api/parcels')
+        assert api()['delivery']==estimate['delivery'] and 'grams' not in api()['saved'][a]
+        assert change({d:{'who':'Б','grams':9000}})['delivery']=={a:10000,b:10000,c:20000,d:10000}
+        assert change({a:{'who':'А','grams':9000}})['delivery']=={a:10000,b:10000,c:20000,d:10000}
+        assert change({a:{'who':'А','grams':18000}})['delivery']=={a:20000,c:20000,d:10000}
+        assert change({x:{'who':'Ира'} for x in [a,b,c,d]},shipment=dict(mixed,cargoCharge=1,localCharge=0))['delivery']=={a:1,b:0,c:0,d:0}
+        tiny=change({},shipment=dict(id=one,gross=2,tare=1,charge=100))
+        assert tiny['delivery']=={a:17,b:17,c:33,d:33}
+        assert change({},shipment=dict(mixed,cargoCharge=0,localCharge=0))['delivery']=={a:0,b:0,c:0,d:0}
+        load('assign',id=two,orders=[c])
+        load('assign',id=0,orders=[d])
+        change({x:dict(who='Ира',grams=100) for x in [a,b,c,d]})
+        s1=dict(id=one,gross=220,tare=20,charge=101)
+        s2=dict(id=two,gross=100,tare=0,charge=900)
+        change({},shipment=s1)
+        change({},shipment=s2)
+        assert api()['delivery']=={a:51,b:50,c:900}
+        split=dict(id=one,gross=220,tare=20,cargoCharge=101,localCharge=34)
+        change({},shipment=split)
+        charged=api()
+        assert charged['loads'][str(one)]['charge']==135 and charged['loads'][str(one)]['localCharge']==34
+        assert charged['delivery']=={a:68,b:67,c:900}
+        for invalid in [s1,dict(s1,localCharge=102),dict(split,cargoCharge=-1),dict(split,localCharge=1.5),
+                        dict(split,localCharge=-1),dict(split,localCharge=None),dict(split,charge=101),
+                        dict(split,cargoCharge=999999999)]:
+            change({},422,shipment=invalid)
+            assert api()==charged
+        change({},shipment=dict(split,cargoCharge=67))
+        assert api()['delivery']=={a:51,b:50,c:900}
+        before=api()
+        add(dict(row,id=c,action='update',tracking='YT000010'),status=422)
+        load('assign',422,id=two,orders=[a])
+        change({},422,shipment=dict(split,tare=21))
+        assert before==api()
+        load('close',id=one)
+        load('assign',422,id=one,orders=[d])
+        load('assign',422,id=0,orders=[c,b])
+        assert api()['membership'][c]==two
+        change({a:dict(who='Ира',grams=99)})
+        change({a:dict(who='Ира',grams=100)})
+        load('deliver',id=one)
+        before=api()
+        change({a:dict(who='Ира',grams=99)},422)
+        change({a:dict(who='Надя',grams=100)},422)
+        change({},422,shipment=split)
+        load('assign',422,id=0,orders=[a])
+        load('remove',422,id=one)
+        assert before==api()
+        assert before['loads'][str(one)]['delivered'] and before['loads'][str(one)]['closed']
+        add(dict(row,id=a,action='force',tracking='YT000010'))
+        change({a:dict(who='Ира',grams=100,cost=155,currency='BYN')})
+        after=api()
+        assert after['delivery']==before['delivery'] and after['membership']==before['membership']
+    with serve(path) as api:
+        assert api()==after
+        assert api()['loads'][str(one)]['localCharge']==34
+        print('PASS: cargo and local charges, total, isolation, invalid inputs, legacy clients, delivered lock and restart.')
+        load('reopen',id=one)
+        load('assign',id=0,orders=[b])
+        assert api()['membership']=={c:two} and api()['delivery']=={c:900}
+        load('remove',id=one)
+        assert len(api()['loads'])==1 and len(api()['orders'])==4
+    print('PASS: load lifecycle, shared tracks, unknown tariffs, per-load rounding, archive, conflict, rollback and restart.')
+    def scan(code,expected=200,**opts):
+        body=dict(tracking=code,action='arrive')
+        body.update(opts)
+        return api(body,expected,'/api/arrivals')
+    with serve(path) as api:
+        before=api()
+        assert before['arrivals']=={}
+        assert scan('MISSING777')=={'kind':'missing'}
+        scan('',422)
+        scan('YT000010',422,action='undo')
+        assert api()==before
+        one=scan('YT000010')
+        assert one['kind']=='new'
+        receipt=one['receipt']
+        assert receipt['stamp'] and receipt['id']>=1
+        assert scan('YT000010')==dict(one,kind='repeat')
+        expected={k:dict(v,refresh=False) if k in (a,b) else v for k,v in before['pdd'].items()}
+        assert before['parcelStatuses']=={'YT000010':'transit'}
+        assert api()==dict(before,pdd=expected,arrivals={'YT000010':receipt},parcelStatuses={'YT000010':'arrived'})
+        three=load('create',name='Проверка',orders=[a])['loadId']
+        load('close',id=three)
+        assert scan('YT000010')==dict(one,kind='repeat')
+        assert scan('YT000010',action='undo',id=receipt['id'])=={'kind':'undone'}
+        latest=scan('YT000010')['receipt']
+        assert latest['id']>receipt['id']
+        scan('YT000010',409,action='undo',id=receipt['id'])
+        assert api()['arrivals']=={'YT000010':latest}
+        load('deliver',id=three)
+        assert scan('YT000010')=={'kind':'delivered'}
+        scan('YT000010',409,action='undo',id=latest['id'])
+        after=api()
+        assert after['saved']==before['saved']
+    with serve(path) as api:
+        assert api()==after and api()['arrivals']=={'YT000010':latest}
+    print('PASS: shared tracking receipt, repeat, closed and delivered loads, missing codes, stale undo, unchanged weights, restart.')
+
+    bill=dict(carrier='8777',number='04-08-TEST7-1',date='08.04',pieces=1,gross=4600,volume=100,
+              density=4600,rate=300,packing=100,total=1580,advance=0,discount=0,value=10000,
+              insurancePct=100,insurance=100,vat=0,inspection=0,landing=0)
+    with serve(path) as api:
+        before=api()
+        for bad in [dict(gross=0),dict(pieces=-1),dict(insurancePct=10001),dict(total=0.1),
+                    dict(number=''),dict(date='30.02'),dict(carrier='other'),dict(photo='invalid')]:
+            load('create',422,name='Без записи',waybill=dict(bill,**bad))
+        assert before==api()
+        created=load('create',name=bill['number'],waybill=bill)
+        key=created['loadId']
+        assert created['loads'][str(key)]['waybill']==bill and 'charge' not in created['loads'][str(key)]
+        load('rename',id=key,name='Проверка загрузки')
+        before=api()
+        load('create',422,name='Дубль',waybill=bill)
+        load('waybill',422,id=two,waybill=bill)
+        load('waybill',422,id=three,waybill=dict(bill,number='TEST-008'))
+        load('waybill',422,id=key,waybill=bill)
+        load('waybill',422,id=key,waybill=bill,previous='WRONG')
+        assert before==api()
+        load('remove',id=key)
+        before=api()
+        load('waybill',id=two,waybill=bill)
+        load('waybill',409,id=two,waybill=bill,previous=bill['number'],version=before['version'])
+        updated=dict(bill,insurancePct=0,insurance=0,total=1480)
+        load('waybill',id=two,previous=bill['number'],waybill=updated)
+        after=api()
+        assert after['loads'][str(two)]==dict(before['loads'][str(two)],waybill=updated)
+        assert all(after[k]==before[k] for k in ('saved','membership','delivery','orders','arrivals'))
+    with serve(path) as api:
+        assert api()==after
+    print('PASS: waybill create, validation, duplicate rollback, delivered lock, revision, update, independent BYN and restart.')
+
+    with serve(path) as api:
+        def mark(order,status,receipt=0,expected=200,version=None):
+            return api(dict(order=order,status=status,receiptId=receipt,version=version or api()['version']),expected,'/api/parcels')
+        load('reopen',id=three)
+        before=api()
+        mark('missing','lost',expected=422)
+        mark(c,'bad',expected=422)
+        mark(a,'cancelled',expected=409) # a concurrent scan is invisible to the main revision
+        assert api()==before
+        mark(a,'transit',latest['id'])
+        mark(b,'waiting',version=before['version'],expected=409)
+        assert 'YT000010' not in api()['arrivals']
+        mark(b,'waiting')
+        r=scan('YT000010')['receipt']
+        assert api()['parcelStatuses']=={'YT000010':'arrived'}
+        delivered=mark(a,'delivered',r['id'])
+        assert delivered['receipt']==r and scan('YT000010')=={'kind':'inactive','status':'delivered'}
+        for value in ('lost','cancelled','returned'):
+            mark(b,value,r['id'])
+            assert scan('YT000010')==dict(kind='inactive',status=value)
+            scan('YT000010',409,action='undo',id=r['id'])
+            assert api()['parcelStatuses']=={'YT000010':value}
+        mark(b,'transit',r['id'])
+        r=mark(a,'arrived')['receipt']
+        assert scan('YT000010')==dict(kind='repeat',receipt=r)
+        scan('YT000010',action='undo',id=r['id'])
+        assert api()['parcelStatuses']=={'YT000010':'transit'}
+        mark(c,'cancelled')
+        receipt=mark(d,'arrived')['receipt']
+        after=api()
+        assert after['parcelStatuses']=={'YT000010':'transit','@'+c:'cancelled','@'+d:'arrived'}
+        assert all(after[k]==before[k] for k in ('orders','membership','loads','saved','delivery','payments','bankLinks'))
+        add(dict(row,id=d,action='update',tracking='NEW0022'))
+        assert scan('NEW0022')==dict(kind='repeat',receipt=receipt)
+        add(dict(row,id=d,action='force',tracking='NEW0022'))
+        after=api()
+        assert after['parcelStatuses']['NEW0022']=='arrived' and '@'+d not in after['arrivals']
+    with serve(path) as api:
+        assert api()==after
+    print('PASS: manual parcel states, shared and missing tracking, scan races, reconciliation, protected totals, reimport and restart.')

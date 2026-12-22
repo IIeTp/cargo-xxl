@@ -1,0 +1,258 @@
+// Recipient contributions are independent of merchant debits. All values are
+// integer BYN kopecks, including the already apportioned delivery per order.
+let payments=initialState.payments||[],profiles=initialState.profiles||{};
+const personalName=name=>Object.hasOwn(profiles,name)?profiles[name]:name;
+const canShare=!!(initialState.account||initialState.demoLinks);
+const linkNote=initialState.demoLinks?'Тестовая ссылка работает в этом браузере, пока открыта исходная вкладка демо.':
+ 'Ссылка открывается без пароля.'+(typeof location!=='undefined'&&location.hostname==='127.0.0.1'?' Адрес доступен только на этом компьютере.':'');
+async function personalLink(name,rotate=false){
+ const {token}=await postAccount('link',{name,rotate});
+ return {token,url:new URL(personalPrefix+token,document.baseURI).href}
+}
+async function copyUrl(url,field,hint){
+ field.value=url;field.hidden=false;
+ try{await navigator.clipboard.writeText(url);hint.textContent='Ссылка скопирована. '+linkNote}
+ catch{field.focus();field.select();hint.textContent='Скопируй выделенную ссылку. '+linkNote}
+}
+const reportDialog=$('reportDialog');
+let reportRequest=0;
+async function previewPersonal(name){
+ if(personBusy)return;
+ const request=++reportRequest;
+ const page=$('myPurchases'),note=$('previewNote'),open=$('openPreview'),copy=$('copyPreview');
+ open.removeAttribute('href');copy.disabled=true;
+ $('previewUrl').hidden=true;$('previewUrl').value='';
+ page.hidden=true;reportDialog.append(page);
+ note.textContent='Загружаю покупки…';
+ reportDialog.showModal();reportDialog.scrollTop=0;
+ try{
+  const {token,url}=await personalLink(name);
+  if(!reportDialog.open||request!==reportRequest)return;
+  const result=await sendJSON('report',{token});
+  if(!reportDialog.open||request!==reportRequest)return;
+  renderPurchases(result);
+  page.hidden=false;note.textContent=linkNote;
+  open.href=url;copy.disabled=false
+ }catch{
+  if(request===reportRequest)note.textContent='Не удалось открыть личную страницу. Обнови список пользователей.'
+ }
+}
+$('closePreview').onclick=()=>reportDialog.close();
+$('copyPreview').onclick=()=>copyUrl($('openPreview').href,$('previewUrl'),$('previewNote'));
+$('viewReport').onclick=()=>previewPersonal(editingPerson.name);
+async function copyPersonal(rotate){
+ if(personBusy||personAction!=='rename'||(rotate&&!window.confirm('Старая ссылка перестанет открываться. Заменить её?')))return;
+ const field=$('recipientUrl'),hint=$('shareNote');
+ personBusy=true;$('linkActions').inert=true;
+ try{
+  const {url}=await personalLink(editingPerson.name,rotate);
+  await copyUrl(url,field,hint)
+ }catch{hint.textContent='Не удалось получить ссылку. Обнови страницу.'}
+ finally{personBusy=false;$('linkActions').inert=false}
+}
+$('copyReport').onclick=()=>copyPersonal(false);
+$('rotateReport').onclick=()=>copyPersonal(true);
+function balanceFor(name,items=mine(name),history=payments.filter(p=>p.name===name)){
+ let goods=0,shipping=0,missingPrice=0,missingDelivery=0,review=0,charged=0;
+ for(const o of items){
+  if(!billable(o))continue;
+  charged++;
+  const price=valueOfOrder(o),charge=freight(o);
+  if(price===null)missingPrice++;else goods+=price;
+  if(charge===null)missingDelivery++;else shipping+=charge;
+  if(matchesBank(o)&&debitOf(o)?.needsReview)review++
+ }
+ const paid=history.reduce((s,p)=>s+p.amount,0),total=goods+shipping;
+ return {name,items,history,goods,shipping,total,paid,due:total-paid,missingPrice,missingDelivery,review,charged,
+  partial:!!(missingPrice||missingDelivery||review)}
+}
+function measuredSummary(items){
+ const measured=items.filter(weightOf);
+ if(!measured.length)return 'Ещё не взвешено';
+ const progress=measured.length<items.length?' ('+measured.length+' из '+items.length+')':'';
+ return 'Взвешено · '+grams(weighed(measured))+progress
+}
+function pendingLabel(a){
+ return 'Предварительно · '+[a.missingPrice?'нет цены в BYN у '+a.missingPrice:'',
+  a.missingDelivery?'доставка пока не учтена · '+a.missingDelivery:'',a.review?'проверить списания у '+a.review:''].filter(Boolean).join(' · ')
+}
+function balanceLabel(a,due=a.due){
+ if(due>0)return 'К доплате '+byn(due);
+ if(due<0)return (a.partial||!a.items.length?'Аванс ':'Переплата ')+byn(-due);
+ return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
+}
+function renderPeople(){
+ const rows=$('accountRows');rows.replaceChildren();
+ const users=[...recipientNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>balanceFor(name));
+ let total=0,paid=0,debt=0,credit=0;
+ for(const a of users){
+  total+=a.total;paid+=a.paid;debt+=Math.max(0,a.due);credit+=Math.max(0,-a.due);
+  const row=el('div','account-grid account-row'),profile=el('div','account-name');
+  const name=el('button','account-edit',a.name);name.type='button';
+  name.setAttribute('aria-label','Изменить пользователя · '+a.name);
+  name.onclick=()=>openAccount('rename',a.name);
+  const change=el('span','edit-mark');change.setAttribute('aria-hidden','true');name.append(change);
+  const display=personalName(a.name);
+  if(display!==a.name){
+   name.append(el('small','account-display','На странице · '+display));
+   name.setAttribute('aria-label','Изменить пользователя · '+a.name+' · На странице · '+display)
+  }
+  profile.append(recipientAvatar(a.name),name);
+  if(a.items.length){
+   const list=el('button','account-orders','Покупки · '+a.items.length);
+   list.onclick=()=>showPersonOrders(a.name);profile.append(list)
+   if(a.charged<a.items.length)profile.append(el('small','','Вне долга · '+(a.items.length-a.charged)))
+  }else profile.append(el('small','','Нет покупок'));
+  row.append(profile);
+  for(const [title,amount,n] of [['Товары',a.goods,a.missingPrice],['Доставка',a.shipping,a.missingDelivery],['Внесено',a.paid,0]]){
+   const cell=el('div','account-number');
+   cell.append(el('small','account-caption',title),el('span','',n&&n===a.charged?'—':byn(amount)));
+   if(n)cell.append(el('small','',title==='Товары'?'Без цены · '+n:'Без расчёта · '+n));
+   if(title==='Доставка'&&a.charged)cell.append(el('small','',measuredSummary(a.items.filter(billable))));
+   row.append(cell)
+  }
+  const balance=el('div','account-due');
+  balance.append(el('strong',a.due>0?'outstanding':'',balanceLabel(a)));
+  if(a.partial)balance.append(el('small','',a.review?'Проверить списания':'Предварительно'));
+  if(a.partial&&a.due===0)balance.classList.add('incomplete');
+  const btn=el('button','link','Платежи');
+  btn.setAttribute('aria-label','Платежи · '+a.name);
+  btn.onclick=()=>openAccount('payment',a.name);
+  const actions=el('div','account-actions');
+  actions.append(btn);
+  if(canShare){
+   const page=el('button','account-page','Личная страница');
+   page.type='button';page.setAttribute('aria-label','Личная страница · '+a.name);
+   page.onclick=()=>previewPersonal(a.name);actions.append(page)
+  }
+  row.append(balance,actions);rows.append(row)
+ }
+ $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
+ $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
+ const missing=actual.filter(o=>billable(o)&&!whoKey(o)).length;
+ const hint=$('accountHint');
+ hint.textContent=[users.some(a=>a.missingDelivery)?'Предварительный баланс. Доставка учитывается только после взвешивания и расчёта тарифа.':
+  users.some(a=>a.partial)?'Предварительный расчёт. Учтены известные цены в BYN и рассчитанная доставка по всем грузам.':'',
+  missing?'Не учтены покупки без получателя · '+missing+'.':''].filter(Boolean).join(' ');
+ hint.hidden=!hint.textContent;
+ document.querySelector('.account-head').hidden=!users.length;
+ if(!users.length){
+  const empty=el('div','empty');
+  empty.append(el('strong','','Пока нет пользователей'),el('p','','Добавь получателя здесь или назначь его при импорте покупок. Взнос можно записать до первого заказа.'));
+  rows.append(empty)
+ }
+}
+const personDialog=$('personDialog'),personForm=$('personForm');
+let editingPerson,personAction,refunding=false,personBusy=false;
+function paymentPreview(){
+ const value=cents($('paymentAmount').value);
+ const a=editingPerson;
+ $('paymentResult').textContent=value?'После операции · '+balanceLabel(a,a.due+(refunding?value:-value))+(a.partial?' · предварительно':''):'';
+ $('personError').textContent=''
+}
+function paymentKind(out){
+ refunding=out;
+ $('payIn').setAttribute('aria-pressed',String(!out));$('payOut').setAttribute('aria-pressed',String(out));
+ $('savePersonChange').textContent=out?'Записать возврат':'Записать взнос';
+ paymentPreview()
+}
+function openAccount(action,name=''){
+ const a=editingPerson=balanceFor(name);
+ personAction=action;
+ const paying=action==='payment',adding=action==='create';
+ $('personTitle').textContent=paying?name:adding?'Новый пользователь':'Изменить пользователя';
+ $('displayName').value=personalName(name);
+ $('linkBlock').hidden=action!=='rename'||!canShare;
+ $('recipientUrl').hidden=true;$('recipientUrl').value='';
+ $('shareNote').textContent=linkNote;
+ $('personName').value=name;$('personName').required=!paying;
+ for(const field of $('entryPayment').querySelectorAll('input'))field.disabled=!paying;
+ $('entryName').hidden=paying;$('entryPayment').hidden=!paying;
+ $('personHistory').hidden=!paying;
+ $('paymentDay').required=$('paymentAmount').required=paying;
+ $('personError').textContent='';
+ $('removePerson').hidden=action!=='rename'||a.items.length>0||a.history.length>0;
+ $('removePerson').textContent='Удалить';
+ $('savePersonChange').textContent=adding?'Добавить':'Сохранить';
+ if(paying){
+  const summary=$('personSummary');
+  summary.replaceChildren(el('strong','',balanceLabel(a)),el('small','','Начислено '+byn(a.total)+' · Внесено '+byn(a.paid)));
+  if(a.items.length){
+   const report=el('button','link','Отчёт по всем покупкам');report.type='button';
+   report.onclick=()=>personal(name,a.items,true);summary.append(report)
+  }
+  if(a.partial)summary.append(el('small','',pendingLabel(a)));
+  $('paymentAmount').value='';$('paymentNote').value='';
+  const now=new Date();
+  $('paymentDay').value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  $('payOut').disabled=!a.paid;paymentKind(false);
+  const history=$('personHistory');history.replaceChildren(el('h3','','История платежей'));
+  if(!a.history.length)history.append(el('p','dim','Взносов пока нет.'));
+  for(const p of a.history){
+   const row=el('div','payment-line'),title=el('div','',p.amount>0?'Взнос':'Возврат');
+   title.append(el('small','',[formatDay(p.day),p.note].filter(Boolean).join(' · ')));
+   row.append(title,el('b',p.amount>0?'':'outstanding',(p.amount>0?'+':'−')+byn(Math.abs(p.amount))));history.append(row)
+  }
+ }
+ personDialog.showModal();
+ $(paying?'paymentAmount':'personName').focus()
+}
+$('newPerson').onclick=()=>openAccount('create');
+$('closePerson').onclick=()=>personDialog.close();
+personDialog.oncancel=e=>{if(personBusy)e.preventDefault()};
+$('payIn').onclick=()=>paymentKind(false);
+$('payOut').onclick=()=>paymentKind(true);
+$('paymentAmount').oninput=paymentPreview;
+$('removePerson').onclick=()=>{
+ $('personError').textContent='Удалить пользователя «'+editingPerson.name+'»?';
+ $('removePerson').hidden=true;$('entryName').hidden=true;
+ $('savePersonChange').textContent='Подтвердить удаление';
+ $('personName').required=false;personAction='remove'
+};
+personForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(personBusy)return;
+ const error=$('personError'),a=editingPerson,action=personAction;
+ const request={name:a.name,action,version};
+ if(pending||conflict){error.textContent=conflict?'Обнови страницу перед сохранением.':'Дождись сохранения изменений.';return}
+ if(action==='payment'){
+  const amount=cents($('paymentAmount').value);
+  if(!amount||!$('paymentDay').value){error.textContent='Укажи дату и положительную сумму с точностью до копейки.';return}
+  if(refunding&&amount>a.paid){error.textContent='Сумма возврата превышает внесённую сумму.';return}
+  Object.assign(request,{amount:refunding?-amount:amount,day:$('paymentDay').value,note:$('paymentNote').value.trim()})
+ }else if(action!=='remove'){
+  const name=$('personName').value.trim().replace(/\s+/gu,' ');
+  if(!name){error.textContent='Введи имя получателя.';return}
+  request.display=$('displayName').value.trim().replace(/\s+/gu,' ')||name;
+  if(name===a.name&&request.display===personalName(a.name)){personDialog.close();return}
+  if([...recipientNames].some(n=>n!==a.name&&n.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
+   error.textContent='Такое имя уже есть.';return
+  }
+  request[action==='create'?'name':'newName']=name
+ }
+ personBusy=true;personForm.inert=true;error.textContent='Сохраняю…';
+ try{
+  const result=await fetch('/api/people',{method:'POST',headers:requestHeaders,body:JSON.stringify(request),cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(result.status===409){
+   conflict=true;error.textContent='Данные изменились в другой вкладке. Закрой окно и обнови страницу.';
+   status('error','Есть другая версия','Обнови страницу и проверь платежи перед повторным вводом.');return
+  }
+  if(!result.ok){error.textContent='Запись отклонена. Проверь имя, дату и сумму.';return}
+  const data=await result.json();
+  version=data.version;payments=data.payments;profiles=data.profiles||profiles;
+  if(action==='rename'&&request.newName!==a.name){
+   for(const o of a.items){info(o).who=request.newName;confirmed[o.id].who=request.newName}
+   if(filterWho===a.name)filterWho=request.newName
+  }
+  if(action!=='payment'){
+   recipientNames.clear();
+   for(const name of data.recipients)recipientNames.add(name);
+   for(const node of document.querySelectorAll('.recipient-picker'))if(node.names===recipientNames)node.fill();
+   refreshLogistics()
+  }else renderPeople();
+  personDialog.close();
+  status('ok','Сохранено на сервере');
+  notify(action==='payment'?(request.amount>0?'Взнос записан':'Возврат записан')+' · '+byn(Math.abs(request.amount)):'Список пользователей обновлён')
+ }catch{error.textContent='Нет подтверждения записи. Обнови страницу и проверь данные перед повтором.'}
+ finally{personBusy=false;personForm.inert=false}
+};

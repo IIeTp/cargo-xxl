@@ -1,0 +1,38 @@
+<section id="bankPage" class="view" aria-labelledby="bankTitle" hidden>
+<div class="topline"><h1 id="bankTitle">Списания</h1><p class="dim">Оплата в белорусских рублях (BYN)</p></div>
+<div id="pdfPreview"></div>
+<div class="split" id="manualBank">
+<div class="box">
+<div class="bank-upload">
+<h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 12h6m-6 4h4"/></svg>Детализация из банка</h2>
+<p class="dim">Загрузи текстовую выписку Приорбанка в PDF до 4 МБ. Введённые вручную цены останутся без изменений.</p>
+<input id="statementFile" type="file" accept=".pdf,application/pdf" hidden>
+<button id="pickStatement" class="main wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Загрузить PDF и сверить</button>
+<button id="returnStatement" class="link wide" hidden>Вернуться к выписке</button>
+<p id="pdfStatus" role="status" class="statusline"></p>
+</div>
+<h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l5 5m-2-8 5 5L9 20l-7 2 2-7Z"/></svg>Ввод вручную</h2>
+<p id="paymentSource" class="dim" role="status" tabindex="-1"></p>
+<div class="amountRow"><label for="charged">Сумма списания, BYN</label>
+<input id="charged" inputmode="decimal" placeholder="0,00" autocomplete="off" maxlength="18"></div>
+<div id="sums" role="status"></div>
+<div id="preview"></div>
+<p id="overlap" class="statusline" role="status"></p>
+<button id="commit" class="main wide" disabled>Сохранить списание</button>
+<p class="explain">Общий платёж делится между заказами пропорционально их стоимости.</p>
+</div>
+<div class="box payment-picks">
+ <div class="receipt-title"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3L5 7Zm4 2V6a3 3 0 0 1 6 0v3"/></svg>Заказы в платеже</h2><button class="link" id="clearPicks" disabled>Снять выбор</button></div>
+ <div id="pickStatus" class="tabs" role="group" aria-label="Статус списания">
+  <button id="pickAll" aria-pressed="true" title="Все заказы без фильтра">Все <span>0</span></button>
+  <button id="pickMissing" aria-pressed="false">Не списано <span>0</span></button>
+  <button id="pickPaid" aria-pressed="false">Списано <span>0</span></button>
+ </div>
+ <div class="order-search">
+  <svg class="section-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+  <input id="pickSearch" type="search" aria-label="Поиск по товару, сумме в юанях, получателю, треку или номеру заказа" placeholder="Товар, сумма в ¥, трек или имя" autocomplete="off">
+ </div>
+ <div id="picks"></div>
+ <div id="noPicks" class="empty" hidden><strong role="status"></strong><button class="link" id="pickReset">Сбросить фильтры</button></div>
+</div>
+</div></section>

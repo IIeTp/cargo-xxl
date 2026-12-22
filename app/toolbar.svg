@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <style>@media(prefers-color-scheme:dark){#box{fill:#c95a27}#edge{fill:#ed934b}#lid{fill:#ffb96a}}</style>
+  <path id="box" fill="#9C411D" d="M0 4Q0 3 1 2.5L5.5.4Q6 0 7 .3L15 2Q16 2.25 16 3V11.5Q16 12.5 15 13L11 15.4Q10.4 15.9 9.5 15.7L1 14Q0 13.8 0 13Z"/>
+  <path id="edge" fill="#622D1D" d="M11 5.3L15.8 2.5Q16 2.7 16 3V11.5Q16 12.5 15 13L11 15.4Z"/>
+  <path id="lid" fill="#DC7B42" d="M.25 3L5.5.4Q6 0 7 .3L15 2L15.8 2.5L11 5.5Z"/>
+  <path fill="#FFDA89" d="M4 4L9 0.7L12 1.4L7 4.7V6.4L4 5.8Z"/>
+  <path fill="#FFF" d="M1.5 6L4.45 6.6L5.5 8.7L6.8 7.1L9.5 7.6L7 10.4L9.5 14.5L6.6 14L5.3 11.6L4 13.4L1.2 12.8L3.8 9.9Z"/>
+</svg>

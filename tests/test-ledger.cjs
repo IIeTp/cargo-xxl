@@ -1,0 +1,124 @@
+// Run against the built app with local fixtures only. No account or real purchases.
+const {chromium,firefox}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const origin='http://127.0.0.1:18770';
+const html=path.resolve(__dirname,'../public/index.html');
+function example(){
+ const day='2024-01-31';
+ const state={version:1,orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
+  membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
+ const add=(i,title,payment,cny,share,kind,stage='completed')=>{
+  const id='240131-'+String(10000000000000+i);
+  state.orders.push([day+' 14:29:00',id,title,'Кремовый, размер L','PDD','',1,cny,'',i===2?'':'TRACK000'+i,'demo/'+i+'.png']);
+  state.saved[id]={cost:share,currency:'BYN',who:i===0?'Тест А':''};
+  state.pdd[id]={stage};state.bankLinks[id]={payment,kind,share};
+  if(i<2)state.membership[id]=1;
+  if(i<2)state.pdd[id].goodsId=String(900000000101+i);
+  if(i===1)state.saved[id].grams=300
+ };
+ const debit=(id,cny,byn)=>state.ledger.push({id,date:day,posted:'2024-02-01',cny:-cny,byn:-byn,pdd:true,retail:true});
+ debit(1,2000,901);
+ add(0,'Кубик синий',1,1000,451,'split');
+ add(1,'Кубик зелёный',1,1000,450,'split');
+ debit(2,1200,550);add(2,'Пирамидки',2,1200,550,'exact','refunded');
+ state.ledger.push({id:3,date:'2024-02-05',posted:'2024-02-06',byn:530,cny:1200,pdd:true,retail:false,refundOf:2});
+ for(let i=4;i<23;i++){
+  debit(i,1500,700);add(i,i===4?'Длинное название '+'А'.repeat(90):'Товар '+i,i,1500,700,'exact')
+ }
+ return state
+}
+async function check(engine){
+ const browser=await engine.launch();
+ try{
+  const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
+  p.setDefaultTimeout(4000);
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.route('**/*',r=>{
+   const req=r.request(),url=new URL(req.url());
+   if(req.method()==='GET'){
+    if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
+    if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:example()});
+    if(url.hostname==='img.pddpic.com'){
+     if(url.pathname==='/demo/4.png')return r.abort();
+     return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><circle cx="36" cy="36" r="20" fill="#af602d"/></svg>'})
+    }
+   }
+   errors.push(req.method()+' '+url.pathname);return r.abort()
+  });
+  const el=id=>p.locator('#'+id),rows=p.locator('.ledger-item:visible'),query=el('ledgerSearch');
+  const dialog=el('orderView'),close=async()=>{await el('closeOrder').click();await dialog.waitFor({state:'hidden'})};
+  const title=async text=>{await dialog.waitFor();assert.equal(await el('detailTitle').textContent(),text)};
+  await p.goto(origin+'/#statement');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(),22);
+  assert.match(await p.locator('.ledger-batch').innerText(),/9,01 BYN · 20,00 ¥/);
+  assert.equal(await rows.first().locator('.ledger-amount b').innerText(),'−4,51 BYN');
+  assert.equal(await rows.nth(1).locator('.ledger-amount b').innerText(),'−4,50 BYN');
+  await rows.nth(3).locator('.ledger-placeholder').waitFor();
+  for(const key of ['Тест А','test-2','TRACK0000','кубик','20.00']){
+   await query.fill(key);
+   assert.equal(await rows.count(),2,key)
+  }
+  await rows.first().locator('img').click();await title('Кубик синий');
+  const product=el('productLink');
+  assert.ok(await product.isVisible());
+  assert.equal(await product.getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=900000000101');
+  assert.equal(await product.getAttribute('target'),'_blank');
+  assert.match(await product.getAttribute('rel'),/noreferrer/);
+  assert.ok(await dialog.locator('.finalPrice').isHidden());
+  assert.ok(await dialog.locator('.weight-details').isHidden());
+  assert.doesNotMatch(await dialog.innerText(),/10,51 BYN|6,00 BYN/);
+  assert.equal(await el('detailStep').innerText(),'1 из 2');
+  await el('detailZoom').click();await el('photoLarge').click();
+  await el('photoView').waitFor({state:'hidden'});
+  await el('nextOrder').click();await title('Кубик зелёный');
+  assert.equal(await product.getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=900000000102');
+  assert.equal(await dialog.locator('.finalPrice strong').innerText(),'7,50 BYN');
+  await p.keyboard.press('ArrowLeft');await title('Кубик синий');
+  await close();assert.equal(await query.inputValue(),'20.00');
+  await rows.nth(1).focus();await p.keyboard.press('Enter');await title('Кубик зелёный');
+  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await rows.nth(1).evaluate(e=>e===document.activeElement),true);
+  await query.fill('');await rows.nth(12).evaluate(e=>e.scrollIntoView({block:'center'}));
+  const before=await p.evaluate(()=>scrollY);
+  await rows.nth(12).locator('.ledger-amount').click();await title('Товар 13');
+  assert.ok(await product.isHidden());
+  assert.equal(await product.getAttribute('href'),null);
+  assert.ok(await el('shopLabel').isVisible());
+  await close();assert.ok(Math.abs((await p.evaluate(()=>scrollY))-before)<2);
+  await el('filterRefund').click();
+  assert.equal(await rows.count(),1);
+  await rows.first().locator('img').tap();await title('Пирамидки');
+  assert.equal(await el('detailStep').innerText(),'1 из 1');
+  assert.ok(await el('nextOrder').isDisabled());
+  assert.match(await dialog.innerText(),/Разница −0,20 BYN/);
+  await close();assert.equal(await el('filterRefund').getAttribute('aria-pressed'),'true');
+  await el('filterAll').click();await query.fill('пирамидки');
+  assert.equal(await rows.count(),2);
+  await rows.last().click();await title('Пирамидки');assert.ok(await el('nextOrder').isDisabled());await close();
+  await query.fill('');await el('filterMatch').click();
+  for(const width of [1440,1024,768,390,320]){
+   await p.setViewportSize({width,height:844});
+   await rows.first().scrollIntoViewIfNeeded();
+   const fit=await p.evaluate(()=>[document.documentElement,document.getElementById('statementRows'),...document.querySelectorAll('.ledger-item>span')].every(e=>e.scrollWidth<=e.clientWidth+1));
+   assert.ok(fit,engine.name()+' '+width);
+   if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
+   await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');await close()
+  }
+  await el('goOrders').click();
+  const cards=p.locator('#rows .card:visible');
+  const unweighed=cards.filter({hasText:'Кубик синий'}),measured=cards.filter({hasText:'Кубик зелёный'});
+  assert.ok(await unweighed.locator('.cardcost>div:last-child').isHidden());
+  assert.match(await measured.locator('.cardcost').innerText(),/7,50 BYN/);
+  const footerTop=card=>card.locator('.card-end').evaluate(x=>x.getBoundingClientRect().top);
+  assert.ok(Math.abs(await footerTop(unweighed)-await footerTop(measured))<1);
+  await p.locator('#rows .card:visible .photo').first().click();
+  assert.equal(await el('detailStep').innerText(),'1 из 21');await close();
+  assert.deepEqual(errors,[]);
+  console.log('PASS',engine.name(),'ledger photos, fallback, split, refund, search, dialog, zoom, keyboard, touch, scroll and gallery independence')
+ }finally{await browser.close()}
+}
+(async()=>{for(const engine of [chromium,firefox])await check(engine)})().catch(err=>{console.error(err);process.exitCode=1});
+

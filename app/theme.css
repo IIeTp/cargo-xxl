@@ -1,0 +1,37 @@
+/* Shared by Cargo XXL, the Firefox UI and standalone recipient reports. */
+:root,:host {
+  --paper:#f8f6f2;
+  --surface:#fff;
+  --soft:#f8f5f0;
+  --ink:#292724;
+  --muted:#6d655e;
+  --line:#e4e0da;
+  --border:#d6cfc6;
+  --border-hover:#b4a394;
+  --accent:#963f17;
+  --accent-strong:#78310f;
+  --tint:#f6e8de;
+  --tint-hover:#efd9c8;
+  --focus:#b75b21;
+  --ok:#246447;
+  --ok-soft:#eaf4eb;
+  --pending:#48588c;
+  --pending-soft:#eff1f9;
+  --warning:#805014;
+  --warning-soft:#fff3dc;
+  --warning-line:#cd9a46;
+  --alert:#9d3429;
+  --alert-soft:#fff0eb;
+  --overlay:#30272066;
+  --inverse:#302b27;
+  --inverse-muted:#e6ded6;
+  --radius-sm:8px;
+  --radius-field:11px;
+  --radius-box:20px;
+  --radius-pill:99px;
+  --shadow-card:0 3px 8px #36140904;
+  --shadow-pop:0 12px 40px #36231624,0 2px 6px #3623160a;
+  --font-ui:"Cargo XXL UI","Adwaita Sans",system-ui,Arial,sans-serif;
+  --label-size:13px;
+  --field:44px;
+}

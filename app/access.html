@@ -1,0 +1,98 @@
+<section id="gate" hidden>
+ <form id="loginForm" class="box" hidden>
+  <div class="brand">{{brand.svg}}Cargo XXL</div>
+  <h1 id="gateTitle">Вход</h1>
+  <p class="dim" id="gateNote"></p>
+  <label for="loginName">Логин</label>
+  <input id="loginName" required minlength="3" maxlength="64" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="loginPassword">Пароль</label>
+  <input id="loginPassword" type="password" required autocomplete="current-password" maxlength="256">
+  <div id="confirmField"><label for="loginRepeat">Повтори пароль</label><input id="loginRepeat" type="password" autocomplete="new-password" maxlength="256"></div>
+  <p role="alert" id="gateError"></p>
+  <button class="main wide" id="loginSubmit">Войти</button>
+  <button type="button" class="wide link" id="changeLoginMode"></button>
+ </form>
+ <div id="myPurchases" hidden>
+  <div class="brand">{{brand.svg}}Cargo XXL</div>
+  <h1 id="myName">Мои покупки</h1>
+  <div id="myBalance" class="box"></div>
+  <div id="myItems" class="box"></div>
+ </div>
+</section>
+<dialog id="settingsDialog" aria-labelledby="accountHeading">
+ <div class="receipt-title"><h2 id="accountHeading">Аккаунт</h2><button id="closeSettings">Закрыть</button></div>
+ <div class="account-ident"><div><strong id="accountLogin"></strong><small id="accountRole"></small></div><button id="logout">Выйти</button></div>
+ <p id="updateSummary" hidden></p>
+ <div class="tabs modes group" id="accountTabs">
+  <button id="modelTab" aria-pressed="true">Перевод</button><button id="grantsTab" aria-pressed="false">Доступ к модели</button>
+ </div>
+ <form id="aiForm" autocomplete="off">
+  <div id="providerSwitch" hidden><label for="useShared">Подключение</label><select id="useShared"><option value="own">Моя нейросеть</option><option value="shared">Нейросеть суперадминистратора</option></select></div>
+  <div id="ownProvider">
+   <div class="provider-fields">
+    <div><label for="aiProvider">Провайдер</label>
+     <select id="aiProvider"><option value="custom">Chat Completions</option><option value="cloudflare">Cloudflare Workers AI</option></select>
+    </div>
+    <div id="endpointField"><label for="aiEndpoint">Адрес API · Chat Completions</label><input type="url" required id="aiEndpoint" maxlength="1024" spellcheck="false" autocomplete="off"></div>
+    <div id="cfField" hidden><label for="cfAccount">Account ID Cloudflare</label>
+     <input id="cfAccount" type="text" placeholder="32 знака из Copy account ID" aria-describedby="cfHint" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+    </div>
+   </div>
+   <small id="cfHint" role="status" hidden></small>
+   <label for="aiKey">API-ключ</label><input id="aiKey" type="password" maxlength="2048" placeholder="Задать ключ" autocomplete="new-password">
+   <div class="key-state"><small id="keyState"></small><button type="button" id="forgetKey">Удалить ключ</button></div>
+   <div class="model-row">
+    <div class="model-choice">
+     <div class="model-heading">
+      <label for="aiModel">Модель</label>
+      <button type="button" id="loadModels">Загрузить список</button>
+     </div>
+     <div id="modelPicker">
+      <input id="aiModel" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="modelOptions"
+        maxlength="180" placeholder="Поиск по названию или ID" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <button type="button" id="toggleModels" aria-label="Показать модели" aria-controls="modelOptions" aria-expanded="false"></button>
+      <div id="modelMenu" hidden>
+       <small role="status" id="modelStatus"></small>
+       <div role="listbox" aria-label="Модели" id="modelOptions"></div>
+      </div>
+     </div>
+    </div>
+    <div id="reasoningField" hidden>
+     <label for="aiReasoning">Режим рассуждения</label>
+     <select id="aiReasoning">
+      <option value="">По умолчанию у модели</option>
+      <option value="off">Отключено</option>
+      <option value="low">Минимальный (low)</option>
+      <option value="medium">Средний (medium)</option>
+      <option value="xhigh">Максимальный (xhigh)</option>
+     </select>
+    </div>
+   </div>
+  </div>
+  <label for="aiPrompt">Системный промпт</label>
+  <textarea id="aiPrompt" required rows="4" maxlength="8000" spellcheck="false"></textarea>
+  <p class="dim">Промпт передаётся дословно. Приложение группирует товары и добавляет формат JSON. Для каждого товара нужны title (название) и variant (вариант).</p>
+  <button class="main wide" id="saveAI">Сохранить настройки</button>
+ </form>
+ <div id="grants" hidden>
+  <label class="grant-all">
+   <span><strong>Дать доступ всем администраторам</strong><small>Включая тех, кто зарегистрируется позже. Переводы оплачиваются с твоего подключения.</small></span>
+   <input type="checkbox" id="grantAll" disabled>
+  </label>
+  <p id="grantHint" class="dim"></p>
+  <div id="grantRows"></div>
+ </div>
+ <p id="settingsNote" role="status"></p>
+</dialog>
+<dialog id="translateDialog" aria-labelledby="translateTitle">
+ <div class="receipt-title"><h2 id="translateTitle">Перевод товара</h2><button id="closeTranslation">Закрыть</button></div>
+ <div id="translationItem"></div>
+ <p id="translationNote" role="status"></p>
+ <label id="replaceTranslationRow" hidden><input type="checkbox" id="replaceTranslation">Заменить уже переведённые поля</label>
+ <form id="translationForm" hidden>
+  <label for="newTitle">Название</label><input id="newTitle" maxlength="512" required>
+  <label for="newVariant">Вариант</label><input id="newVariant" maxlength="512">
+  <button class="wide main" id="applyTranslation">Применить перевод</button>
+ </form>
+ <div class="group" id="translateActions"><button id="runAI" class="main">Перевести</button><button id="skipAI">Пропустить</button><button id="configureAI">Настройки</button></div>
+</dialog>

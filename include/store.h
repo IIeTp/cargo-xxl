@@ -1,0 +1,15 @@
+#ifndef CARGO_STORE_H
+#define CARGO_STORE_H
+#include <jansson.h>
+#include <sqlite3.h>
+int init_store(sqlite3 *db);
+int import_statement(sqlite3 *db,json_t *preview,const char *revision,json_t **out);
+int read_state(sqlite3 *db,json_t **out);
+int update_state(sqlite3 *db,json_t *input,json_t **out);
+int scan_arrival(sqlite3 *db,json_t *input,json_t **out);
+int update_parcel(sqlite3 *db,json_t *input,json_t **out);
+int update_loads(sqlite3 *db,json_t *input,json_t **out);
+int update_person(sqlite3 *db,json_t *input,json_t **out);
+bool valid_order_source(const char *id,const char *original,const char *sku);
+int import_orders(sqlite3 *db,json_t *input,json_t **out);
+#endif

@@ -1,0 +1,175 @@
+"""Simulate public release downloads, never contact GitHub or the real database."""
+import hashlib
+import http.client
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import launcher as u
+
+
+class Upgrades(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.app = self.home/"old"
+        self.app.mkdir()
+        (self.app/"VERSION").write_text("1.0.0")
+        for file in ("schema.sql","public","build/cargo"):
+            (self.app/Path(file).name).symlink_to(Path(file).resolve())
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1",0))
+            self.port = sock.getsockname()[1]
+        env = patch.dict(os.environ,CARGO_PORT=str(self.port),CARGO_ORIGIN="https://test.invalid")
+        env.start()
+        self.addCleanup(env.stop)
+        self.server = u.Server(self.home,self.app,False)
+        self.addCleanup(lambda: u.stop(self.server.child))
+        self.cookie = ""
+        self.space = ""
+        self.db = self.home/"data/cargo.sqlite3"
+        u.prepare_data(self.db.parent,self.app)
+
+    def offer(self, broken=False):
+        archive=io.BytesIO()
+        with zipfile.ZipFile(archive,"w") as z:
+            z.writestr("VERSION","1.1.0")
+            for file in ("schema.sql","launcher.py","start.sh","public/index.html"):
+                z.write(file)
+            if broken:
+                z.writestr("cargo","#!/bin/sh\nexit 1\n")
+            else:
+                z.write("build/cargo","cargo")
+        payload=archive.getvalue()
+        self.server.meta=dict(version="1.1.0",asset=u.platform_asset(),size=len(payload),
+                              sha256=hashlib.sha256(payload).hexdigest())
+        self.server.publish()
+        return payload
+
+    def api(self, path, body=None, expected=200):
+        c=http.client.HTTPConnection("127.0.0.1",self.port,timeout=5)
+        headers={"Host":"test.invalid","Origin":"https://test.invalid","Content-Type":"application/json",
+                 "X-Cargo":"8777","Cookie":self.cookie}
+        if self.space:
+            headers["X-Cargo-Space"]=self.space
+        try:
+            c.request("POST" if body else "GET","/api/"+path,json.dumps(body) if body else None,headers)
+            r=c.getresponse()
+            self.assertEqual(r.status,expected,path)
+            if r.getheader("Set-Cookie"):
+                self.assertIn("Secure",r.getheader("Set-Cookie"))
+                self.cookie=r.getheader("Set-Cookie").split(";")[0]
+            return json.loads(r.read())
+        finally:
+            c.close()
+
+    def login(self):
+        self.server.start(self.app)
+        self.api("setup",dict(login="root-test",password=secrets.token_urlsafe(30)))
+        self.space=self.api("state")["account"]["space"]
+
+    def scenario(self, broken):
+        payload=self.offer(broken)
+        self.login()
+        self.assertTrue(self.api("updates")["installable"])
+        self.api("updates",dict(version="1.2.0"),409)
+        self.assertFalse(self.server.request.exists())
+        key=Path(str(self.db)+".key")
+        before=key.read_bytes()
+        with sqlite3.connect(self.db) as con:
+            con.execute("INSERT INTO recipients(name) VALUES('RecipientTest')")
+        con.close()
+        extra=self.db.with_name("workspace.sqlite3")
+        with sqlite3.connect(extra) as con:
+            con.execute("CREATE TABLE notes(value TEXT)")
+            con.execute("INSERT INTO notes VALUES('synthetic')")
+        con.close()
+        self.api("updates",dict(version="1.1.0"))
+        with patch.object(u,"fetch",return_value=io.BytesIO(payload)):
+            self.server.upgrade()
+        info=self.api("updates")
+        self.assertEqual(info["current"],"1.0.0" if broken else "1.1.0")
+        self.assertEqual(info["error"],"install" if broken else "")
+        self.assertEqual(key.read_bytes(),before)
+        self.assertIn("RecipientTest",self.api("state")["recipients"])
+        backup,=list((self.home/"backups").iterdir())
+        self.assertEqual((backup/key.name).read_bytes(),before)
+        self.assertEqual(extra.read_bytes(),(backup/extra.name).read_bytes())
+        self.assertEqual((self.home/"active.json").exists(),not broken)
+
+    def test_success_and_backup(self):
+        self.scenario(False)
+
+    def test_rollback(self):
+        self.scenario(True)
+
+    def test_admin_cannot_install(self):
+        self.offer()
+        self.login()
+        self.api("register",dict(login="admin-test",password=secrets.token_urlsafe(30)))
+        self.space=""
+        self.space=self.api("state")["account"]["space"]
+        self.api("updates",expected=403)
+        self.api("updates",dict(version="1.1.0"),403)
+        self.assertFalse(self.server.request.exists())
+
+    def test_container_notification_only(self):
+        self.server=u.Server(self.home,self.app,True)
+        self.offer()
+        self.login()
+        self.assertFalse(self.api("updates")["installable"])
+        self.api("updates",dict(version="1.1.0"),403)
+        self.assertFalse(self.server.request.exists())
+
+    def test_daily_check_and_restart(self):
+        with patch.object(u,"latest_release",return_value={"version":"1.0.9"}) as fetch:
+            self.server.check(50000)
+            restarted=u.Server(self.home,self.app,False)
+            restarted.check(50000+u.DAY-1)
+            fetch.assert_called_once()
+            restarted.check(50000+u.DAY)
+            self.assertEqual(fetch.call_count,2)
+            fetch.side_effect=OSError()
+            restarted.check(50000+2*u.DAY)
+            restarted.check(50001+2*u.DAY)
+            self.assertEqual(fetch.call_count,3)
+            self.assertEqual(u.load(restarted.status)["error"],"check")
+
+    def test_corrupt_release(self):
+        payload=self.offer()
+        self.login()
+        old=self.server.child.pid
+        self.api("updates",dict(version="1.1.0"))
+        with patch.object(u,"fetch",return_value=io.BytesIO(payload[:-1]+b"X")):
+            self.server.upgrade()
+        self.assertEqual(self.server.child.pid,old)
+        self.assertEqual(self.api("updates")["error"],"install")
+
+    def test_unsafe_path(self):
+        archive=io.BytesIO()
+        with zipfile.ZipFile(archive,"w") as z:
+            z.writestr("../data/cargo.sqlite3","bad")
+        before=self.db.read_bytes()
+        with self.assertRaises(ValueError):
+            u.unpack(archive,self.home/"new","1.1.0")
+        self.assertEqual(self.db.read_bytes(),before)
+
+    def test_no_reinitialization(self):
+        self.db.rename(self.db.with_suffix(".missing"))
+        with self.assertRaises(RuntimeError):
+            u.prepare_data(self.db.parent,self.app)
+        self.assertFalse(self.db.exists())
+
+
+if __name__=="__main__":
+    unittest.main()

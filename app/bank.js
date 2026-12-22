@@ -1,0 +1,126 @@
+const chosen=new Set();
+const paymentOrders=orders.filter(o=>o.amount>0);
+const pickRows=[];
+let pickFilter='pickAll',statementPayment=null;
+function cents(s){
+ const cleaned=s.replace(/[\u00a0\u202f ]/g,'').trim();
+ if(!/^\d{1,9}([,.]\d{1,2})?$/.test(cleaned))return 0;
+ const [whole,part='']=cleaned.split(/[.,]/);return Number(whole)*100+Number(part.padEnd(2,'0'))
+}
+function splitMoney(total,weights){
+ const sum=weights.reduce((a,b)=>a+b,0);
+ if(!sum||!total)return [];
+ const items=weights.map((w,i)=>{const a=BigInt(total)*BigInt(w);return {i,n:Number(a/BigInt(sum)),rem:Number(a%BigInt(sum))}});
+ let diff=total-items.reduce((s,x)=>s+x.n,0);
+ for(const x of [...items].sort((a,b)=>b.rem-a.rem||a.i-b.i).slice(0,diff))x.n++;
+ return items.map(x=>x.n)
+}
+function paymentPlan(){
+ const batch=paymentOrders.filter(o=>chosen.has(o.id));
+ const total=cents($('charged').value);
+ const parts=splitMoney(total,batch.map(o=>o.amount));
+ return {batch,total,parts,valid:parts.length>0&&parts.every(n=>n>0)}
+}
+function preview(){
+ const {batch,total,parts,valid}=paymentPlan();
+ $('clearPicks').disabled=!batch.length;
+ const hidden=pickRows.filter(({row,check})=>row.hidden&&check.checked).length;
+ $('sums').textContent=batch.length?'Выбрано заказов · '+batch.length+(hidden?' (скрыто фильтром · '+hidden+')':''):'Выбери заказы в платеже.';
+ if(batch.length){
+  const sum=batch.reduce((n,o)=>n+o.amount,0);
+  let caption='Товары на '+yuan(sum);
+  if(statementPayment){
+   const diff=sum-Math.abs(statementPayment.cny);
+   caption+=diff?' · '+(diff>0?'больше':'меньше')+' на '+yuan(Math.abs(diff)):' · сумма совпадает с выпиской'
+  }
+  $('sums').append(el('div','payment-comparison',caption))
+ }
+ const p=$('preview');p.replaceChildren();
+ $('commit').disabled=!valid;
+ if(valid){
+  batch.forEach((o,i)=>{const r=el('div','previewrow');r.append(el('span','',o.title),el('b','',byn(parts[i])));p.append(r)});
+  p.append(el('p','explain','Итого '+byn(total)))
+ }
+ const editing=batch.filter(o=>info(o).cost);
+ $('overlap').textContent=$('charged').value&&!total?'Введи сумму больше нуля с точностью до копейки.':
+  total&&batch.length&&!valid?'Сумма слишком мала для распределения.':
+  editing.length?'Сохранение заменит существующие списания ('+editing.length+').':'';
+ $('commit').textContent=editing.length?'Заменить списание':'Сохранить списание'
+}
+function filterChoices(){
+ const query=$('pickSearch').value.trim().toLocaleLowerCase('ru');
+ const amount=cents(query.replace(/^[¥￥]|[¥￥]$/gu,''));
+ const counts={pickAll:0,pickMissing:0,pickPaid:0};
+ for(const {row,search,status,cny} of pickRows){
+  const found=amount===cny||search.includes(query);
+  if(found){counts.pickAll++;counts[status]++}
+  row.hidden=!found||(pickFilter!=='pickAll'&&pickFilter!==status)
+ }
+ for(const [id,n] of Object.entries(counts)){
+  $(id).setAttribute('aria-pressed',String(id===pickFilter));
+  $(id).querySelector('span').textContent=n
+ }
+ $('noPicks').hidden=counts[pickFilter]>0;
+ if(!counts[pickFilter]){
+  $('noPicks').querySelector('strong').textContent=!pickRows.length?'Нет заказов для списания':
+   query?'По этому запросу заказов нет':pickFilter==='pickMissing'?'Все списания учтены':'Пока нет списаний';
+  $('pickReset').textContent=pickRows.length?'Сбросить фильтры':'К покупкам'
+ }
+ preview()
+}
+function drawChoices(){
+ const wrap=$('picks');wrap.replaceChildren();pickRows.length=0;
+ for(const o of paymentOrders){
+  const row=el('label','choice'),check=el('input');check.type='checkbox';check.checked=chosen.has(o.id);
+  check.onchange=()=>{if(check.checked)chosen.add(o.id);else chosen.delete(o.id);preview()};
+  const cost=valueOfOrder(o),who=info(o).who||'',desc=el('span');
+  const subtitle=[formatDay(o.date.slice(0,10)),who||o.tracking].filter(Boolean).join(' · ');
+  desc.append(el('b','',o.title),el('small','',subtitle));
+  const price=el('strong','',byn(cost));
+  if(cost===null)price.setAttribute('aria-label','Не списано');
+  const prices=el('span','choice-prices');
+  prices.append(price,el('small','choice-cny',yuan(o.amount)));
+  row.append(check,thumbnail(o,60),desc,prices);wrap.append(row);
+  pickRows.push({row,check,cny:o.amount,search:orderSearchText(o)+' '+who.toLocaleLowerCase('ru'),status:cost===null?'pickMissing':'pickPaid'})
+ }
+ $('pickSearch').disabled=!pickRows.length;
+ filterChoices()
+}
+function resetPickFilters(){
+ pickFilter='pickAll';$('pickSearch').value=''
+}
+function startPayment(cost,source=null){
+ showManualPayment();chosen.clear();resetPickFilters();
+ statementPayment=source;
+ const note=$('paymentSource');note.replaceChildren();
+ if(source){
+  note.append(el('span','','Выписка от '+formatDay(source.date)),
+   el('strong','',byn(Math.abs(source.byn))+' · '+yuan(Math.abs(source.cny))));
+  if(!paymentOrders.some(o=>o.amount===Math.abs(source.cny)))
+   note.append(el('span','payment-no-match','В покупках нет отдельного заказа на эту сумму в юанях.'))
+ }
+ $('charged').value=cost===null?'':(cost/100).toFixed(2).replace('.',',')
+}
+function beginPayment(o){
+ startPayment(valueOfOrder(o));chosen.add(o.id);switchPage('Bank')
+}
+for(const btn of $('pickStatus').querySelectorAll('button')){
+ btn.onclick=()=>{pickFilter=btn.id;filterChoices()}
+}
+$('pickSearch').oninput=filterChoices;
+$('pickReset').onclick=()=>{
+ if(!pickRows.length){switchPage('Orders');return}
+ resetPickFilters();filterChoices();$('pickSearch').focus()
+};
+$('charged').oninput=preview;
+$('clearPicks').onclick=()=>{
+ chosen.clear();for(const {check} of pickRows)check.checked=false;
+ preview()
+};
+$('commit').onclick=()=>{
+ const {batch,total,parts,valid}=paymentPlan();if(!valid)return;
+ batch.forEach((o,i)=>Object.assign(info(o),{cost:parts[i],currency:'BYN'}));
+ chosen.clear();statementPayment=null;$('charged').value='';$('paymentSource').textContent='';$('pickSearch').value='';
+ if(batch.length===1&&batch[0].tracking){switchPage('Scan');lookup(batch[0].tracking)}else switchPage('Orders');
+ refreshLogistics(false);savedNotice('Сохранено · '+byn(total))
+};
