@@ -95,7 +95,7 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
 .card-china span{color:var(--muted)}
 .cardcost{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:12px 0 13px}
 .cardcost>div{min-width:0;white-space:nowrap}
-.cardcost>div:has(+[hidden]),.breakdown>.cost:has(+[hidden]){grid-column:1/-1}
+.cardcost>div:has(+[hidden]){grid-column:1/-1}
 .cardcost>div+div{text-align:right}
 .cardcost strong,.cardcost small{display:block;overflow:hidden;text-overflow:ellipsis}
 .cardcost .large-price{font-size:clamp(12px,4.6cqw,14px)}
@@ -188,8 +188,10 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .detail-weight>span{background:var(--soft);color:var(--muted)}
 #detailWeight{display:block;font-weight:625;margin-top:1px}
 #detailWeight.absent{color:var(--warning);font-weight:560}
-.detail-recipient small{pointer-events:none;position:relative}
-#detailOwner select{min-height:45px;padding:21px 0 0;margin:-21px 0 0;width:100%;max-width:100%;line-height:1.35;font-size:17px;font-weight:620;cursor:pointer;background:transparent;border:0;border-radius:0}
+.detail-recipient small{pointer-events:none;position:relative;z-index:1}
+#detailOwner{position:relative}
+#detailOwner::after{content:'';position:absolute;right:4px;top:7px;width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;pointer-events:none}
+#detailOwner select{appearance:none;min-height:45px;padding:21px 17px 0 0;margin:-21px 0 0;width:100%;max-width:100%;line-height:1.35;font-size:17px;font-weight:620;cursor:pointer;background:transparent;border:0;border-radius:0}
 .detail-actions:has(.recipient-entry:not([hidden])){flex-wrap:wrap}
 .detail-recipient:has(.recipient-entry:not([hidden])){flex-basis:100%}
 .detail-recipient:has(.recipient-entry:not([hidden]))+.detail-weight{border:0;padding:0}
@@ -204,26 +206,28 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #detailTrack .openParcel:hover,#numberCopy:hover,#productLink:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 #detailShipment,#detailFields{position:relative}
 #detailShipment>svg,#detailFields>svg{position:absolute;left:0;top:19px;color:var(--muted);pointer-events:none}
-#detailShipment:not(:has(.order-load:not([hidden])))>svg,#detailFields:has(.breakdown[hidden])>svg{display:none}
+#detailShipment:not(:has(.order-load:not([hidden])))>svg,#detailFields:has(.breakdown[hidden])>svg,#detailFields:has(.order-fields>details)>svg{display:none}
 #detailFields>svg{top:29px;color:var(--ok)}
 #detailShipment .order-load{display:flex;padding-left:31px;align-items:center;gap:12px;width:100%;min-height:58px;font-size:17px;font-weight:565;margin:0;color:var(--ink)}
 #detailShipment .order-load.free{color:var(--accent)}
 #detailShipment .order-load::after{content:'';width:8px;height:8px;flex:none;margin:0 6px 0 auto;transform:rotate(45deg);border:solid var(--muted);border-width:1.5px 1.5px 0 0}
 #detailShipment .arrival-mark{display:block;margin-bottom:12px}
 .detail-receipt,.price-edit summary{border-top:1px solid var(--line);padding:16px 0;align-items:center;font-size:17px;color:var(--ink)}
-.detail-receipt{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 11px}
+.detail-receipt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:4px 11px}
+.receipt-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
 .detail-receipt>svg{grid-row:1/3;color:var(--muted)}
 #productLink,#shopLabel{font-weight:610;color:inherit;text-decoration:none}
 #productLink{position:relative;display:inline-flex;align-items:center;gap:5px}
 #productLink svg{width:15px;height:15px;color:var(--accent)}
 #productLink::before{inset:-10px 0 -2px}
-#detailDate,#detailTime{text-align:right}
+#detailDate,#detailTime{flex:none;text-align:right}
 #detailDate{font-size:16px;font-weight:550}
-#numberCopy{display:flex;align-items:center;gap:5px;justify-self:start;color:var(--muted);font-size:15px}
+#numberCopy{display:flex;align-items:center;gap:5px;font-variant-numeric:proportional-nums;color:var(--muted);font-size:15px}
 #numberCopy svg{width:14px;height:14px}
 #numberCopy.copied,#sourceCopy.copied{color:var(--ok);background:var(--ok-soft)}
 .price-edit{margin:0}
-.price-edit summary{display:flex;list-style:none;padding-left:31px;justify-content:space-between;font-weight:610;gap:10px}
+.price-edit summary{display:flex;width:100%;list-style:none;padding-left:31px;justify-content:space-between;font-weight:610;gap:10px}
+.order-fields>details~.breakdown summary{padding-left:0}
 .price-edit summary::-webkit-details-marker{display:none}
 .price-edit summary:hover .payment-label b{color:var(--accent)}
 .payment-label b{font-weight:610}
@@ -290,9 +294,9 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .original-choice span{color:var(--muted)}
 .original-choice p{font-weight:550}
 #editForm label{display:block;color:var(--ink);font-size:16px;line-height:20px;font-weight:600;margin:18px 0 7px}
-#editForm textarea{width:100%;margin:0;display:block;padding:11px 13px;border:1px solid var(--border);border-radius:12px;font:450 17px/24px var(--font-ui);resize:vertical;field-sizing:content;max-height:150px;box-shadow:none;background:#fff;min-height:48px;outline:none}
+#editForm textarea{width:100%;margin:0;display:block;padding:11px 13px;border:1px solid var(--border);border-radius:12px;font:450 17px/24px var(--font-ui);resize:none;field-sizing:content;max-height:150px;box-shadow:none;background:#fff;min-height:48px;outline:none}
 #editForm textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
-#variantDraft{min-height:72px}
+#editForm #variantDraft{min-height:72px}
 .edit-actions{gap:10px;padding:22px var(--pad) max(20px,env(safe-area-inset-bottom));flex:none}
 .edit-actions button{min-height:49px;flex:1;border-radius:13px;font-size:17px;letter-spacing:-.005em}
 .edit-actions .main{flex:1.5}
@@ -451,11 +455,14 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #groupOrders,#syncSelected,#translateSelected{font-size:12px;padding-inline:5px}
 }
 /* Give the price, recipient and receipt their own space on narrow phones. */
+@media(max-width:420px){
+ #detailAvatar[data-color=none]{display:none}
+}
 @media(max-width:385px){
  .detail-weight>span,.detail-receipt>svg,#detailFields>svg{display:none}
  .price-edit summary{padding-left:0}
  .detail-weight{flex:.75;padding-left:13px}
- .detail-receipt{grid-template-columns:minmax(0,1fr) auto;column-gap:7px}
+ .detail-receipt{grid-template-columns:minmax(0,1fr)}
  #detailHint.final{gap:6px}
 }
 @media(max-width:358px){
@@ -473,9 +480,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #detailAvatar,.detail-china>span{display:none}
  .detail-weight{flex:1}
  .detail-china{padding:14px 6px 14px 12px;gap:5px}
- .detail-receipt{grid-template-columns:minmax(0,1fr) auto auto;gap:7px 4px;align-items:baseline}
- .detail-receipt>div{grid-column:1/3}
- #numberCopy{grid-area:2/1/3/4;max-width:calc(100% - 51px)}
- #detailTime{grid-area:2/3/3/4;justify-self:end}
+ .receipt-row{gap:5px}
+ #numberCopy{font-size:14px}
  .price-edit summary{gap:5px}
 }

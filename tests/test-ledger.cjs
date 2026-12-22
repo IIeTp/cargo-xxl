@@ -15,7 +15,8 @@ function example(){
   state.pdd[id]={stage};state.bankLinks[id]={payment,kind,share};
   if(i<2)state.membership[id]=1;
   if(i<2)state.pdd[id].goodsId=String(900000000101+i);
-  if(i===1)state.saved[id].grams=300
+  if(i===1)state.saved[id].grams=300;
+  if(i===13)state.saved[id].grams=215
  };
  const debit=(id,cny,byn)=>state.ledger.push({id,date:day,posted:'2024-02-01',cny:-cny,byn:-byn,pdd:true,retail:true});
  debit(1,2000,901);
@@ -97,6 +98,9 @@ async function check(engine){
   assert.ok(await product.isHidden());
   assert.equal(await product.getAttribute('href'),null);
   assert.ok(await el('shopLabel').isVisible());
+  assert.equal(await el('detailWeight').innerText(),'215 г');
+  assert.equal(await el('detailHint').innerText(),'Доставка ещё не рассчитана');
+  assert.equal(await el('detailPrice').locator('span').innerText(),'15,00 ¥');
   await close();assert.ok(Math.abs((await p.evaluate(()=>scrollY))-before)<2);
   await el('filterRefund').click();
   assert.equal(await rows.count(),1);
@@ -121,6 +125,8 @@ async function check(engine){
    assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
    assert.ok(await el('detailPrice').isVisible());
    if(width<=390){
+    assert.ok(await el('numberCopy').evaluate(b=>b.offsetHeight<1.6*parseFloat(getComputedStyle(b).lineHeight)),'wrapped order ID at '+width);
+    assert.ok(await dialog.locator('.price-edit summary').evaluate(s=>Math.abs(s.offsetWidth-s.parentElement.clientWidth)<=1),'payment width');
     const hero=await el('detailZoom').boundingBox();
     assert.ok(hero.x===0&&hero.y===0&&hero.width===width&&hero.height===422,JSON.stringify(hero));
     assert.equal(await el('detailZoom').locator('img').evaluate(i=>getComputedStyle(i).objectFit),'cover');
