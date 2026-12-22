@@ -51,7 +51,7 @@ let detailList=null;
 const detailOrders=()=>detailList??shownOrders;
 // Keep the order and its filtered list in memory. History only records the
 // two levels of the viewer, never parcel data or one entry per arrow click.
-const panelHistory=typeof history!=='undefined'&&history.pushState;
+const panelHistory=typeof history!=='undefined'&&typeof history.pushState==='function';
 let lastDetail=null,leavingPanel=false,afterDetail=null;
 function openPanel(dialog){
  if(dialog.open)return;
@@ -59,7 +59,8 @@ function openPanel(dialog){
  dialog.showModal()
 }
 function closePanel(dialog,after=null){
- if(leavingPanel||!dialog.open)return;
+ if(leavingPanel)return;
+ if(!dialog.open)return after?.();
  if(panelHistory&&history.state?.panel===dialog.id){
   leavingPanel=true;afterDetail=after;history.back()
  }else{
