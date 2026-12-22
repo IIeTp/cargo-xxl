@@ -35,6 +35,7 @@ jobs:
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon
+          node tests/test-weight-pad.cjs
           SETTINGS_VIDEOS=/tmp/settings-videos node tests/test-settings.cjs
           node tests/test-ledger.cjs
           node tests/test-parcel-picker.cjs

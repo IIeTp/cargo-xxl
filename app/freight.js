@@ -234,11 +234,47 @@ function assignRow(o){
  };
  p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();p.blur()}}
 }
+function placeWeightEditor(box,form){
+ const compact=compactScan?.matches;
+ const input=form.querySelector('input');
+ input.inputMode=compact?'none':'numeric';
+ if(!compact)form.querySelector('.weight-pad')?.remove();
+ box.querySelector(compact?'.scan-summary':'.scan-load').after(form)
+}
+compactScan?.addEventListener('change',()=>{
+ for(const form of $('result').querySelectorAll('.weigh'))placeWeightEditor(form.parentElement,form)
+});
+// Camera recognition finishes outside a tap. Keep one keypad on the active item.
+function showWeightPad(input){
+ if(!compactScan?.matches||input.readOnly)return;
+ const form=input.form;
+ if(form.querySelector('.weight-pad'))return;
+ $('result').querySelector('.weight-pad')?.remove();
+ const pad=$('weightKeys').content.firstElementChild.cloneNode(true);
+ form.querySelector('.query').after(pad);
+ pad.onpointerdown=e=>e.preventDefault();
+ pad.onclick=e=>{
+  const key=e.target.closest('button');
+  if(!key)return;
+  const action=key.dataset.action;
+  if(action==='hide'){pad.remove();input.blur();return}
+  let start=input.selectionStart,end=input.selectionEnd;
+  if(action==='erase'&&start===end)start=Math.max(0,start-1);
+  if(!action&&start===end&&input.value.length>=input.maxLength)return;
+  input.setRangeText(action?'':key.textContent,start,end,'end');
+  input.focus({preventScroll:true});
+  input.dispatchEvent(new Event('input',{bubbles:true}))
+ };
+ requestAnimationFrame(()=>{if(pad.isConnected)form.scrollIntoView({block:'nearest'})})
+}
 function weightEditor(o){
  const f=el('form','weigh'),lbl=el('label','','Вес позиции, г'),inpt=el('input'),line=el('div','query'),b=el('button','main'),cost=el('div','unit'),err=el('p','statusline');
- inpt.type='text';inpt.inputMode='numeric';inpt.placeholder='Вес с весов';inpt.id='weight-'+o.id;inpt.maxLength=10;inpt.autocomplete='off';lbl.htmlFor=inpt.id;line.append(inpt,b);f.append(lbl,line,err,cost);
+ inpt.type='text';inpt.enterKeyHint='done';inpt.placeholder='Вес с весов';inpt.id='weight-'+o.id;inpt.maxLength=10;inpt.autocomplete='off';lbl.htmlFor=inpt.id;line.append(inpt,b);f.append(lbl,line,err,cost);
+ inpt.onfocus=inpt.onclick=()=>showWeightPad(inpt);
+ inpt.onkeydown=e=>{if(e.key==='Escape')f.querySelector('.weight-pad')?.remove()};
  err.setAttribute('role','status');
  function show(){
+  f.querySelector('.weight-pad')?.remove();
   inpt.value=weightOf(o)||'';inpt.readOnly=!!weightOf(o);b.textContent=inpt.readOnly?'Изменить':'Записать вес';
   b.className=inpt.readOnly?'':'main';err.textContent='';
   o.updateCost()

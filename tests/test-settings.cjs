@@ -59,7 +59,11 @@ async function check(browser,width,superUser){
   })],ids);
   const background=['accountMenu','rows'],dialog=['settingsDialog','closeSettings','accountLogin'];
   const before=await position(background);
-  await el('accountMenu').click();
+  // Use the visible sticky button directly. Locator.click can scroll it to its original position.
+  const icon=await el('accountMenu').boundingBox();
+  const pointer=mobile?page.touchscreen:page.mouse;
+  const center=[icon.x+icon.width/2,icon.y+icon.height/2];
+  if(mobile)await pointer.tap(...center);else await pointer.click(...center);
   await el('settingsDialog').waitFor();
   const during=await position(background),loading=await position(dialog);
   if(record)await page.waitForTimeout(700);

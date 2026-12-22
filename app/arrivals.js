@@ -49,7 +49,6 @@ for(const button of $('testTones').querySelectorAll('button')){
 }
 
 // Keep the same scope and progress just above the viewfinder on a phone.
-const compactScan=window.matchMedia?.('(max-width:820px)');
 function placeSummary(){
  const target=compactScan?.matches?$('lens'):$('arrivalTabs');
  target.before($('arrivalSummary'))

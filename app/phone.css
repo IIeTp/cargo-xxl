@@ -24,6 +24,19 @@ video{width:100%;height:100%;object-fit:cover}
 .product .price{display:block;color:var(--accent);margin-top:8px;font-size:17px}
 .product h2{margin-bottom:4px}
 .receiver{margin:12px 0}
+.result .scan-summary+.meta{border:0;padding-top:0;margin-top:-8px}
+.weight-pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 8px;user-select:none}
+.weight-pad button{display:grid;place-items:center;min-height:48px;padding:4px;font-size:22px;font-weight:580;border-color:var(--line);background:var(--soft)}
+.weight-pad button[data-action]{font-size:14px;color:var(--accent-strong);background:var(--tint);border-color:transparent}
+.weight-pad button:active:enabled{color:var(--surface);background:var(--accent)}
+@media(hover:hover){.weight-pad button:hover:enabled{border-color:var(--border-hover)}}
+@media(max-width:820px){
+ .result .weigh{scroll-margin-bottom:12px;padding-top:12px}
+ .result .scan-summary{margin-block:12px;padding-top:12px}
+ .result .weigh input:not([type=checkbox]){font-size:19px;font-weight:600;height:46px}
+ .result .weigh input::placeholder{font-size:16px;font-weight:450}
+ .result .weigh .query button{min-height:46px}
+}
 #again{margin-top:16px}
 .explain,.statusline{font-size:var(--label-size);line-height:1.5;color:var(--muted)}
 .statusline{color:var(--alert)}

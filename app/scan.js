@@ -1,4 +1,5 @@
 const bankCost=o=>info(o).cost?currencyText(info(o).cost,info(o).currency):'';
+const compactScan=window.matchMedia?.('(max-width:820px)');
 let feed=null,tick=null,epoch=0;
 function stop(){
  epoch++;clearTimeout(tick);
@@ -46,15 +47,17 @@ function renderParcel(o){
  const product=el('div','product'),link=el('a'),img=el('img');link.href=o.source;link.rel='noreferrer noopener';link.target='_blank';img.width=104;img.height=104;img.alt=o.title;previewPhoto(img,o);link.append(img);
  const desc=el('div');desc.append(el('h2','',o.title),el('p','dim',o.variant+' · ×'+o.qty),el('strong','price',yuan(o.amount)));
  product.append(link,desc);box.append(product);
- const meta=el('div','meta');
+ const summary=el('div','meta scan-summary'),meta=el('div','meta');
  const current=info(o);
- for(const [k,v] of [['Получатель',current.who||'Не указан'],['Стоимость покупки',bankCost(o)||'Нет данных'],['Перевозчик',o.carrier],['Заказ',o.id],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
+ const owner=el('b','',current.who||'Не указан');
+ summary.append(el('div','','Получатель'),owner,el('div','','Стоимость покупки'),el('b','',bankCost(o)||'Нет данных'));
+ for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',o.id],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
  if(valueOfOrder(o)!==null){
   if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(valueOfOrder(o),o.qty,'BYN')));
   meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
   if(matchesBank(o))meta.append(el('div','',sourceName(o)),el('b','',formatDay(debitOf(o).date)))
  }
- box.append(meta);
+ box.append(summary,meta);
  const l=loadFor(o);
  const group=el('button','link wide scan-load',l?loadName(l):'+ В сборный груз');
  group.onclick=()=>l?showLoads(l.id):loadDialog('assign',[o]);box.append(group);
@@ -65,11 +68,11 @@ function renderParcel(o){
    'Посылка в истории. Изменить статус можно в «Покупках».'));
   $('result').append(box);return
  }
- box.append(weightEditor(o));
+ placeWeightEditor(box,weightEditor(o));
  const edit=el('div','receiver'),label=el('label','','Кому отправить');
  const picker=recipientPicker('Получатель · '+o.title,whoKey(o),name=>{
   if(name===whoKey(o))return;
-  current.who=name;meta.children[1].textContent=name||'Не указан';
+  current.who=name;owner.textContent=name||'Не указан';
   refreshLogistics();savedNotice('Получатель обновлён')
  });
  label.htmlFor=picker.box.querySelector('select').id='rec-'+o.id;
