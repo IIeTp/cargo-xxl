@@ -190,8 +190,9 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #detailWeight.absent{color:var(--warning);font-weight:560}
 .detail-recipient small{pointer-events:none;position:relative;z-index:1}
 #detailOwner{position:relative}
-#detailOwner::after{content:'';position:absolute;right:4px;top:7px;width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;pointer-events:none}
+#detailOwner::after{content:'';position:absolute;right:4px;bottom:10px;width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 1.5px 1.5px 0;pointer-events:none}
 #detailOwner select{appearance:none;min-height:45px;padding:21px 17px 0 0;margin:-21px 0 0;width:100%;max-width:100%;line-height:1.35;font-size:17px;font-weight:620;cursor:pointer;background:transparent;border:0;border-radius:0}
+#detailOwner:has(.recipient-entry:not([hidden]))::after{display:none}
 .detail-actions:has(.recipient-entry:not([hidden])){flex-wrap:wrap}
 .detail-recipient:has(.recipient-entry:not([hidden])){flex-basis:100%}
 .detail-recipient:has(.recipient-entry:not([hidden]))+.detail-weight{border:0;padding:0}

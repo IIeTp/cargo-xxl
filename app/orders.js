@@ -53,7 +53,7 @@ const detailOrders=()=>detailList??shownOrders;
 // two levels of the viewer, never parcel data or one entry per arrow click.
 const panelHistory=typeof history!=='undefined'&&typeof history.pushState==='function'?history:null;
 const viewerId=Date.now(); // Entries left by a page reload have no matching in-memory order.
-let lastDetail=null,leavingPanel=false,afterDetail=null;
+let lastDetail=null,leavingPanel=false,afterDetail=null,listScroll=0;
 function openPanel(dialog,restoring=false){
  if(dialog.open)return;
  if(!restoring)panelHistory?.pushState({viewerId,panel:dialog.id},'');
@@ -171,6 +171,9 @@ function updateOrderText(o,title,variant){
  renderPeople();renderLoads();refreshArrivalScope()
 }
 function showOrder(o,list=null,restoring=false){
+ // Firefox may restore a different scroll position when leaving a nested photo.
+ // Keep the list position from the first open, also when paging through products.
+ if(panelHistory&&!orderView.open)listScroll=window.scrollY;
  restoreFields();currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
@@ -222,7 +225,8 @@ $('closeOrder').onclick=()=>closePanel(orderView);
 orderView.onscroll=()=>orderView.classList.toggle('past-photo',orderView.scrollTop>=$('detailZoom').offsetHeight-64);
 orderView.onclose=()=>{
  if(orderView.open)return;
- restoreFields();detailList=null
+ restoreFields();detailList=null;
+ if(panelHistory&&lastDetail?.url===location.href&&window.scrollY!==listScroll)window.scrollTo(0,listScroll)
 };
 orderView.onkeydown=e=>{
  if(e.target.matches('select,input,textarea'))return;

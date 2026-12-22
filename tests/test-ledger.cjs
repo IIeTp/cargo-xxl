@@ -153,9 +153,13 @@ async function check(engine){
   await el('orderSearch').fill('товар');
   const cover=cards.nth(8).locator('.photo'),photo=el('photoView'),url=p.url();
   await cover.evaluate(e=>e.scrollIntoView({block:'center'}));
-  const listY=await p.evaluate(()=>scrollY);
+  const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY)))));
+  const listY=await settledScroll();
   assert.ok(listY>0);
   await cover.tap();await dialog.waitFor();
+  // Deliberately move the underlying page before paging the viewer. Back should
+  // restore the original location even when native history restoration differs.
+  await p.evaluate(()=>window.scrollBy(0,40));
   await el('nextOrder').tap();
   const selected=await el('detailTitle').innerText();
   await el('detailZoom').tap();await photo.waitFor();
@@ -164,7 +168,8 @@ async function check(engine){
   await p.goBack();await dialog.waitFor({state:'hidden'});
   assert.equal(p.url(),url);
   assert.equal(await el('orderSearch').inputValue(),'товар');
-  assert.ok(Math.abs((await p.evaluate(()=>scrollY))-listY)<2,'gallery scroll');
+  const restoredY=await settledScroll();
+  assert.ok(Math.abs(restoredY-listY)<2,'gallery scroll '+listY+' → '+restoredY);
   await p.goForward();await title(selected);
   await p.goForward();await photo.waitFor();
   await el('photoLarge').tap();await photo.waitFor({state:'hidden'});await title(selected);
