@@ -16,8 +16,9 @@
 static bool digit(char ch){return ch>='0'&&ch<='9';}
 static bool bank_date(const char *s,char iso[11]){
     if(strlen(s)!=8&&strlen(s)!=10)return false;
+    if(s[2]!='/'&&(s[2]!='.'||strlen(s)!=10))return false;
     for(size_t i=0;s[i];i++){
-        if((i==2||i==5)?s[i]!='/':!digit(s[i]))return false;
+        if((i==2||i==5)?s[i]!=s[2]:!digit(s[i]))return false;
     }
     int d=(s[0]-'0')*10+s[1]-'0',m=(s[3]-'0')*10+s[4]-'0';
     int y=atoi(s+6)+(strlen(s)==8?2000:0);
@@ -29,7 +30,15 @@ static bool bank_date(const char *s,char iso[11]){
     return true;
 }
 
-// The Oracle report uses a dot before cents and optional comma thousands groups.
+static bool bank_time(const char *s){
+    if(strlen(s)!=8)return false;
+    for(size_t i=0;i<8;i++){
+        if((i==2||i==5)?s[i]!=':':!digit(s[i]))return false;
+    }
+    return (s[0]<'2'||(s[0]=='2'&&s[1]<'4'))&&s[3]<'6'&&s[6]<'6';
+}
+
+// Both reports use a dot before cents. The older report groups thousands with commas.
 static bool bank_money(const char *s,int64_t *value){
     bool negative=*s=='-';
     if(negative||*s=='+')++s;
@@ -55,6 +64,43 @@ static char *trim(char *p){
     while(n&&strchr(" \r\t\f",p[n-1]))p[--n]=0;
     return p;
 }
+// An empty value means the currency is on the next line. Do not infer the
+// account currency from contract headings, individual payments or totals.
+static const char *account_currency(const char *line){
+    static const char *const labels[]={
+        "Валюта счета","Валюта счёта","Account currency","Âàëþòà ñ÷åòà"
+    };
+    for(size_t i=0;i<sizeof labels/sizeof *labels;i++){
+        size_t n=strlen(labels[i]);
+        if(strncmp(line,labels[i],n))continue;
+        const char *p=line+n;
+        p+=strspn(p," \t");
+        if(!*p)return p;
+        if(*p==':')return p+1+strspn(p+1," \t");
+    }
+    return NULL;
+}
+static bool pdd_merchant(const char *s){
+    return !strcasecmp(s,"WEIXIN*Panduo")||!strcasecmp(s,"WEIXIN*Pinduoduo");
+}
+
+// The timed export uses single spaces within larger amounts. Only join
+// groups of three digits that end at the decimal point, never table padding.
+static void join_thousands(char *line){
+    for(char *p=line;*p;p++){
+        if(*p!='.'||p-line<5||!digit(p[1])||!digit(p[2])||
+           (p[3]&&p[3]!=' '&&p[3]!='\t'))continue;
+        char *end=p;
+        while(end-line>=5&&digit(end[-1])&&digit(end[-2])&&digit(end[-3])&&
+              end[-4]==' '&&digit(end[-5])){
+            char *start=end-5;
+            while(start>line&&digit(start[-1]))--start;
+            if(start>line&&(start[-1]=='.'||start[-1]==':'))break;
+            end[-4]=',';
+            end-=4;
+        }
+    }
+}
 int cny_parse(char *text,json_t **result){
     *result=NULL;
     json_t *rows=json_array(),*previous=NULL;
@@ -69,37 +115,51 @@ int cny_parse(char *text,json_t **result){
             if(strcmp(line,"BYN"))goto reject;
             want_account=false;byn=true;continue;
         }
-        // Some Oracle PDFs map the CP1251 labels to Latin-1 glyphs.
-        if(!strcmp(line,"Âàëþòà ñ÷åòà")||!strcmp(line,"Валюта счета")||
-           !strcmp(line,"Валюта счёта")||!strcmp(line,"Account currency")){
-            want_account=true;continue;
+        const char *currency=account_currency(line);
+        if(currency){
+            previous=NULL;
+            if(!*currency)want_account=true;
+            else if(strncmp(currency,"BYN",3)||(currency[3]&&!strchr(" \t",currency[3])))goto reject;
+            else byn=true;
+            continue;
         }
         if(previous){
-            if(!digit(*line))line[strcspn(line," \t")]=0;
-            if(!strcasecmp(line,"WEIXIN*Panduo")||!strcasecmp(line,"WEIXIN*Pinduoduo"))
-                json_object_set_new(previous,"pdd",json_true());
+            if(!digit(*line)){
+                line[strcspn(line," \t")]=0;
+                if(pdd_merchant(line))json_object_set_new(previous,"pdd",json_true());
+            }
             previous=NULL;
         }
         if(!digit(*line)||!strstr(line,"CNY"))continue;
+        bool timed=line[2]=='.';
+        if(timed)join_thousands(line);
         char *words[64],*tail=NULL;
         size_t count=0;
         for(char *v=strtok_r(line," \t",&tail);v&&count<64;v=strtok_r(NULL," \t",&tail))
             words[count++]=v;
         char date[11],posted[11];
         int64_t cny,byn_amount,fee;
-        if(count<7||count==64||strcmp(words[count-4],"CNY")||
+        size_t operation=timed?2:1;
+        if(count<operation+6||count==64||strcmp(words[count-4],"CNY")||
+           (timed&&!bank_time(words[1]))||
            !bank_date(words[0],date)||!bank_date(words[count-3],posted)||
+           words[0][2]!=words[count-3][2]||
            !bank_money(words[count-5],&cny)||!bank_money(words[count-2],&fee)||
            !bank_money(words[count-1],&byn_amount)||!cny||!byn_amount||
            (cny<0)!=(byn_amount<0)){
             ++skipped;continue;
         }
         if(json_array_size(rows)>=10000){rc=413;goto reject;}
-        previous=json_pack("{s:s,s:s,s:I,s:I,s:I,s:b,s:b}",
+        bool pdd=false;
+        for(size_t i=operation+1;i<count-5;i++){
+            if(pdd_merchant(words[i])){pdd=true;break;}
+        }
+        json_t *row=json_pack("{s:s,s:s,s:I,s:I,s:I,s:b,s:b}",
                "date",date,"posted",posted,"cny",(json_int_t)cny,
                "byn",(json_int_t)byn_amount,"fee",(json_int_t)fee,
-               "retail",!strcmp(words[1],"Retail"),"pdd",0);
-        if(!previous||json_array_append_new(rows,previous)){rc=500;goto reject;}
+               "retail",!strcmp(words[operation],"Retail"),"pdd",pdd);
+        if(!row||json_array_append_new(rows,row)){rc=500;goto reject;}
+        previous=timed||pdd?NULL:row;
     }
     if(!byn||want_account)goto reject;
     *result=json_pack("{s:o,s:i}","rows",rows,"skipped",skipped);

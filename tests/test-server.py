@@ -188,6 +188,14 @@ with tempfile.TemporaryDirectory() as tmp:
         assert matched['bankLinks'][first['id']]['kind']=='previous'
         assert matched['saved'][first['id']]==dict(who=first['who'],cost=560,currency='BYN')
         assert api(pdf,200,'/api/bank',matched['version'])=={'added':0}
+        timed=['31.03.2026 22:15:10 Retail CHN City WEIXIN*Panduo platform -12.45 CNY 02.04.2026 0.00 -5.60',
+               '02.04.2026 08:04:59 Retail CHN City WEIXIN*Pinduoduo -4.00 CNY 03.04.2026 0.00 -1.82',
+               '02.04.2026 10:11:12 Retail Test -4.00 BYN 03.04.2026 0.00 -4.00']
+        new_pdf=statement_pdf(*timed,inline=True)
+        assert api(new_pdf,200,'/api/statement')==api(pdf,200,'/api/statement')
+        assert api(new_pdf,200,'/api/bank',matched['version'])=={'added':0}
+        bad='04.04.2026 20:05:01 Retail Test -8.88 CNY 05.04.2026 0.00'
+        api(statement_pdf(*timed,bad,inline=True),422,'/api/bank',matched['version'])
         assert api()==matched
         assert add(dict(first,action='update',tracking='JT12345678',who='Other'))['updated']==1
         assert api()['bankLinks']==matched['bankLinks'] and api()['saved']==matched['saved']
@@ -202,7 +210,10 @@ with tempfile.TemporaryDirectory() as tmp:
         refund=dict(row,id='240131-123456789012345',date='2024-01-31 13:12:34',stage='refunded',tracking='',cny=1200)
         lines=['31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50','WEIXIN*Panduo',
                '05/02/24 Credit CHN +12.00 CNY 06/02/24 0.00 +5.30','WEIXIN*Panduo']
-        assert api(statement_pdf(*lines),200,'/api/bank',api()['version'])=={'added':2}
+        timed_refund=statement_pdf(
+            '31.01.2024 12:00:01 Retail CHN City WEIXIN*Panduo -12.00 CNY 01.02.2024 0.00 -5.50',
+            '05.02.2024 15:30:08 Credit CHN City WEIXIN*Panduo 12.00 CNY 06.02.2024 0.00 5.30',inline=True)
+        assert api(timed_refund,200,'/api/bank',api()['version'])=={'added':2}
         assert not any('refundOf' in entry for entry in api()['ledger'])
         assert add(refund)['added']==1
         matched=api()

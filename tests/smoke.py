@@ -50,7 +50,10 @@ def smoke(container):
     assert not state["orders"] and state["account"]["super"]
     space=state["account"]["space"]
     document=statement_pdf("31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50","WEIXIN*Panduo")
-    assert len(call("statement",document)["rows"])==1
+    expected=call("statement",document)
+    assert len(expected["rows"])==1
+    timed=statement_pdf("31.01.2024 18:02:15 Retail CHN City WEIXIN*Panduo -12.00 CNY 01.02.2024 0.00 -5.50",inline=True)
+    assert call("statement",timed)==expected
     info=call("updates")
     assert info["container"]==container and not info["installable"]
     assert info["current"]==Path("VERSION").read_text().strip()

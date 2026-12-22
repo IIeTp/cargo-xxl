@@ -1,7 +1,8 @@
-def statement_pdf(*lines):
+def statement_pdf(*lines, inline=False):
     """Make a single-page text statement without a bank file or a PDF library."""
+    header=('Account currency: BYN       Balance: 0.00',) if inline else ('Account currency','BYN')
     content='BT /F 10 Tf 30 740 Td 15 TL\n'+''.join(
-        f'({line}) Tj T*\n' for line in ('Account currency','BYN',*lines))+'ET\n'
+        f'({line}) Tj T*\n' for line in (*header,*lines))+'ET\n'
     objects=['<< /Type /Catalog /Pages 2 0 R >>',
              '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
              '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R '

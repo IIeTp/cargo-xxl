@@ -178,7 +178,7 @@ $('statementFile').onchange=async()=>{
   const result=await fetch('/api/bank',{method:'POST',headers:{...requestHeaders,'X-Cargo-Version':String(version),'Content-Type':'application/pdf'},
     body:file,cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!result.ok){
-   message.textContent=({409:'База изменилась в другой вкладке. Обнови страницу и повтори загрузку.',413:'Выписка слишком большая. Выбери меньший период.',422:'Не удалось прочитать все операции. Нужна текстовая выписка Приорбанка по счёту в BYN. Цены не изменены.',503:'Временно не удалось обработать выписку.'})[result.status]||'Не удалось обработать PDF.';
+   message.textContent=({409:'База изменилась в другой вкладке. Обнови страницу и повтори загрузку.',413:'Выписка слишком большая. Выбери меньший период.',422:'Не удалось прочитать операции в юанях. Проверь, что в PDF есть текст, валюта счёта BYN и операции в CNY. Цены не изменены.',503:'Временно не удалось обработать выписку.'})[result.status]||'Не удалось обработать PDF.';
    return
   }
   const data=await result.json();
