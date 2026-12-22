@@ -362,18 +362,30 @@ if(account){
   finally{grants.inert=false}
  }
  all.onchange=()=>saveGrant(all,{grantAll:all.checked});
+ let settingsRequest=0;
  async function openSettings(){
-  tabs(false);settings.showModal();secret.value='';$('aiForm').inert=grants.inert=true;
-  message(note,'Загружаю настройки…');
-  try{fillSettings(await postAccount('ai/settings'));message(note,'');$('aiForm').inert=grants.inert=false}
-  catch(err){message(note,failAccount(err),true)}
+  const request=++settingsRequest;
+  const loading=$('settingsLoading'),form=$('aiForm'),tabBar=$('accountTabs');
+  // The provider, access mode and available fields are unknown until the reply.
+  tabs(false);secret.value='';form.hidden=true;tabBar.inert=true;loading.hidden=false;
+  settings.showModal();settings.scrollTop=0;
+  try{
+   const data=await postAccount('ai/settings');
+   if(request!==settingsRequest||!settings.open)return;
+   fillSettings(data);
+   form.hidden=false;tabBar.inert=false
+  }catch(err){
+   if(request===settingsRequest)message(note,failAccount(err),true)
+  }finally{
+   if(request===settingsRequest)loading.hidden=true
+  }
  }
  $('accountMenu').onclick=openSettings;
  if(typeof location!=='undefined'&&location.hash==='#orders-ai'){
   switchPage('Orders');history.replaceState(null,'','/#orders');openSettings()
  }
  $('closeSettings').onclick=()=>settings.close();
- settings.onclose=()=>{secret.value='';cf.value='';endpoint.value='';resetModels()};
+ settings.onclose=()=>{++settingsRequest;secret.value='';cf.value='';endpoint.value='';resetModels()};
  $('logout').onclick=async()=>{
   if(pending||conflict){message(note,'Сначала сохрани правки или обнови страницу.',true);return}
   try{await postAccount('logout');loginChannel?.postMessage('changed');location.reload()}catch(err){message(note,failAccount(err),true)}

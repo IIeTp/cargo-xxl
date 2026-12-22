@@ -236,7 +236,12 @@ function assignRow(o){
 }
 function weightEditor(o){
  const f=el('form','weigh'),lbl=el('label','','Вес позиции, г'),inpt=el('input'),line=el('div','query'),b=el('button','main'),cost=el('div','unit'),err=el('p','statusline');
- inpt.type='text';inpt.inputMode='numeric';inpt.placeholder='Вес с весов';inpt.id='weight-'+o.id;inpt.maxLength=10;inpt.autocomplete='off';lbl.htmlFor=inpt.id;line.append(inpt,b);f.append(lbl,line,err,cost);
+ // Keep text input for selection and the existing gram validation, including clearing a measurement.
+ f.noValidate=true;
+ inpt.type='text';inpt.inputMode='numeric';inpt.pattern='[0-9]*';inpt.enterKeyHint='done';
+ inpt.autocomplete='off';inpt.spellcheck=false;inpt.maxLength=10;
+ inpt.placeholder='Вес с весов';inpt.id='weight-'+o.id;lbl.htmlFor=inpt.id;
+ line.append(inpt,b);f.append(lbl,line,err,cost);
  err.setAttribute('role','status');
  function show(){
   inpt.value=weightOf(o)||'';inpt.readOnly=!!weightOf(o);b.textContent=inpt.readOnly?'Изменить':'Записать вес';
@@ -262,7 +267,7 @@ function weightEditor(o){
  }
  f.onsubmit=e=>{
   e.preventDefault();
-  if(inpt.readOnly){inpt.readOnly=false;b.textContent='Сохранить';b.className='main';inpt.focus();inpt.select();err.textContent='Новое значение заменит прежний вес. Очисти поле, чтобы снять вес.';return}
+  if(inpt.readOnly){inpt.readOnly=false;b.textContent='Сохранить';b.className='main';focusWeight(inpt);inpt.select();err.textContent='Новое значение заменит прежний вес. Очисти поле, чтобы снять вес.';return}
   const text=inpt.value.replace(/\s/g,'');const n=Number(text);
   if(!text&&weightOf(o)){delete info(o).grams}
   else if(!/^\d{1,9}$/.test(text)||!n){err.textContent='Укажи целое число граммов больше нуля.';return}

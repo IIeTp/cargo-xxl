@@ -40,21 +40,32 @@ function message(title,text){
  const logo=document.querySelector('.brand svg').cloneNode(true);note.append(logo,el('strong','',title),el('p','',text));$('result').replaceChildren(note)
 }
 function initial(){message('Треков в списке · '+tracks.size,'Отсканируй посылку, проверь имя получателя и введи вес в граммах.')}
+function focusWeight(input){
+ input.focus({preventScroll:true});
+ if(!compactScan?.matches||document.activeElement!==input)return;
+ // Some phones allow an explicit request after the async camera scan. Normal tap-to-type stays enabled.
+ try{window.navigator.virtualKeyboard?.show()}catch{}
+}
+function placeWeightEditor(box,form){
+ box.querySelector(compactScan?.matches?'.scan-summary':'.scan-load').after(form)
+}
 function renderParcel(o){
  const box=el('article','box');box.dataset.id=o.id;const top=el('div','parcel-header'),state=parcelState(o);
  top.append(el('b','',o.tracking),el('span','tag '+state,parcelLabel(state)));box.append(top);
  const product=el('div','product'),link=el('a'),img=el('img');link.href=o.source;link.rel='noreferrer noopener';link.target='_blank';img.width=104;img.height=104;img.alt=o.title;previewPhoto(img,o);link.append(img);
  const desc=el('div');desc.append(el('h2','',o.title),el('p','dim',o.variant+' · ×'+o.qty),el('strong','price',yuan(o.amount)));
  product.append(link,desc);box.append(product);
- const meta=el('div','meta');
+ const summary=el('div','meta scan-summary'),meta=el('div','meta');
  const current=info(o);
- for(const [k,v] of [['Получатель',current.who||'Не указан'],['Стоимость покупки',bankCost(o)||'Нет данных'],['Перевозчик',o.carrier],['Заказ',o.id],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
+ const owner=el('b','',current.who||'Не указан');
+ summary.append(el('div','','Получатель'),owner,el('div','','Стоимость покупки'),el('b','',bankCost(o)||'Нет данных'));
+ for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',o.id],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
  if(valueOfOrder(o)!==null){
   if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(valueOfOrder(o),o.qty,'BYN')));
   meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
   if(matchesBank(o))meta.append(el('div','',sourceName(o)),el('b','',formatDay(debitOf(o).date)))
  }
- box.append(meta);
+ box.append(summary,meta);
  const l=loadFor(o);
  const group=el('button','link wide scan-load',l?loadName(l):'+ В сборный груз');
  group.onclick=()=>l?showLoads(l.id):loadDialog('assign',[o]);box.append(group);
@@ -65,11 +76,11 @@ function renderParcel(o){
    'Посылка в истории. Изменить статус можно в «Покупках».'));
   $('result').append(box);return
  }
- box.append(weightEditor(o));
+ placeWeightEditor(box,weightEditor(o));
  const edit=el('div','receiver'),label=el('label','','Кому отправить');
  const picker=recipientPicker('Получатель · '+o.title,whoKey(o),name=>{
   if(name===whoKey(o))return;
-  current.who=name;meta.children[1].textContent=name||'Не указан';
+  current.who=name;owner.textContent=name||'Не указан';
   refreshLogistics();savedNotice('Получатель обновлён')
  });
  label.htmlFor=picker.box.querySelector('select').id='rec-'+o.id;
@@ -94,7 +105,12 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  if(reveal&&innerWidth<821)$('result').scrollIntoView({block:'start'});
  if(reveal&&scanned){
   const first=$('result').querySelector('.weigh input:not([readonly])');
-  if(first)first.focus({preventScroll:true})
+  if(first){
+   focusWeight(first);
+   if(compactScan?.matches)requestAnimationFrame(()=>{
+    if(document.activeElement===first)first.form.scrollIntoView({block:'nearest'})
+   })
+  }
  }
 }
 $('searchBox').onsubmit=e=>{

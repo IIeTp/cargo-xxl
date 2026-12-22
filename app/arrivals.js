@@ -52,7 +52,8 @@ for(const button of $('testTones').querySelectorAll('button')){
 const compactScan=window.matchMedia?.('(max-width:820px)');
 function placeSummary(){
  const target=compactScan?.matches?$('lens'):$('arrivalTabs');
- target.before($('arrivalSummary'))
+ target.before($('arrivalSummary'));
+ for(const form of $('result').querySelectorAll('.weigh'))placeWeightEditor(form.parentElement,form)
 }
 compactScan?.addEventListener('change',placeSummary);
 placeSummary();

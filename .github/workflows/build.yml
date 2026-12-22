@@ -35,9 +35,19 @@ jobs:
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon
+          node tests/test-weight-pad.cjs
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SETTINGS_VIDEOS=/tmp/settings-videos; fi
+          node tests/test-settings.cjs
           node tests/test-ledger.cjs
           node tests/test-parcel-picker.cjs
           node tests/test-chromium.cjs /tmp/addon
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: settings-videos
+          path: /tmp/settings-videos/*.webm
+          retention-days: 5
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: frontend
