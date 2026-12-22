@@ -28,7 +28,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  window.AudioContext=class{
   state='running';currentTime=1;
   createOscillator(){return {frequency:{},connect(){},stop(){},start(t){notes.push([this.frequency.value,t])}}}
-  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+  createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}}}
  };
  const sandbox=vm.createContext({document,window,navigator,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,innerWidth:1000,
   location:new URL(base+'/#arrivals'),setTimeout:cb=>{tick=cb;return 5},clearTimeout:()=>{tick=null},
@@ -56,7 +56,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  await $('live').onclick();
  assert.equal(notes.length,0);
  await frame(first,5);
- assert.equal(calls.length,1);assert.equal(notes.length,1);assert.equal(notes[0][0],990);
+ assert.equal(calls.length,1);assert.equal(notes.length,1);assert.equal(notes[0][0],1568);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
  assert.equal($('eventKind').textContent,'Посылка прибыла');
  assert.equal(pending(),1,'receiving the shared tracking number removes both purchases');
@@ -64,10 +64,10 @@ export async function checkArrivals(parseHTML,base,request,read){
  await frame(blank,1);await frame(first,2);assert.equal(calls.length,1);
  await frame(blank,3);await frame(first,4);
  assert.equal($('eventKind').textContent,'Уже отмечена');
- assert.deepEqual(notes.slice(1).map(n=>n[0]),[785,785]);
+ assert.deepEqual(notes.slice(1).map(n=>n[0]),[1175,1175]);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
  await frame(missing,5);
- assert.deepEqual(notes.slice(3).map(n=>n[0]),[330,196]);
+ assert.deepEqual(notes.slice(3).map(n=>n[0]),[932,622]);
  assert.equal($('eventKind').textContent,'Трек не найден');
  assert.equal($('showUnknown').textContent,'Не найдены · 1');
  assert.equal(calls.length,2);
@@ -101,7 +101,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  await frame(blank,3);await frame(second,2);
  assert.equal($('weightSheet').open,true);
  assert.equal($('eventKind').textContent,'Уже отмечена');
- assert.equal(notes.at(-1)[0],785);
+ assert.equal(notes.at(-1)[0],1175);
  $('flowMode').onclick();$('sound').onclick();const n=notes.length;
  $('track').value='yt-000 001';await $('searchBox').onsubmit(event);
  assert.equal(notes.length,n);assert.equal($('eventKind').textContent,'Уже отмечена');

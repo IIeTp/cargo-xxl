@@ -3,13 +3,21 @@ const arrivals=new Map(Object.entries(initialState.arrivals||{}));
 const receiptOf=o=>arrivals.get(parcelKey(o));
 const unknownTracks=new Map();
 let flowMode=false,arrivalScope='active',receiptTab='Waiting',listLimit=40;
-let audioContext=null,soundOn=true,scanningReceipt=false;
+let audioContext=null,currentCue=null,soundOn=true,scanningReceipt=false;
+// Hertz, offset and duration in seconds. Keep both notes of the descending
+// alert above the bass range, even on a small phone speaker.
+const scanTones={
+ new:[[1568,0,.17]],
+ repeat:[[1175,0,.09],[1175,.14,.09]],
+ missing:[[932,0,.12],[622,.15,.16]]
+};
+const scanPeak=.86;
 
 function prepareSound(){
  if(!soundOn)return;
  try{
   const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!audioContext||audioContext.state==='closed')audioContext=new Audio();
+  if(!audioContext||audioContext.state==='closed'){currentCue=null;audioContext=new Audio()}
   if(audioContext.state!=='running')audioContext.resume().catch(soundUnavailable)
  }catch{soundUnavailable()}
 }
@@ -17,29 +25,41 @@ function soundUnavailable(){
  $('soundLabel').textContent='Звук недоступен';
  $('soundHint').textContent='Браузер заблокировал звук. Проверь разрешения и громкость.'
 }
+function fadeCue(){
+ if(!currentCue)return;
+ const {output,end}=currentCue;
+ currentCue=null;
+ const now=audioContext.currentTime;
+ if(now>=end)return;
+ // Silence the whole cue, including a second pulse that has not started yet.
+ output.gain.setValueAtTime(1,now);
+ output.gain.linearRampToValueAtTime(0,now+.006)
+}
 function playTone(kind){
  if(!soundOn)return;
  prepareSound();
  const ctx=audioContext;if(!ctx)return;
- // A high chime, a pair of softer pulses, or a low descending alert.
- const notes={new:[[990,0,.17]],repeat:[[785,0,.085],[785,.13,.085]],missing:[[330,0,.13],[196,.14,.21]]};
  try{
-  for(const [hz,delay,duration] of notes[kind]){
-   const wave=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime+delay+.01;
-   wave.type=kind==='missing'?'triangle':'sine';wave.frequency.value=hz;
-   gain.gain.setValueAtTime(.0001,t);
-   gain.gain.exponentialRampToValueAtTime(kind==='missing'?.32:.22,t+.009);
-   gain.gain.setValueAtTime(.16,t+duration*.55);
-   gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
-   wave.connect(gain);gain.connect(ctx.destination);
-   wave.start(t);wave.stop(t+duration+.01)
+  fadeCue();
+  const output=ctx.createGain(),start=ctx.currentTime+.01;
+  output.connect(ctx.destination);
+  for(const [hz,delay,duration] of scanTones[kind]){
+   const wave=ctx.createOscillator(),envelope=ctx.createGain(),t=start+delay,end=t+duration;
+   wave.frequency.value=hz;
+   envelope.gain.setValueAtTime(0,t);
+   envelope.gain.linearRampToValueAtTime(scanPeak,t+.006);
+   envelope.gain.setValueAtTime(scanPeak,end-.015);
+   envelope.gain.linearRampToValueAtTime(0,end);
+   wave.connect(envelope);envelope.connect(output);
+   wave.start(t);wave.stop(end);
+   currentCue={output,end}
   }
  }catch{soundUnavailable()}
 }
 $('sound').onclick=()=>{
  soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));
  $('soundLabel').textContent=soundOn?'Звук включён':'Без звука';
- $('soundHint').textContent='';if(soundOn)prepareSound()
+ $('soundHint').textContent='';if(soundOn)prepareSound();else fadeCue()
 };
 for(const button of $('testTones').querySelectorAll('button')){
  button.onclick=()=>{

@@ -46,6 +46,7 @@ async function check(engine){
   const requests=()=>p.evaluate(()=>window.keyboardRequests);
   await p.goto(origin);
   await p.locator('main:not([inert])').waitFor();
+  await require('./scanner-audio.cjs')(p,engine.name());
   await scan();await first.waitFor();
   assert.equal(await inputs.count(),2);
   assert.deepEqual(await requests(),['weight-'+ids[0]]);
