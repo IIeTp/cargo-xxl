@@ -21,11 +21,12 @@
 #leftCount{color:var(--muted)}
 .arrival-tabs{width:100%;margin-bottom:6px}
 .arrival-tabs button{font-size:13px;flex:1;padding-inline:5px}
-#arrivalList{max-height:min(480px,54svh);overflow:auto}
+#arrivalList{margin-top:12px}
+.arrival-card .undo-arrival{margin-top:auto;min-height:44px}
 #arrivalList .empty{min-height:146px;font-weight:600;color:var(--ink);font-size:15px}
-.arrival-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;overflow-wrap:anywhere}
+.arrival-item{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;overflow-wrap:anywhere}
 .arrival-item+.arrival-item{border-top:1px solid var(--line)}
-.arrival-item .no-track{color:var(--alert);font-weight:550;margin:0 0 2px}
+.arrival-card .no-track{color:var(--alert);font-weight:550;margin:0 0 2px}
 .undo-arrival{font-size:12px;min-height:36px;padding:7px 9px;flex:none;color:var(--muted)}
 .undo-arrival[data-confirm]{color:var(--alert)}
 #arrivalNote{margin-top:14px}
@@ -41,17 +42,9 @@ small.arrival-mark{color:var(--ok);font-weight:550}
  #arrivalCount{font-size:16px}
  .scan-title{margin-bottom:8px}
  #scanPage .scanbox{padding-top:12px}
- .scanbox:has(.lens:not([hidden])){scroll-margin-top:calc(var(--header) + 10px)}
 }
 @media(max-width:820px){
  .scanbox #arrivalScope{margin:0 0 10px}
  .scanbox .shipstrip{margin-bottom:10px}
  .arrivals .receipt-title{margin-bottom:12px}
-}
-@media(max-width:510px){
- .arrival-item{gap:8px}
- .arrival-item img.thumbnail{width:44px;height:44px}
- .arrival-item:has(.undo-arrival){display:grid;grid-template-columns:44px minmax(0,1fr)}
- .arrival-item:has(.undo-arrival) .parcel-info{grid-column:2}
- .undo-arrival{grid-column:2;justify-self:start}
 }

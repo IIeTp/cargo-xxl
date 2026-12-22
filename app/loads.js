@@ -76,9 +76,10 @@ function selectLoadList(delivered){
  if(rows.firstElementChild!==active)rows.prepend(active);
  $('currentLoads').setAttribute('aria-pressed',String(!archive));
  $('archivedLoads').setAttribute('aria-pressed',String(archive));
- // The other panel provides layout only. Fetch its photos on first visit.
- for(const photos of active.querySelectorAll('.load-photos:empty')){
-  for(const o of members(Number(photos.dataset.load)).slice(0,3))photos.append(thumbnail(o,48))
+ // Load photos only when a tab becomes visible.
+ for(const photos of active.querySelectorAll('.load-photos[data-load]')){
+  if(photos.querySelector('img,.image-missing'))continue;
+  for(const o of members(Number(photos.dataset.load)).slice(0,4))photos.append(parcelImage(o))
  }
 }
 function releaseLoadScroll(){
@@ -114,13 +115,7 @@ function renderLoads(){
  $('currentLoads').querySelector('span').textContent='· '+current.length;
  $('archivedLoads').querySelector('span').textContent='· '+(all.length-current.length);
  $('unassignedOrders').querySelector('span').textContent='· '+parcels(members(0)).length;
- const shared=Math.min(current.length,all.length-current.length);
- rows.style.setProperty('--shared-rows',shared);
- const photoCount=all.reduce((max,item)=>Math.max(max,Math.min(3,members(item.id).length)),0);
- rows.dataset.photos=photoCount;
  for(const panel of rows.children)panel.replaceChildren();
- // Unpaired rows belong only to the tab that contains them.
- const extra=el('div','load-extra');
  for(const item of all){
   const done=item.status==='delivered',panel=$(done?'deliveredList':'currentList');
   const group=members(item.id),line=el('button','load-row'),name=el('span'),count=el('span'),cost=el('span');
@@ -137,21 +132,17 @@ function renderLoads(){
    const bar=el('progress','load-progress');bar.max=boxes.length;bar.value=arrived;
    bar.setAttribute('aria-hidden','true');count.append(bar)
   }
-  if(photoCount){
-   const photos=el('span','load-photos');
-   if(group.length)photos.dataset.load=item.id;
-   else photos.append($('goFreight').querySelector('svg').cloneNode(true));
-   name.prepend(photos)
-  }
-  name.className='load-name';cost.className='load-cost';
-  line.append(name,el('span','stage '+item.status,stages[item.status]),count,cost,el('span','row-arrow','›'));
+  const photos=el('span','photo parcel-cover load-photos');
+  if(group.length)photos.dataset.load=item.id;
+  else photos.append($('goFreight').querySelector('svg').cloneNode(true));
+  photos.append(el('span','stage '+item.status,stages[item.status]));
+  name.className='load-name';name.querySelector('strong').className='item-name';
+  cost.className='load-cost item-foot';
+  const content=el('span','card-body');content.append(name,count,cost);
+  line.classList.add('parcel-card');line.append(photos,content);
   line.id='loadRow-'+item.id;
   line.onclick=()=>showLoads(item.id,line);
-  if(panel.children.length<shared)panel.append(line);
-  else{
-   if(!extra.parentNode)panel.append(extra);
-   extra.append(line)
-  }
+  panel.append(line)
  }
  for(const panel of rows.children){
   if(panel.children.length)continue;
@@ -199,17 +190,15 @@ function renderDetail(l){
  const list=$('loadParcels');list.replaceChildren();
  if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
  for(const items of boxes){
-  const row=el('div','load-parcel'),img=thumbnail(items[0],66);
-  const desc=parcelDescription(items);
+  const {card:row,desc,body}=shipmentCard(items,group,'load-parcel');
   const parcel=items[0],state=parcelState(parcel);
-  if(state!=='archived')desc.append(el('small',arrivedOrder(parcel)?'arrival-mark':'',
-   state==='arrived'?('Прибыла · '+receiptTime(receiptOf(parcel))):
-   state==='transit'&&!parcel.tracking?'Без трека':parcelLabels[state]));
+  if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
+  if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
   if(items.some(o=>estimatedGrams.has(o)))desc.append(el('small','','Вес рассчитан предварительно'));
-  row.append(img,desc,el('b','',weightLabel(items)));
+  const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
   if(open){
    const change=el('button','link','Перенести');
-   change.onclick=()=>loadDialog('assign',items);row.append(change)
+   change.onclick=()=>loadDialog('assign',items);foot.append(change)
   }
   list.append(row)
  }
@@ -288,15 +277,16 @@ function createParcelPicker(){
  function render(groups){
   pickQuery.value='';
   rows=groups.map(group=>{
-   const label=el('label','pick-parcel'),check=el('input'),products=el('span','pick-products');
+   const label=el('label','pick-parcel parcel-card'),check=el('input');
    check.type='checkbox';check.value=group[0].id;
-   for(const item of group){
-    const product=el('span','pick-product'),photo=thumbnail(item,68);
-    photo.draggable=false;
-    product.append(photo,parcelDescription([item]));
-    products.append(product)
-   }
-   label.append(check,products);
+   const photos=el('span','parcel-cover group-cover'),body=el('span','card-body');
+   check.setAttribute('aria-label','Выбрать посылку · '+(group[0].tracking||group[0].title));
+   for(const item of group)photos.append(parcelImage(item));
+   const desc=parcelDescription(group);
+   desc.querySelector('b').className='item-name';
+   body.append(desc);
+   if(group.length>1)body.append(el('small','','Позиций · '+group.length));
+   label.append(photos,checkCorner(check),body);
    const search=group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ');
    return {label,check,search}
   });

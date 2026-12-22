@@ -14,10 +14,26 @@ function previewPhoto(img,o,onMissing){
  img.onerror=()=>{img.onerror=onMissing||(()=>{img.alt='Нет фото'});img.src=o.url};
  img.src=o.thumb
 }
-// Compact lists use the same lazy image and fallback as the gallery.
-function thumbnail(o,size=56,onMissing){
- const img=el('img','thumbnail');img.width=size;img.height=size;img.alt='';
- previewPhoto(img,o,onMissing);return img
+function checkCorner(input){
+ const corner=el('span','check');corner.append(input);return corner
+}
+function parcelGalleryCover(group,list){
+ const cover=parcelCover(group[0],()=>showOrder(group[0],list));
+ if(group.length>1){
+  cover.classList.add('group-cover');
+  for(const item of group.slice(1,4))cover.append(parcelImage(item));
+  cover.setAttribute('aria-label','Открыть посылку · позиций '+group.length)
+ }
+ return cover
+}
+function shipmentCard(group,list,cls){
+ const o=group[0],card=el('article','parcel-card '+cls),cover=parcelGalleryCover(group,list);
+ const state=parcelState(o);cover.append(el('span','tag '+state,parcelLabel(state)));
+ const body=el('div','card-body'),desc=parcelDescription(group);
+ const title=desc.querySelector('b');title.className='item-name';title.title=title.textContent;
+ if(group.length>1)desc.append(el('small','','Позиций · '+group.length));
+ body.append(desc);card.append(cover,body);
+ return {card,desc,body}
 }
 const orderView=$('orderView'),grid=$('rows');
 let currentOrder=null,shownOrders=[],orderStatus='allOrders',filterWho='',namesKey;
@@ -85,10 +101,8 @@ orderView.onkeydown=e=>{
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stepOrder(e.key==='ArrowRight'?1:-1)}
 };
 for(const o of orders){
- const r=el('article','card');o.row=r;
- const photo=el('button','photo'),img=el('img');img.width=375;img.height=375;
- photo.setAttribute('aria-label','Открыть карточку · '+o.title);photo.setAttribute('aria-haspopup','dialog');
- img.alt=o.title;previewPhoto(img,o);photo.append(img);
+ const r=el('article','card parcel-card');o.row=r;
+ const photo=parcelCover(o,true);
  const pick=el('label','check'),ch=el('input');ch.type='checkbox';ch.setAttribute('aria-label','Выбрать · '+o.title);o.input=ch;
  ch.onchange=()=>{o.selected=ch.checked;updateOrderSelection()};pick.append(ch);
  const editable=o.amount!==null&&!refunded(o);

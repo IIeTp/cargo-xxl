@@ -1,5 +1,33 @@
 const $=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a};
+// Recipient links run before the administrator data is loaded. Keep media rendering independent of it.
+function parcelImage(item,onMissing){
+ const img=el('img','thumbnail'),path=item.path||item.photo;
+ img.width=375;img.height=375;img.alt='';img.draggable=false;
+ img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+ const url=item.url||'https://img.pddpic.com/'+path;
+ const fallback=()=>img.replaceWith(el('span','image-missing','Нет фото'));
+ if(!path&&!item.url)return el('span','image-missing','Нет фото');
+ img.onerror=()=>{img.onerror=onMissing||fallback;img.src=url};
+ img.src=item.thumb||url+'?imageMogr2/format/webp/quality/90/thumbnail/512x9999%3E';
+ return img
+}
+function parcelCover(item,open,onMissing){
+ const photo=el(open?'button':'span','photo parcel-cover');
+ if(open){
+  photo.type='button';photo.setAttribute('aria-haspopup','dialog');
+  photo.setAttribute('aria-label','Открыть карточку · '+item.title);
+  if(typeof open==='function')photo.onclick=open
+ }
+ photo.append(parcelImage(item,onMissing));
+ return photo
+}
+function parcelText(title,caption){
+ const body=el('span','card-body'),name=el('span','item-name',title);
+ name.title=title;body.append(name);
+ if(caption)body.append(el('span','item-details',caption));
+ return body
+}
 const loginChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('cargo-account'):null;
 if(loginChannel)loginChannel.onmessage=()=>{
  if(!location.hash.startsWith('#recipient-'))location.reload()
@@ -85,17 +113,16 @@ function renderPurchases(result){
    if(item.cost!==null){goods+=item.cost;priced++}
    if(delivery!==null){shipping+=delivery;rated++}
   }
-  const row=el('div','my-item'),img=el('img','thumbnail'),product=el('div'),price=el('div');
-  img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
-  if(item.photo)img.src='https://img.pddpic.com/'+item.photo+'?imageMogr2/thumbnail/200x';
-  product.append(el('strong','',item.title),el('small','',[item.variant,item.qty+' шт.'].filter(Boolean).join(' · ')),
-   el('small','',labels[item.status]||'В пути'));
+  const row=el('article','my-item parcel-card'),cover=parcelCover(item),price=el('div','item-foot');
+  const product=parcelText(item.title,[item.variant,item.qty+' шт.'].filter(Boolean).join(' · '));
+  const tag=el('span','tag '+item.status,labels[item.status]||'В пути');
+  cover.append(tag);
   if(charged||item.grams)product.append(el('small','',recipientWeight(item.grams)));
   price.append(el('strong','',item.cost===null?'Цена уточняется':byn(item.cost)),
    el('small','',currencyText(item.cny,'¥')));
   if(!charged)price.append(el('small','','Не входит в долг'));
   else if(item.grams)price.append(el('small','',recipientDelivery(delivery)));
-  row.append(img,product,price);list.append(row)
+  product.append(price);row.append(cover,product);list.append(row)
  }
  const due=goods+shipping-result.paid,totals=el('div','account-totals');
  for(const [label,n] of [['Товары',billableItems&&!priced?null:goods],['Доставка',billableItems&&!rated?null:shipping],['Внесено',result.paid],[due<0?'Аванс':'К доплате',Math.abs(due)]]){

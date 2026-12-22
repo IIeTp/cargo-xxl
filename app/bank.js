@@ -71,16 +71,16 @@ function filterChoices(){
 function drawChoices(){
  const wrap=$('picks');wrap.replaceChildren();pickRows.length=0;
  for(const o of paymentOrders){
-  const row=el('label','choice'),check=el('input');check.type='checkbox';check.checked=chosen.has(o.id);
+  const row=el('label','choice parcel-card'),check=el('input');check.type='checkbox';check.checked=chosen.has(o.id);
   check.onchange=()=>{if(check.checked)chosen.add(o.id);else chosen.delete(o.id);preview()};
-  const cost=valueOfOrder(o),who=info(o).who||'',desc=el('span');
+  const cost=valueOfOrder(o),who=info(o).who||'',desc=el('span','card-body');
   const subtitle=[formatDay(o.date.slice(0,10)),who||o.tracking].filter(Boolean).join(' · ');
-  desc.append(el('b','',o.title),el('small','',subtitle));
+  desc.append(el('b','item-name',o.title),el('small','item-details',o.caption),el('small','',subtitle));
   const price=el('strong','',byn(cost));
   if(cost===null)price.setAttribute('aria-label','Не списано');
-  const prices=el('span','choice-prices');
+  const prices=el('span','choice-prices item-foot');
   prices.append(price,el('small','choice-cny',yuan(o.amount)));
-  row.append(check,thumbnail(o,60),desc,prices);wrap.append(row);
+  desc.append(prices);row.append(parcelCover(o),checkCorner(check),desc);wrap.append(row);
   pickRows.push({row,check,cny:o.amount,search:orderSearchText(o)+' '+who.toLocaleLowerCase('ru'),status:cost===null?'pickMissing':'pickPaid'})
  }
  $('pickSearch').disabled=!pickRows.length;

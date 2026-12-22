@@ -1,4 +1,4 @@
-#pddDialog{width:min(850px,95vw);padding-block:0;overscroll-behavior:contain}
+#pddDialog{width:min(1030px,95vw);padding-block:0;overscroll-behavior:contain}
 #pddDialog[open]{display:flex;flex-direction:column;max-height:90dvh}
 #pddDialog>.pdd-bar{padding:18px 0}
 .pdd-bar,#pddCommit,.pdd-bar label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
@@ -15,16 +15,14 @@
 #pddPages button{font-size:20px;min-height:32px;padding:0 12px}
 #pddGuide{font-size:13px}
 .pdd-changes{margin-top:8px;display:grid;gap:4px}
-.pdd-diff{display:grid;grid-template-columns:92px minmax(0,1fr) 14px minmax(0,1fr);align-items:baseline;gap:6px;font-size:13px;color:var(--muted)}
+.pdd-diff{display:grid;grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);align-items:baseline;gap:6px;font-size:13px;color:var(--muted)}
 .pdd-diff>:last-child{color:var(--accent);font-weight:650}
 .pdd-diff a{color:inherit}
 .pdd-caution,small.pdd-caution{color:var(--alert)}
 .pdd-row>div{min-width:0}
 .pdd-row .recipient-picker{margin-top:5px}
 #pddRows{overflow-y:auto;min-height:0;overscroll-behavior:contain}
-.pdd-row{display:grid;grid-template-columns:20px 86px minmax(0,1fr) minmax(188px,27%);gap:12px;align-items:center;padding:15px 3px}
-.pdd-row+.pdd-row,#pddCommit{border-top:1px solid var(--line)}
-.pdd-row img{width:86px;height:86px;object-fit:contain;border:1px solid var(--line);border-radius:var(--radius-sm)}
+#pddCommit{border-top:1px solid var(--line)}
 .pdd-row small{display:block;margin-top:4px;line-height:1.4}
 .pdd-row .pdd-amount{font-weight:650;font-size:15px;color:var(--accent-strong)}
 #pddCommit{padding:14px 0}
@@ -40,10 +38,11 @@
 .pdd-translation label input{margin-top:4px;color:var(--ink);font-weight:450}
 .pdd-row .pdd-source{font-size:13px;overflow-wrap:anywhere;color:var(--muted);margin:8px 0}
 .pdd-row .pdd-source summary{color:var(--accent);font-weight:550}
-@media(max-width:850px){
- .pdd-diff{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr)}
- .pdd-diff small{grid-column:1/-1}
-}
+.pdd-diff small{grid-column:1/-1}
+#pddRows{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));padding:6px 3px 12px}
+.pdd-row .photo{cursor:pointer}
+.pdd-side{margin-top:auto}
+.pdd-side .pdd-amount{margin-top:12px}
 @media(max-width:670px){
  #pddDialog[open]{display:block;max-height:94dvh;padding-inline:14px}
  #pddDialog>.pdd-bar,#pddCommit{position:sticky;top:0;background:var(--surface);padding:10px 0;z-index:1}
@@ -58,10 +57,6 @@
  .pdd-diff span,.pdd-diff a{display:block}
  .pdd-diff .arrow{display:none}
  .pdd-diff>:last-child:before{content:'→ '}
- .pdd-row>div:last-child{padding-top:2px}
- .pdd-row{grid-template-columns:17px 70px minmax(0,1fr);align-items:start;gap:8px}
- .pdd-row>div:last-child{grid-column:3}
- .pdd-row img{width:70px;height:70px}
  .pdd-bar,#pddCommit{gap:6px}
  #pddRows{overflow:visible}
 }

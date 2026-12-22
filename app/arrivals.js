@@ -51,7 +51,7 @@ for(const button of $('testTones').querySelectorAll('button')){
 // Keep the same scope and progress just above the viewfinder on a phone.
 const compactScan=window.matchMedia?.('(max-width:820px)');
 function placeSummary(){
- const target=compactScan?.matches?$('lens'):$('arrivalTabs');
+ const target=compactScan?.matches?$('cameraView'):$('arrivalTabs');
  target.before($('arrivalSummary'));
  for(const form of $('result').querySelectorAll('.weigh'))placeWeightEditor(form.parentElement,form)
 }
@@ -105,6 +105,7 @@ function renderArrivals(){
  const noCode=waiting.filter(row=>!normal(row[0].tracking)).length;
  const scopeLabel=arrivalScope==='active'?'':'Сканирование отмечает и посылки из других грузов. ';
  $('arrivalCount').textContent='Прибыло '+got+' из '+total;
+ if(camera.open)cameraTitle();
  $('leftCount').textContent=total&&!waiting.length?'Всё на месте':'Осталось · '+waiting.length;
  $('arrivalBar').max=total||1;$('arrivalBar').value=got;
  $('arrivalNote').textContent=receiptTab==='Unknown'?'Эти треки не засчитаны. Список хранится до обновления страницы.':
@@ -121,18 +122,19 @@ function renderArrivals(){
    receiptTab==='Waiting'?'Все посылки прибыли':'Пока нет отметок о прибытии';
   list.append(el('div','empty',text));return
  }
- for(const group of rows.slice(0,listLimit)){
-  const row=el('div','arrival-item');
+ const visible=rows.slice(0,listLimit),items=visible.flat();
+ for(const group of visible){
   if(receiptTab==='Unknown'){
-   row.append(el('b','',group[0]),el('small','','Попыток · '+group[1]))
+   const row=el('div','arrival-item');
+   row.append(el('b','',group[0]),el('small','','Попыток · '+group[1]));list.append(row)
   }else{
-   const o=group[0],receipt=receiptOf(o),desc=parcelDescription(group);
-   row.append(thumbnail(o));
+   const o=group[0],receipt=receiptOf(o);
+   const {card:row,desc,body}=shipmentCard(group,items,'arrival-card');
    if(!o.tracking)desc.prepend(el('small','no-track','Без трека'));
    if(receipt){
     desc.append(el('small','','Прибыла · '+receiptTime(receipt)));
     if(parcelState(o)==='delivered'||!normal(o.tracking)){
-     row.append(desc,el('small','',parcelState(o)==='delivered'?'Доставлена':'Изменить в покупках'));list.append(row);continue
+     body.append(el('small','',parcelState(o)==='delivered'?'Доставлена':'Изменить в покупках'));list.append(row);continue
     }
     const undo=el('button','undo-arrival','Снять отметку');
     undo.type='button';
@@ -142,10 +144,10 @@ function renderArrivals(){
      stop();undo.disabled=true;
      await recordScan(o.tracking,receipt.id);undo.disabled=false
     };
-    row.append(desc,undo)
-   }else row.append(desc)
+    body.append(undo)
+   }
+   list.append(row)
   }
-  list.append(row)
  }
  if(rows.length>listLimit){
   const more=el('button','link wide','Показать ещё');more.onclick=()=>{listLimit+=40;renderArrivals()};list.append(more)
@@ -175,7 +177,6 @@ async function recordScan(raw,undoId=0){
  const key=normal(raw),items=matches(key);
  if(!key||scanningReceipt)return;
  const continuous=flowMode;
- if(!continuous&&items.length)stop();
  const token=epoch;
  scanningReceipt=true;
  $('enterTrack').disabled=true;

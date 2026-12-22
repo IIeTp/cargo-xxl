@@ -268,7 +268,7 @@ function weightEditor(o){
  f.onsubmit=e=>{
   e.preventDefault();
   if(inpt.readOnly){inpt.readOnly=false;b.textContent='Сохранить';b.className='main';focusWeight(inpt);inpt.select();err.textContent='Новое значение заменит прежний вес. Очисти поле, чтобы снять вес.';return}
-  const text=inpt.value.replace(/\s/g,'');const n=Number(text);
+  const text=inpt.value.replace(/\s/g,'');const n=Number(text),previous=weightOf(o);
   if(!text&&weightOf(o)){delete info(o).grams}
   else if(!/^\d{1,9}$/.test(text)||!n){err.textContent='Укажи целое число граммов больше нуля.';return}
   else {
@@ -276,24 +276,52 @@ function weightEditor(o){
    if(configured(l)&&weighed(members(l.id))-weightOf(o)+n>net(l)){err.textContent='Этот вес превысит вес груза. Проверь число и настройки.';return}
    info(o).grams=n;
   }
-  refreshLogistics();show();return savedNotice(n?'Вес сохранён':'Вес снят')
+  refreshLogistics();show();
+  const savedWeight=savedNotice(n?'Вес сохранён':'Вес снят');
+  if(!sheet.open)return savedWeight;
+  const session=epoch;
+  sheet.setAttribute('aria-busy','true');
+  $('skipWeight').disabled=true;
+  $('weightBody').inert=true;
+  $('weightTitle').textContent='Сохраняю вес…';
+  return savedWeight.then(ok=>{
+   if(!ok&&weightOf(o)===(n||0)){
+    if(previous)info(o).grams=previous;else delete info(o).grams;
+    refreshLogistics()
+   }
+   if(session!==epoch)return;
+   sheet.removeAttribute('aria-busy');$('skipWeight').disabled=false;
+   $('weightBody').inert=false;
+   if(!sheet.open||!f.isConnected)return;
+   $('weightTitle').textContent='Взвешивание';
+   if(!ok){
+    err.textContent=$('saveMessage').textContent;
+    inpt.readOnly=false;b.textContent='Повторить';b.className='main';
+    $('skipWeight').textContent='Закрыть';
+    return
+   }
+   if(!n){focusWeight(inpt);return}
+   const next=sheet.querySelector('.weigh input:not([readonly])');
+   if(next){focusWeight(next);next.form.scrollIntoView({block:'nearest'});return}
+   scanFeedback('new','Вес сохранён',o.tracking,grams(weighed(matches(o.tracking)))+' · Покажи следующую посылку');
+   resumeCamera()
+  })
  };
  show();return f
 }
 function personal(name,items,all=false){
  if(!name||!items.length)return;
- const view=$('personView');view.replaceChildren(el('h2','',personalName(name)),el('p','dim','Cargo XXL · '+(all?'Все покупки':loads[selectedLoad].name)));
+ const view=$('personView'),gallery=el('div','parcel-grid');view.replaceChildren(el('h2','',personalName(name)),el('p','dim','Cargo XXL · '+(all?'Все покупки':loads[selectedLoad].name)));
  for(const o of items){
-  const card=el('div','personalItem'),img=el('img'),t=el('div');
-  img.width=72;img.height=72;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.alt=o.title;img.src=o.source;
+  const card=el('article','personalItem parcel-card'),t=parcelText(o.title,o.caption);
   const weight=weightOf(o),charged=billable(o),charge=freight(o);
-  t.append(el('b','',o.title),el('small','',o.variant+' · ×'+o.qty),
-   el('p','',yuan(o.amount)+' · '+(valueOfOrder(o)!==null?byn(valueOfOrder(o)):'Цена BYN уточняется')));
+  t.append(el('p','',yuan(o.amount)+' · '+(valueOfOrder(o)!==null?byn(valueOfOrder(o)):'Цена BYN уточняется')));
   if(charged||weight)t.append(el('p','',recipientWeight(weight)+(charged&&weight?' · '+recipientDelivery(charge):'')));
   if(!charged)t.append(el('b','',parcelLabels[parcelState(o)]+' · Без начислений'));
   else if(totalOf(o,charge)!==null)t.append(el('b','','С доставкой '+byn(totalOf(o,charge))));
-  card.append(img,t);view.append(card)
+  card.append(parcelCover(o),t);gallery.append(card)
  }
+ view.append(gallery);
  const account=all?balanceFor(name):balanceFor(name,items,[]);
  const total=el('div','personTotal');
  const shipping=account.charged&&account.missingDelivery===account.charged?null:account.shipping;
@@ -302,7 +330,7 @@ function personal(name,items,all=false){
  if(account.partial)total.append(el('small','',pendingLabel(account)));
  view.append(total);
  $('savePerson').onclick=()=>{
-  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https://img.pddpic.com; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);max-width:660px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+view.innerHTML+'</main></html>';
+  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https://img.pddpic.com; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);max-width:1200px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+view.innerHTML+'</main></html>';
   const a=el('a');a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));a.download='CargoXXL-'+personalName(name).replace(/[^\p{L}\p{N} -]/gu,'_')+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  };
  $('personal').showModal()

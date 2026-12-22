@@ -50,14 +50,3 @@ img.thumbnail{flex:none;object-fit:contain;display:block;background:var(--soft);
 }
 
 .row-arrow{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font-size:21px;color:var(--arrow-ink,var(--ink));background:var(--arrow-fill,var(--soft))}
-/* Keep the highlight clear of the separators and the content on both sides. */
-:is(.load-row,.ledger-item)::before{content:'';position:absolute;inset:8px calc(var(--card) / -2);border-radius:var(--radius-field);pointer-events:none;z-index:-1;background:var(--row-fill,transparent)}
-:is(.load-row,.ledger-item):focus-visible{outline:none}
-:is(.load-row,.ledger-item):focus-visible::before{outline:2px solid var(--focus)}
-@media(hover:hover) and (pointer:fine){
- :is(.load-row,.ledger-item):hover{--row-fill:color-mix(in srgb,var(--tint) 48%,var(--surface));--arrow-fill:var(--tint-hover);--arrow-ink:var(--accent-strong)}
-}
-:is(.load-row,.ledger-item):is(:focus-visible,:active){--row-fill:var(--soft);--arrow-fill:var(--tint-hover);--arrow-ink:var(--accent-strong)}
-@media(prefers-reduced-motion:no-preference){
- :is(.load-row,.ledger-item)::before,.row-arrow{transition:background-color .12s ease-out,color .12s ease-out}
-}
