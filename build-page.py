@@ -12,7 +12,7 @@ brand=(root/'app/parcel.svg').read_text().strip().replace('<svg ','<svg aria-hid
 favicon=base64.b64encode((root/'app/toolbar.svg').read_bytes()).decode('ascii')
 parts={'theme.css':theme,'ocrlicense':html.escape((root/'OCR-LICENSES.txt').read_text()),'brand.svg':brand,'favicon':favicon,'bridge':bridge,'pddlicense':html.escape((root/'PDD-LICENSES.txt').read_text()),'license':html.escape(read('ZXing-LICENSE'),quote=False),
        'freight.js':read('freight.js').replace('PERSONAL_CSS',json.dumps(styles))}
-for f in ['cards.css','waybill.js','waybill-ocr.js','waybill.html','waybill.css','arrivals.js','arrivals.css','loads.js','loads.css','people.js','people.html','people.css','orders.html','orders.js','order-filters.js','pdd-json.js','import.html','import.css','import.js','scan.html','freight.html','bank.html','layout.css','components.css','phone.css','freight.css','orders.css','gallery.css','statement.css','statement.js','bank.js','storage.js','recipients.js','reader.min.js','scan.js']:
+for f in ['report.js','report.css','report.html','cards.css','waybill.js','waybill-ocr.js','waybill.html','waybill.css','arrivals.js','arrivals.css','loads.js','loads.css','people.js','people.html','people.css','orders.html','orders.js','order-filters.js','pdd-json.js','import.html','import.css','import.js','scan.html','freight.html','bank.html','layout.css','components.css','phone.css','freight.css','orders.css','gallery.css','statement.css','statement.js','bank.js','storage.js','recipients.js','reader.min.js','scan.js']:
     parts[f]=read(f)
 for f in ['parcels.js','gate.js','account.js','updates.js','access.css','access.html']:
     parts[f]=read(f).replace('{{brand.svg}}',brand)

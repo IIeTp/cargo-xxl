@@ -16,7 +16,7 @@ const items=names.map((title,i)=>{
  state.pdd[id]={stage:'signed'};
  state.ledger.push({id:i+1,date,posted:date,cny:-2350,byn:-1050,pdd:true,retail:true});
  state.bankLinks[id]={payment:i+1,kind:'exact',share:1050};
- return {title,photo,variant,cost:1050,cny:2350,qty:1,status:'transit'}
+ return {title,photo,variant,cost:1050,cny:2350,qty:1,status:i?'transit':'arrived',grams:i?null:420,delivery:i?null:595}
 });
 function art(n){
  // Opaque edges and a centred subject make gutters and cropping visible in phone captures.
@@ -107,7 +107,11 @@ async function capture(browser,width){
   await p.waitForFunction(()=>window.present&&document.querySelector('video').videoWidth>0);
   await shot('camera');await p.evaluate(()=>window.present());
   await p.locator('.weigh input').first().waitFor();await shot('weight',3000);
-  await p.goto(origin+'/#recipient-example');await p.locator('.my-item').first().waitFor();await shot('recipient',1100)
+  await p.goto(origin+'/#recipient-example');await p.locator('.my-item').first().waitFor();await shot('recipient',1100);
+  await p.locator('.my-item').first().click();await p.locator('#reportItem').waitFor();
+  await shot('recipient-item',550);
+  await p.locator('#reportNext').click();
+  await shot('recipient-unweighed',550)
  }finally{
   await p.close();await video.saveAs(path.join(out,'tour-'+width+'.webm'));await video.delete();
   console.log('Page errors',errors)
