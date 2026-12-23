@@ -12,6 +12,7 @@
 body{margin:0;color:var(--ink);background:var(--paper);font:450 15px/1.45 var(--font-ui);font-variant-numeric:tabular-nums}
 p,h1,h2,form{margin:0}
 main{display:flex;flex-direction:column;min-block-size:100svh}
+#pageScroll{display:contents}
 .shell-inner,.view{width:calc(100% - var(--gutter)*2);margin-inline:auto}
 .view{padding-bottom:calc(var(--space) + env(safe-area-inset-bottom))}
 .shell{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -144,19 +145,34 @@ main[data-opening] :is(#accountTotal,#accountPaid,#accountDebt,#accountCredit):e
 
 .short-tab{display:none}
 @media(max-width:600px){
- :root{--barH:calc(65px + env(safe-area-inset-bottom));--header:58px;scroll-padding-bottom:var(--barH);scrollbar-gutter:auto;scrollbar-width:none}
- :root::-webkit-scrollbar{display:none}
- .shell-inner{display:flex;justify-content:space-between;padding:0;gap:8px;min-height:calc(var(--header) - 1px)}
+ :root{--barH:calc(65px + env(safe-area-inset-bottom));--header:58px;scrollbar-gutter:auto;scrollbar-width:none}
+ /* Keep gestures inside the middle row. A fixed footer inside the sticky
+    header otherwise follows the browser toolbar as the document scrolls. */
+ :root:has(main:not([hidden])){overflow:hidden;overscroll-behavior-y:none}
+ main{
+  min-block-size:0;block-size:100vh;block-size:100dvh;
+  display:grid;grid-template:var(--header) minmax(0,1fr) var(--barH) / minmax(0,1fr)
+ }
+ .shell,.shell-inner{display:contents}
+ .shell header{
+  grid-area:1/1;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-inline:var(--gutter);background:var(--surface);border-bottom:1px solid var(--line)
+ }
+ #pageScroll{
+  display:block;grid-area:2/1;overflow:auto;overscroll-behavior-y:contain;
+  scrollbar-width:none;scroll-padding-block:10px
+ }
+ body:has(dialog[open]) #pageScroll{overflow:hidden}
+ :root::-webkit-scrollbar,#pageScroll::-webkit-scrollbar{display:none}
  .shell .brand{font-size:18px;gap:8px}
  .shell .brand svg{width:32px;height:32px}
  #storeStatus{width:auto;font-size:14px;gap:6px;white-space:normal;text-wrap:balance;line-height:1.25}
  #storeStatus::before{flex:none}
- main{padding-bottom:var(--barH)}
  .notice,.saveWarning{bottom:calc(var(--barH) + 10px)}
  .long-tab{display:none}
  .short-tab{display:block}
  .shell nav{
-  position:fixed;inset:auto 0 0;z-index:5;background:var(--surface);
+  grid-area:3/1;z-index:5;background:var(--surface);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:0;
   height:var(--barH);padding:0 3px env(safe-area-inset-bottom);
   border-top:1px solid var(--line);box-shadow:0 -1px 5px #391c0807

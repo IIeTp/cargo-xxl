@@ -112,7 +112,7 @@ function statementRow(r){
   manual.onclick=()=>{
    startPayment(-r.byn,r);
    drawChoices();
-   if(window.scrollY)window.scrollTo(0,0);
+   if(pageOffset())pageScroller().scrollTo(0,0);
    $('paymentSource').focus?.({preventScroll:true})
   };
   details.append(manual)

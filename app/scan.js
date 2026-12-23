@@ -75,7 +75,7 @@ function switchPage(page){
   const hash={Scan:flowMode?'#arrivals':'',Orders:'#orders',People:'#people',Freight:'#freight',Bank:'#statement'}[page];
   if(location.hash!==hash)history.replaceState(null,'','/'+hash)
  }
- if(window.scrollY)window.scrollTo(0,0)
+ if(pageOffset())pageScroller().scrollTo(0,0)
 }
 for(const id of ['Scan','Orders','People','Freight','Bank'])$('go'+id).onclick=()=>switchPage(id);
 const normal=code=>String(code||'').normalize('NFKC').toUpperCase().replace(/[\s-]/g,'');
@@ -159,7 +159,7 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  }
  $('result').replaceChildren();if(result.length>1)$('result').append(el('p','dim multi','Один трек · позиций '+result.length+'. Взвесь каждую отдельно.'));for(const o of result)renderParcel(o);
  const again=el('button','wide','Следующая посылка');again.id='again';
- again.onclick=()=>{$('scanEvent').hidden=true;$('track').value='';initial();$('scanHint').textContent=helpText;window.scrollTo(0,0);$('live').focus({preventScroll:true})};
+ again.onclick=()=>{$('scanEvent').hidden=true;$('track').value='';initial();$('scanHint').textContent=helpText;pageScroller().scrollTo(0,0);$('live').focus({preventScroll:true})};
  if(live)showWeight();else $('result').append(again);
  if(!live&&reveal&&innerWidth<821)$('result').scrollIntoView({block:'start'});
  if(reveal&&scanned){

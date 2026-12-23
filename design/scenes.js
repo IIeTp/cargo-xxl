@@ -69,7 +69,7 @@ if(['product','edit','status','translate','compare','itemFirst','trackingFirst']
   for(const order of shownOrders.slice(0,3))order.selected=true;
   updateOrderSelection()
  }
- const pictures=()=>scrollTo(0,grid.getBoundingClientRect().top+scrollY-document.querySelector('.shell').offsetHeight-7);
+ const pictures=()=>pageScroller().scrollTo(0,grid.getBoundingClientRect().top+pageOffset()-(pageScroll.clientHeight?pageScroll.getBoundingClientRect().top:document.querySelector('.shell').offsetHeight)-7);
  await document.fonts.ready;
  pictures();
  if(scene==='assign'){

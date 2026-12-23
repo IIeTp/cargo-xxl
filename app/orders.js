@@ -198,7 +198,7 @@ function updateOrderText(o,title,variant){
 function showOrder(o,list=null,restoring=false){
  // Firefox may restore a different scroll position when leaving a nested photo.
  // Keep the list position from the first open, also when paging through products.
- if(panelHistory&&!orderView.open)listScroll=window.scrollY;
+ if(panelHistory&&!orderView.open)listScroll=pageOffset();
  restoreFields();orderCard(o);currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
@@ -243,7 +243,7 @@ orderView.onscroll=()=>orderView.classList.toggle('past-photo',orderView.scrollT
 orderView.onclose=()=>{
  if(orderView.open)return;
  restoreFields();detailList=null;
- if(panelHistory&&lastDetail?.url===location.href&&window.scrollY!==listScroll)window.scrollTo(0,listScroll)
+ if(panelHistory&&lastDetail?.url===location.href&&pageOffset()!==listScroll)pageScroller().scrollTo(0,listScroll)
 };
 orderView.onkeydown=e=>{
  if(e.target.matches('select,input,textarea'))return;

@@ -48,6 +48,7 @@ document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
  <button id="goBank" aria-controls="bankPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 10h18M6 15h4"/></svg><span class="long-tab">Списания</span><span class="short-tab">Банк</span></button>
 </nav>
 </div></div>
+<div id="pageScroll">
 <aside id="updateBanner" hidden role="status"><span id="updateDetails"></span><a id="releaseLink" target="_blank" rel="noreferrer">На GitHub</a><button id="installUpdate" hidden>Обновить сервер</button></aside>
 <div id="saveWarning" class="saveWarning" hidden role="alert">
  <span id="saveMessage"></span>
@@ -70,6 +71,7 @@ if(typeof location!=='undefined'){
 {{freight.html}}
 {{waybill.html}}
 {{bank.html}}
+</div>
 </main><div role="status" id="notice" class="notice"></div>
 <template id="third-party-notices">
 ZXing JS 0.23.0, Copyright ZXing authors. https://github.com/zxing-js/library

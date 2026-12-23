@@ -141,7 +141,7 @@ async function check(engine){
    await p.waitForFunction(()=>!document.querySelector('#detailFields .order-fields'))
   }
   const close=async()=>{await el('closeOrder').click();await closed()};
-  const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY)))));
+  const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY+document.getElementById("pageScroll").scrollTop)))));
   const title=async text=>{await dialog.waitFor();assert.equal(await el('detailTitle').textContent(),text)};
   await p.goto(origin+'/#statement');
   await rows.first().waitFor();
@@ -247,6 +247,7 @@ async function check(engine){
   assert.equal(await el('detailStep').innerText(),'1 из 21');await close();
   await p.setViewportSize({width:390,height:844});
   await el('orderSearch').fill('товар');
+  await el('orderSearch').blur(); // Finish caret scrolling before moving to the target card.
   const cover=cards.nth(8).locator('.photo'),photo=el('photoView'),url=p.url();
   await cover.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
   const listY=await settledScroll();
@@ -254,13 +255,13 @@ async function check(engine){
   await cover.tap();await dialog.waitFor();
   // Deliberately move the underlying page before paging the viewer. Back should
   // restore the original location even when native history restoration differs.
-  await p.evaluate(()=>window.scrollBy(0,40));
+  await p.evaluate(()=>document.getElementById('pageScroll').scrollBy(0,40));
   await el('nextOrder').tap();
   const selected=await el('detailTitle').innerText();
   await el('detailZoom').tap();await photo.waitFor();
   assert.equal(p.url(),url);
   await p.goBack();await photo.waitFor({state:'hidden'});await title(selected);
-  await p.goBack();await dialog.waitFor({state:'hidden'});
+  await p.goBack();await closed();
   assert.equal(p.url(),url);
   assert.equal(await el('orderSearch').inputValue(),'товар');
   const restoredY=await settledScroll();

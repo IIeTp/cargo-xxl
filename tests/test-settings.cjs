@@ -51,9 +51,12 @@ async function check(browser,width,superUser){
   await page.goto(origin+'/#orders',{waitUntil:'networkidle'});
   const el=id=>page.locator('#'+id);
   await el('accountMenu').waitFor();
-  await page.evaluate(async()=>{await document.fonts.ready;scrollTo(0,320)});
+  await page.evaluate(async()=>{await document.fonts.ready;
+   const frame=document.getElementById('pageScroll');
+   (frame.clientHeight?frame:window).scrollTo(0,320)
+  });
   if(record)await page.waitForTimeout(3000);
-  const position=ids=>page.evaluate(names=>[scrollY,...names.flatMap(id=>{
+  const position=ids=>page.evaluate(names=>[scrollY+document.getElementById("pageScroll").scrollTop,...names.flatMap(id=>{
    const rect=document.getElementById(id).getBoundingClientRect();
    return [rect.x,rect.y,rect.width]
   })],ids);

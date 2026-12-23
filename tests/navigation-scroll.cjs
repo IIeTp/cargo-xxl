@@ -64,6 +64,8 @@ async function measure(browser,width,out,state,art){
    console.log(label,name,{peak,doc,top:first.top,bottom:first.bottom});
    report.push({name,...result});
    if(name==='Orders')assert.ok(peak>=480);
+   if(phone)assert.equal(doc,0,'Phone navigation must stay outside the scrolling document');
+   else assert.equal(doc,peak);
    for(const s of points){
     assert.ok(phone?Math.abs(s.bottom)<1:s.top>=0&&s.top<100);
     assert.deepEqual([s.logo,s.top,s.icons],[first.logo,first.top,first.icons])
