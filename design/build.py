@@ -17,6 +17,7 @@ end = reference.index('</script>', start)
 fixture = reference[start:end] + (here / 'many.js').read_text(encoding='utf-8') + '</script>'
 page = (repo / 'public/index.html').read_text(encoding='utf-8')
 scenes = (here / 'scenes.js').read_text(encoding='utf-8')
+variants = (here / 'variants.css').read_text(encoding='utf-8')
 
 
 def replace(before, after):
@@ -27,6 +28,7 @@ def replace(before, after):
 
 
 replace("connect-src 'self';", "connect-src 'none';")
+replace('<main inert>', '<style>' + variants + '</style><main inert>')
 replace('img-src data: blob: https://img.pddpic.com;', 'img-src data: blob:;')
 replace('Сохранено на сервере', 'Демо · Сохранено')
 replace("const url='https://img.pddpic.com/'+path;", 'const url=images[path];')

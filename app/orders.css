@@ -101,15 +101,6 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
 .cardcost small{font-size:var(--card-note);line-height:1.38}
 .cardcost>.total-price strong{color:var(--accent)}
 .card-end{position:relative;display:flex;gap:5px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);height:54px;padding-top:5px;margin-top:auto}
-.order-recipient{
- min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;
- font-size:var(--card-badge);font-weight:560;background:transparent;padding:0 6px 0 0;border:0
-}
-.order-recipient:enabled::after,#detailOwner:enabled::after{
- content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
- transform:translateY(-2px) rotate(45deg);margin-right:2px
-}
-.order-recipient:enabled:hover,#detailOwner:enabled:hover{color:var(--accent)}
 #extraFilters,.gallery-name{display:contents}
 #toggleFilters,.delivery-icon{display:none}
 #orderBatch{
@@ -167,7 +158,8 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #closeOrder{grid-column:5;grid-row:1;margin-left:8px}
 #detailContent{flex:none;padding:22px 24px 10px}
 .detail-info{display:grid;grid-template-columns:clamp(188px,29vh,236px) minmax(0,1fr);grid-template-rows:1fr auto;gap:12px 24px;align-items:center}
-#detailZoom{grid-row:1/3;align-self:start;border-radius:14px;cursor:zoom-in}
+.detail-cover{position:relative;grid-row:1/3;align-self:start;min-width:0}
+#detailZoom{border-radius:14px;cursor:zoom-in}
 #itemEditor{font-size:var(--card-body);line-height:1.35;overflow-wrap:anywhere}
 :where(#orderView,#itemEditor) svg{flex:none;display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #detailZoom svg{display:none}
@@ -186,27 +178,16 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #detailVariant{grid-column:1}
 .detail-tools{grid-area:1/2/3/3;display:flex;gap:8px;align-self:start}
 .detail-tools:has([hidden]+[hidden]){display:none}
-.detail-tools button,#syncSingle,.detail-weight>span,.detail-china>span{display:grid;place-items:center;flex:none;border-radius:50%;padding:0}
+.detail-tools button,#syncSingle,.detail-china>span{display:grid;place-items:center;flex:none;border-radius:50%;padding:0}
 .detail-tools button,#syncSingle{width:44px;min-height:44px;color:var(--accent);border-color:var(--line)}
 .detail-tools button:enabled:hover,#syncSingle:enabled:hover{background:var(--tint)}
-.detail-actions,.detail-recipient,.detail-weight,.detail-china{display:flex;align-items:center;gap:10px}
-.detail-actions{margin-top:17px;padding-top:16px;gap:14px;border-top:1px solid var(--line)}
-.detail-actions small,.detail-receipt small,.price-edit summary small{display:block;font-size:15px;line-height:1.38}
-.detail-recipient,.detail-weight{min-width:0;flex:1}
-.detail-recipient>span:last-child,.detail-china>div{flex:1;min-width:0}
-.detail-weight{border-left:1px solid var(--line);padding-left:16px}
-#detailAvatar,.detail-weight>span,.detail-china>span{width:38px;height:38px;font-size:16px}
-.detail-weight>span{background:var(--soft);color:var(--muted)}
-#detailWeight{display:block;font-weight:625;margin-top:1px}
+.detail-receipt small,.price-edit summary small{display:block;font-size:15px;line-height:1.38}
+.detail-weight{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:13px;color:var(--muted)}
+#detailWeight{font-weight:625;color:var(--ink)}
 #detailWeight.absent{color:var(--warning);font-weight:560}
-#detailOwner{
- min-height:46px;border:0;background:transparent;padding:0;text-align:left;
- font:450 var(--card-body)/1.35 var(--font-ui)
-}
-#detailOwner .owner-name{display:block;font-weight:620;margin-top:1px}
-#detailOwner:enabled::after{color:var(--muted);align-self:flex-end;margin-bottom:8px}
-.detail-china{align-self:end;background:var(--soft);border-radius:16px;padding:13px 10px 13px 14px;gap:12px}
-.detail-china>span{color:var(--accent);background:var(--surface);border-radius:12px}
+.detail-china{display:flex;align-items:center;align-self:end;background:var(--soft);border-radius:16px;padding:13px 10px 13px 14px;gap:12px}
+.detail-china>div{flex:1;min-width:0}
+.detail-china>span{width:38px;height:38px;color:var(--accent);background:var(--surface);border-radius:12px}
 #syncSingle{border:none;background:none;margin-left:auto}
 #shopStatus{display:block;line-height:1.35;font-weight:630;letter-spacing:-.012em}
 #detailTrack{color:var(--muted);font-size:var(--card-note);line-height:1.38;margin-top:3px}
@@ -266,15 +247,14 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .detail-head{padding-block:8px}
  .detail-info{grid-template-columns:178px minmax(0,1fr);row-gap:10px}
  .detail-china{padding:8px 12px}
- .detail-actions{margin-top:10px;padding-top:10px}
+ .detail-weight{margin-top:8px}
 }
 @media(min-width:601px) and (max-width:760px){
  #orderView{width:95vw}
  .detail-info{grid-template-columns:30% minmax(0,1fr);gap:14px}
  #detailContent{padding:16px}
- #detailZoom{grid-row:auto}
+ .detail-cover{grid-row:auto}
  .detail-china{grid-column:1/-1}
- .detail-weight>span{display:none}
  .detail-head{grid-template-columns:minmax(0,1fr) 42px 7ch 42px 50px}
  #detailStep{min-width:0}
 }
@@ -390,14 +370,15 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #closeOrder{margin:0}
  #closeOrder path:first-child{display:none}
  #closeOrder path:last-child{display:block}
- #detailZoom{order:-2;flex:none;height:50dvh;aspect-ratio:auto;border-radius:0;outline-offset:-3px}
+ .detail-cover{order:-2;flex:none;align-self:stretch}
+ #detailZoom{height:50dvh;min-height:calc(var(--bar) + 86px);aspect-ratio:auto;border-radius:0;outline-offset:-3px}
  #detailZoom img{object-fit:cover}
- #detailZoom:disabled{height:clamp(136px,23dvh,188px);padding-top:38px;font-size:14px;font-weight:500}
+ #detailZoom:disabled{height:min(23dvh,188px);font-size:14px;font-weight:500}
  #detailZoom:enabled svg{display:block;position:absolute;bottom:14px;right:14px;width:38px;height:38px;padding:9px;color:white;background:#211c186e;border-radius:50%}
  .detail-parcel,.detail-product,.detail-china,#detailShipment,.detail-receipt,#detailFields,#shopFeedback,#detailStatusNote{flex:none;margin-inline:var(--edge)}
  .detail-parcel{order:-1;gap:8px;margin-top:18px}
  .detail-heading{margin-top:20px}
- .detail-actions{padding-block:17px}
+ .detail-product{margin-bottom:16px}
  .detail-china{align-self:stretch;padding:15px 9px 15px 14px}
  #itemEditor{inset:auto 0 0;margin:0;width:100%;max-width:100%;border-radius:24px 24px 0 0}
  #photoView{background:#161514;color:white;overflow:hidden}
@@ -425,14 +406,9 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #orderStatus button{padding-inline:6px}
  .order-actions label,#manageLoads{font-size:12px}
 }
-/* Give the price, recipient and receipt their own space on narrow phones. */
-@media(max-width:420px){
- #detailAvatar[data-color=none]{display:none}
-}
 @media(max-width:385px){
- .detail-weight>span,.detail-receipt>svg,#detailFields>svg{display:none}
+ .detail-receipt>svg,#detailFields>svg{display:none}
  .price-edit summary{padding-left:0}
- .detail-weight{flex:.75;padding-left:13px}
  .detail-receipt{grid-template-columns:minmax(0,1fr)}
  #detailHint.final{gap:6px}
 }
@@ -445,8 +421,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .detail-heading{column-gap:6px;align-items:center}
  #detailVariant{grid-column:1/-1}
  .detail-tools{grid-row:1;gap:4px;align-self:center}
- #detailAvatar,.detail-china>span{display:none}
- .detail-weight{flex:1}
+ .detail-china>span{display:none}
  .detail-china{padding:14px 6px 14px 12px;gap:5px}
  .receipt-row{gap:5px}
  #numberCopy{font-size:14px}

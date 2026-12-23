@@ -118,11 +118,13 @@
  </div>
  <div id="detailContent">
   <div class="detail-info">
-   <button id="detailZoom" aria-label="Увеличить фото" aria-haspopup="dialog">
-    <img alt="" width="216" height="216">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>
-    <span hidden>Нет фото</span>
-   </button>
+   <div class="detail-cover">
+    <button id="detailZoom" aria-label="Увеличить фото" aria-haspopup="dialog">
+     <img alt="" width="216" height="216">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>
+     <span hidden>Нет фото</span>
+    </button>
+   </div>
    <div class="detail-product">
     <div class="detail-heading">
      <h2 id="detailTitle"></h2>
@@ -132,15 +134,9 @@
       <button id="editOrder" aria-label="Изменить название и характеристики" title="Изменить название и характеристики" aria-haspopup="dialog" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14.4 5.6l4 4M4 20l4.8-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg></button>
      </div>
     </div>
-    <div class="detail-actions">
-     <button type="button" class="detail-recipient" id="detailOwner" aria-haspopup="dialog" aria-controls="ownerSheet">
-      <span class="avatar" id="detailAvatar"></span>
-      <span><small>Получатель</small><strong class="owner-name"></strong></span>
-     </button>
-     <div class="detail-weight">
-      <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20a1.6 1.6 0 0 1-1.6-2L5 6.4A3 3 0 0 1 8 4h8a3 3 0 0 1 3 2.4L21.6 18a1.6 1.6 0 0 1-1.6 2Zm3.2-10.5a6.1 6.1 0 0 1 9.6 0M12 13l2.2-4.1"/></svg></span>
-      <div><small>Вес посылки</small><strong id="detailWeight"></strong></div>
-     </div>
+    <div class="detail-weight">
+     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20a1.6 1.6 0 0 1-1.6-2L5 6.4A3 3 0 0 1 8 4h8a3 3 0 0 1 3 2.4L21.6 18a1.6 1.6 0 0 1-1.6 2Zm3.2-10.5a6.1 6.1 0 0 1 9.6 0M12 13l2.2-4.1"/></svg>
+     <span>Вес посылки</span><strong id="detailWeight"></strong>
     </div>
    </div>
    <div class="detail-china">

@@ -192,18 +192,24 @@
  margin-top:3px;font-size:var(--card-note);font-weight:500;line-height:1.38;color:var(--muted)
 }
 .product-gallery .load-count{line-height:1.35;margin:8px 0}
-#rows .order-recipient,.product-gallery .parcel-owner{
+.order-recipient,.product-gallery .parcel-owner{
  display:flex;align-items:center;gap:7px;min-width:0;height:30px;min-height:0;
  background:#fffffff2;color:var(--ink);border-radius:16px;box-shadow:0 1px 5px #361f121f;
  padding:0 11px;font:580 var(--card-badge)/1.26 var(--font-ui)
 }
-#rows .order-recipient{position:relative;max-width:100%}
-#rows .order-recipient::before{content:'';position:absolute;inset:-7px 0}
+.order-recipient{position:relative;max-width:100%;border:0}
+.order-recipient::before{content:'';position:absolute;inset:-7px 0}
+.order-recipient:enabled::after{
+ content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);margin-right:1px
+}
+.order-recipient:enabled:hover{color:var(--accent)}
+.order-recipient:disabled{opacity:1}
+#detailOwner{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px)}
 .product-gallery .parcel-owner{
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:absolute;bottom:calc(100% + 9px);left:9px;max-width:calc(100% - 18px);
  line-height:30px;pointer-events:none
 }
-#rows .order-recipient:enabled::after{width:6px;height:6px;margin-right:1px}
 #rows .card.marked{background:#fffaf6}
 #rows .card.marked::after{z-index:2;pointer-events:none}
 #rows .card .check{z-index:3}
@@ -219,7 +225,13 @@
  .product-gallery .card-china{min-height:30px;align-self:end;line-height:1.28;margin-top:1px}
  .product-gallery .parcel-card>.tag,.product-gallery .parcel-cover>:is(.tag,.stage){font-size:13px;font-weight:555}
  .product-gallery .shipment-end{padding-block:3px 6px}
- #rows .order-recipient{gap:6px}
+ .order-recipient{gap:6px}
+ /* Align the name with the zoom icon and keep the two touch targets separate. */
+ #detailOwner{
+  left:14px;bottom:14px;max-width:calc(100% - 80px);height:38px;padding-inline:14px;
+  border-radius:var(--radius-pill);font-size:var(--card-body);gap:9px
+ }
+ #detailOwner::before{inset:-3px 0}
 }
 @media(max-width:385px){
  .product-gallery .card-content{padding-inline:9px}

@@ -135,6 +135,7 @@ function restoreFields(){
 function detailPrice(o){
  const price=$('detailPrice'),hint=$('detailHint'),weight=$('detailWeight');
  price.hidden=hint.hidden=true;
+ detailOwner.hidden=weight.parentElement.hidden=o.amount===null;
  if(o.amount===null)return;
  const cost=valueOfOrder(o),charge=freight(o),g=weightOf(o);
  const total=chargedTotal(o,charge);
@@ -147,7 +148,7 @@ function detailPrice(o){
  price.classList.toggle('unknown',sum===null);
  weight.textContent=g?grams(g):'Нет данных';
  weight.classList.toggle('absent',!g);
- setOrderRecipient($('detailOwner'),o);
+ setOrderRecipient(detailOwner,o);
  if(!billable(o))return;
  hint.hidden=false;
  hint.classList.toggle('final',total!==null);
@@ -218,7 +219,6 @@ function showOrder(o,list=null,restoring=false){
  refreshDetailStatus(o);
  detailPrice(o);previewPhoto(o);
  $('detailZoom').onclick=()=>zoomOrder(o);
- $('detailOwner').parentElement.hidden=!o.ui.recipient;
  if(o.ui.recipient)renderWeightDetails(o);
  $('detailFields').append(o.ui.fields);o.ui.fields.hidden=false;
  orderView.scrollTop=$('detailContent').scrollTop=0;

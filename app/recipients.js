@@ -79,16 +79,14 @@ function setOrderRecipient(button,o){
  button.title=label;
  button.setAttribute('aria-label','Получатель · '+label+' · '+o.title);
  button.querySelector('.owner-name').textContent=label;
- const avatar=button.querySelector('.avatar');
- if(avatar)recipientAvatar(name,avatar)
 }
-function orderRecipient(o){
+function orderRecipient(onSelect){
  const button=el('button','order-recipient');
  button.type='button';
  button.setAttribute('aria-haspopup','dialog');
  button.setAttribute('aria-controls','ownerSheet');
  button.append(el('span','owner-name'));
- button.onclick=()=>openRecipients(o);
+ button.onclick=onSelect;
  return button
 }
 
@@ -200,7 +198,6 @@ const openRecipients=(()=>{
   else dialog.close()
  });
  change.onclick=()=>openOwners();
- $('detailOwner').onclick=()=>openOwners(currentOrder);
  form.onsubmit=async e=>{
   e.preventDefault();
   const who=target(),items=changed(who);
@@ -228,3 +225,7 @@ const openRecipients=(()=>{
  };
  return openOwners
 })();
+// The open card is reused as the user pages between purchases.
+const detailOwner=orderRecipient(()=>openRecipients(currentOrder));
+detailOwner.id='detailOwner';
+$('detailZoom').after(detailOwner);

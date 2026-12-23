@@ -52,6 +52,45 @@ async function run(engine,out){
   await frame(1).locator('#currentList .load-row').first().waitFor();
   await frame(2).locator('#bankPage').waitFor();
   await image('overview');
+  await page.getByRole('button',{name:'Варианты',exact:true}).click();
+  for(let i=0;i<3;i++){
+   const card=frame(i).locator('#orderView[open][data-example]');
+   await card.waitFor();
+   await card.evaluate(async dialog=>{
+    await document.fonts.ready;
+    await dialog.querySelector('#detailZoom img').decode()
+   })
+  }
+  await image('compare');
+  for(const size of [320,390,430]){
+   await page.locator('#deviceSize').selectOption({label:size+' px'});
+   for(let i=0;i<3;i++){
+    const f=frame(i),dialog=f.locator('#orderView');
+    const fit=await dialog.evaluate(async node=>{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     const box=q=>node.querySelector(q).getBoundingClientRect();
+     const photo=box('#detailZoom'),owner=box('#detailOwner'),zoom=box('#detailZoom svg');
+     return node.scrollWidth<=node.clientWidth+1&&owner.left>photo.left&&owner.bottom<photo.bottom&&
+      owner.top>photo.top+photo.height/2&&owner.right<zoom.left
+    });
+    assert.ok(fit,engine.name()+' preview '+i+' at '+size);
+    if(size===390){
+     await f.locator('#detailOwner').click();
+     await f.locator('#ownerSheet[open]').waitFor();
+     assert.ok(await f.locator('#photoView').isHidden());
+     await f.locator('.dismiss-owner').click();
+     await f.locator('#detailZoom').click();
+     await f.locator('#photoView[open]').waitFor();
+     await f.locator('#photoLarge').click();
+     await f.locator('#photoView').waitFor({state:'hidden'})
+    }
+   }
+  }
+  await page.locator('#deviceSize').selectOption({label:'390 px'});
+  await page.getByRole('button',{name:'Карточка',exact:true}).click();
+  await frame(0).locator('#orderView[data-example="product"] #detailOwner').waitFor();
+  await frame(1).locator('#itemEditor[open]').waitFor();
+  await frame(2).locator('#parcelDialog[open]').waitFor();
   await page.locator('#reference').click();
   await frame(2).locator('#ownerSheet[open]').waitFor();
   assert.match(page.url(),/reference#gallery/);

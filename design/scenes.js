@@ -8,7 +8,25 @@ for(const id of ['openPdf','ledgerAdd','pickStatement','uploadBill','take','choo
  $(id)?.addEventListener('click',unavailable,true)
 }
 for(const id of ['aiKey','cfAccount'])if($(id))$(id).readOnly=true;
-if(scene.startsWith('owner')){
+if(['product','edit','status','translate','compare','itemFirst','trackingFirst'].includes(scene)){
+ orderView.dataset.example=scene;
+ showOrder(orders[0]);
+ if(scene==='itemFirst'){
+  const avatar=el('span','avatar'),name=detailOwner.querySelector('.owner-name');
+  const updateAvatar=()=>recipientAvatar(name.textContent==='Без получателя'?'':name.textContent,avatar);
+  detailOwner.prepend(avatar);
+  updateAvatar();
+  new MutationObserver(updateAvatar).observe(name,{childList:true})
+ }
+ if(scene==='trackingFirst'){
+  const person=el('span');
+  person.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/></svg>';
+  detailOwner.prepend(person)
+ }
+ if(scene==='edit')$('editOrder').click();
+ if(scene==='status')$('detailStatus').click();
+ if(scene==='translate')$('translateOrder').click()
+}else if(scene.startsWith('owner')){
  showOrder(orders[0]);
  if(scene!=='ownerCard'){
   $('detailOwner').click();

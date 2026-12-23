@@ -207,7 +207,7 @@ function assignRow(o){
  o.ui.arrival=el('small','arrival-mark');
  o.ui.meta.append(o.ui.loadButton,o.ui.arrival);
  const cl=el('label','','Цена, BYN'),p=el('input');
- o.ui.recipient=orderRecipient(o);
+ o.ui.recipient=orderRecipient(()=>openRecipients(o));
  o.ui.end.prepend(o.ui.recipient);
  p.type='text';p.inputMode='decimal';p.autocomplete='off';p.placeholder='—';p.maxLength=14;p.setAttribute('aria-label','Цена BYN · '+o.title);
  cl.append(p);

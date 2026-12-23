@@ -13,7 +13,7 @@ h1,h2,p{margin:0}h1{font-size:clamp(25px,2.1vw,32px);font-weight:680;letter-spac
 h1{flex-shrink:0}h1 svg{width:37px;height:37px}
 button,select,.device a{color:inherit;font:580 15px/1.25 Adwaita,sans-serif;gap:6px;border:0;background:none;margin:0;padding:7px 0;cursor:pointer;justify-content:center}
 .switch,.preview{gap:4px;padding:4px;background:white;border-radius:15px;border:1px solid var(--rule)}
-.switch button{border-radius:11px;padding:10px clamp(7px,.7vw,10px);color:var(--neutral);white-space:nowrap}
+.switch button{border-radius:11px;padding:10px 6px;color:var(--neutral);white-space:nowrap}
 .switch button:hover,footer button:hover,.device a:hover,.device select:hover{color:var(--accent)}
 .switch button[aria-pressed=true]{color:white;background:var(--accent)}
 .board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
@@ -69,10 +69,12 @@ body.single iframe{height:min(calc(100dvh - 106px),var(--h))}
 <nav aria-label="Выбор экрана"></nav><div class="board"></div>
 <footer><a href="live.html?screen=many" target="_blank" rel="noopener">1 200 покупок</a><a id="reference" href="?reference#gallery">Исходный макет</a><button id="reset"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 .8 6"/></svg>Сбросить</button></footer></main>
 <script>
+const variants=['compare','itemFirst','trackingFirst'];
 const groups=[
  ['Обзор','orders','loads','bank'],
  ['Фото','gallery','selected','assign'],
  ['Назначение','ownerCard','ownerChoose','ownerNew'],
+ ['Варианты',...variants],
  ['Грузы','detail','loadSelected','loadMove'],
  ['Приёмка','scan','weight','arrivals'],
  ['Люди','people','payment','personal'],
@@ -81,14 +83,14 @@ const groups=[
  ['Сверка','unmatched','manual','import'],
  ['Ещё','profile','settings','translate']
 ];
-const names={many:'1 200 покупок',customer:'Мои покупки',priceFirst:'С доставкой',waitingPrice:'До взвешивания',nameFirst:'Сначала товар',orders:'Покупки',gallery:'Крупные фото',selected:'Выбор покупок',assign:'Смена получателя',ownerCard:'Получатель в карточке',ownerChoose:'Выбор получателя',ownerNew:'Новый получатель',loads:'Все грузы',bank:'Списания',detail:'Состав груза',loadSelected:'Выбор посылок',loadMove:'Перенос в другой груз',loadMenu:'Управление грузом',picker:'Добавление посылок',delivery:'Доставка',loadReport:'Отчёт участника',scan:'Сканер',weight:'Взвешивание',arrivals:'Прибытие',people:'Пользователи',payment:'Платежи',personal:'Личная страница',product:'Карточка',edit:'Редактор',status:'Статус',manual:'Ручная сверка',profile:'Получатель',settings:'Настройки',unmatched:'Без пары',translate:'Перевод',import:'Импорт заказов'};
+const names={compare:'1 · Цена и статус',itemFirst:'2 · Сначала товар',trackingFirst:'3 · Доставка',many:'1 200 покупок',customer:'Мои покупки',priceFirst:'С доставкой',waitingPrice:'До взвешивания',nameFirst:'Сначала товар',orders:'Покупки',gallery:'Крупные фото',selected:'Выбор покупок',assign:'Смена получателя',ownerCard:'Получатель в карточке',ownerChoose:'Выбор получателя',ownerNew:'Новый получатель',loads:'Все грузы',bank:'Списания',detail:'Состав груза',loadSelected:'Выбор посылок',loadMove:'Перенос в другой груз',loadMenu:'Управление грузом',picker:'Добавление посылок',delivery:'Доставка',loadReport:'Отчёт участника',scan:'Сканер',weight:'Взвешивание',arrivals:'Прибытие',people:'Пользователи',payment:'Платежи',personal:'Личная страница',product:'Карточка',edit:'Редактор',status:'Статус',manual:'Ручная сверка',profile:'Получатель',settings:'Настройки',unmatched:'Без пары',translate:'Перевод',import:'Импорт заказов'};
 const qs=s=>document.querySelector(s),boxes=[],tabs=[],nav=[],params=new URLSearchParams(location.search);
 const button=(selector,t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;qs(selector).append(b);return b};
 let group=0;
 if(params.has('reference')){
  qs('#reference').href='index.html#gallery';qs('#reference').textContent='Открыть текущий дизайн'
 }
-const short={customer:'Покупки',priceFirst:'С доставкой',waitingPrice:'Без веса',nameFirst:'Сначала товар',gallery:'Фото',selected:'Выделение',assign:'Получатель',ownerCard:'Карточка',ownerChoose:'Выбор',ownerNew:'Создание',picker:'Добавление',people:'Список',personal:'Моя страница',manual:'Вручную',import:'Импорт',arrivals:'Прибытие',detail:'Состав',loadSelected:'Выбор',loadMove:'Перенос',loadMenu:'Меню',loadReport:'Отчёт',weight:'Вес',profile:'Профиль'};
+const short={compare:'1 · Цена',itemFirst:'2 · Товар',trackingFirst:'3 · Доставка',customer:'Покупки',priceFirst:'С доставкой',waitingPrice:'Без веса',nameFirst:'Сначала товар',gallery:'Фото',selected:'Выделение',assign:'Получатель',ownerCard:'Карточка',ownerChoose:'Выбор',ownerNew:'Создание',picker:'Добавление',people:'Список',personal:'Моя страница',manual:'Вручную',import:'Импорт',arrivals:'Прибытие',detail:'Состав',loadSelected:'Выбор',loadMove:'Перенос',loadMenu:'Меню',loadReport:'Отчёт',weight:'Вес',profile:'Профиль'};
 function choose(i){
  boxes.forEach((s,k)=>s.classList.toggle('active',k===i));nav.forEach((b,k)=>b.setAttribute('aria-pressed',k===i))
 }
@@ -98,8 +100,8 @@ function singleLink(name){
 function put(i,name){
  const s=boxes[i],sel=s.querySelector('select'),frame=s.querySelector('iframe');
  sel.value=name;frame.title=names[name];nav[i].textContent=short[name]||names[name];
- const live=name==='many'||name.startsWith('owner')||(!params.has('reference')&&
-  ['orders','loads','bank','people','customer','gallery','selected','assign'].includes(name));
+ const live=name==='many'||name.startsWith('owner')||variants.includes(name)||(!params.has('reference')&&
+  ['orders','loads','bank','people','customer','gallery','selected','assign','product','edit','status','translate'].includes(name));
  const url=(live?'live.html':'app.html')+'?screen='+name;
  s.querySelector('a').href=live?url:singleLink(name);
  frame.contentWindow?.location.replace(new URL(url,location.href).href)

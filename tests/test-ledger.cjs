@@ -217,6 +217,9 @@ async function check(engine){
    assert.equal(await el('detailPrice').locator('strong').textContent(),'7,50 BYN');
    assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
    assert.ok(await el('detailPrice').isVisible());
+   const recipient=await el('detailOwner').boundingBox(),picture=await el('detailZoom').boundingBox();
+   assert.ok(recipient.x>picture.x&&recipient.x+recipient.width<picture.x+picture.width&&
+    recipient.y>picture.y+picture.height/2&&recipient.y+recipient.height<picture.y+picture.height);
    if(width<=390){
     assert.ok(await el('numberCopy').evaluate(b=>b.offsetHeight<1.6*parseFloat(getComputedStyle(b).lineHeight)),'wrapped order ID at '+width);
     assert.ok(await dialog.locator('.price-edit summary').evaluate(s=>Math.abs(s.offsetWidth-s.parentElement.clientWidth)<=1),'payment width');
@@ -272,6 +275,9 @@ async function check(engine){
   await cards.first().locator('.photo').tap();await dialog.waitFor();
   await el('detailZoom').locator('span').waitFor();
   assert.ok(await el('detailZoom').isDisabled());
+  await el('detailOwner').tap();
+  await el('ownerSheet').waitFor();
+  await p.goBack();await el('ownerSheet').waitFor({state:'hidden'});
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
   if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/missing-'+engine.name()+'.png'});
   await p.goBack();await dialog.waitFor({state:'hidden'});
@@ -358,6 +364,12 @@ async function check(engine){
    assert.ok(name.x>=picture.x&&name.x+name.width<=picture.x+picture.width&&name.y+name.height<=picture.y+picture.height)
   }
   assert.equal((await coverSize()).height,compact.height);
+  await a.locator('.photo').tap();await dialog.waitFor();
+  assert.equal(await el('detailOwner').getAttribute('title'),owner);
+  const badge=await el('detailOwner').boundingBox(),zoomIcon=await el('detailZoom').locator('svg').boundingBox();
+  assert.ok(badge.x+badge.width<zoomIcon.x);
+  assert.ok(await el('detailOwner').locator('.owner-name').evaluate(n=>n.scrollWidth>n.clientWidth));
+  await close();
   assert.ok(await el('storeStatus').evaluate(node=>node.scrollWidth<=node.clientWidth));
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/owner-'+engine.name()+'.png'});
