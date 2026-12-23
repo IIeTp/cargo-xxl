@@ -19,23 +19,41 @@
   </div>
  </div>
  <div id="loadDetail" hidden>
-  <div class="topline heading-tools load-heading">
+  <div class="topline load-heading">
+   <button id="backLoads" class="load-icon" aria-label="Все грузы" title="Все грузы"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
    <div><h1 id="loadTitle"></h1><p class="dim" id="loadDates"></p></div>
-   <div class="group">
-    <button id="backLoads"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Все грузы</button>
-    <button class="link" id="viewLoadOrders">К покупкам<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+   <button id="manageLoad" class="load-icon" aria-label="Управление грузом" title="Управление грузом" aria-haspopup="dialog" aria-controls="loadMenu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>Управление грузом</span>
+   </button>
+  </div>
+  <dialog id="loadMenu" class="load-sheet" aria-labelledby="loadMenuTitle" closedby="any">
+   <div class="load-sheet-head">
+    <h2 id="loadMenuTitle">Управление грузом</h2>
+    <button id="dismissLoadMenu" type="button" class="load-icon" aria-label="Закрыть меню" autofocus><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
    </div>
-  </div>
-  <div class="box load-content" id="billSummary" hidden></div>
-  <div class="box load-content">
-   <div class="group" id="loadActions"></div>
-   <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels">Добавить посылки</button></div>
-   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery"></div>
-   <p class="dim" id="loadHistory" hidden></p>
-  </div>
- <div class="split">
-  <form class="box" id="shipment">
-   <h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9q5-4 10 0M12 13l2-4"/></svg>Доставка</h2>
+   <div id="loadActions">
+    <button id="viewLoadOrders"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3"/></svg>Покупки груза</button>
+    <button id="checkLoadArrival"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M7 8v8m5-8v8m5-8v8"/></svg>Проверить прибытие</button>
+    <button id="addLoadBill"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Загрузить накладную</button>
+    <button data-load-action="rename"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 5-1L21 7l-4-4L4 16l-1 5Zm11-15 4 4"/></svg>Переименовать</button>
+    <button data-load-action="reopen"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>Открыть заново</button>
+    <button data-load-action="close"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Закрыть груз</button>
+    <button data-load-action="deliver"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Отметить доставленным</button>
+    <button data-load-action="remove"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></svg>Удалить пустой груз</button>
+   </div>
+  </dialog>
+  <button id="editShipment" class="box load-content" aria-haspopup="dialog" aria-controls="deliveryDialog">
+   <span class="delivery-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h1"/><circle cx="7" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Доставка</span>
+   <strong id="shipmentCost"></strong>
+   <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+   <span id="shipmentSummary"></span>
+  </button>
+  <dialog class="load-sheet" id="deliveryDialog" aria-labelledby="deliveryTitle">
+   <div class="load-sheet-head">
+    <h2 id="deliveryTitle">Доставка</h2>
+    <button type="button" class="load-icon" id="dismissDelivery" aria-label="Закрыть доставку" autofocus><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+   </div>
+   <form id="shipment">
    <div class="weights"><div><label for="gross">Общий вес, г</label><input id="gross" inputmode="numeric" required></div>
    <div><label for="tare">Упаковка, г</label><input id="tare" inputmode="numeric" placeholder="Можно позже" aria-describedby="reconcile"></div></div>
    <div id="billWeight" hidden></div>
@@ -47,13 +65,19 @@
    <button id="saveShipment" class="main wide">Сохранить параметры</button>
    <div class="meta" id="rates"></div>
    <div class="feedback"><p role="status" id="paramsHint"></p><p id="reconcile" class="dim"></p></div>
-  </form>
+   </form>
+  </dialog>
+  <div class="box load-content" id="billSummary" hidden></div>
+  <div class="box load-content">
+   <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels" aria-label="Добавить посылки">Добавить<span> посылки</span></button></div>
+   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery"></div>
+   <p class="dim" id="loadHistory" hidden></p>
+  </div>
   <div class="box">
-   <h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 1 0 0 8Zm-7 9a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 7m2 3a6 6 0 0 1 4 6"/></svg>Участники</h2><p class="dim">Личные отчёты по этому грузу.</p>
+   <h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 1 0 0 8Zm-7 9a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 7m2 3a6 6 0 0 1 4 6"/></svg>Участники</h2>
    <div id="people"></div>
    <p class="explain">В личном отчёте видны только покупки получателя, без трек-номеров.</p>
   </div>
- </div>
  </div>
 </section>
 <dialog id="loadDialog" aria-labelledby="loadDialogTitle">

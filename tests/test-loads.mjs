@@ -62,6 +62,10 @@ try{
  assert.equal($('freightPage').hidden,false);
  assert.equal($('unassignedOrders').textContent,'Без груза · 2');
  $('newLoad').onclick();$('loadName').value='Первый';await confirm();
+ $('manageLoad').onclick();assert.ok($('loadMenu').open);
+ assert.ok($('viewLoadOrders').hidden&&$('checkLoadArrival').hidden);
+ assert.ok(!action('Удалить пустой груз').hidden&&action('Закрыть груз').hidden);
+ $('dismissLoadMenu').onclick();
  $('collectParcels').onclick();
  assert.equal($('pickParcels').children.length,2);
  const list=$('pickParcels'),all=$('pickAllParcels'),search=$('parcelQuery');
@@ -89,6 +93,10 @@ try{
  assert.equal($('loadParcels').children.length,1);
  assert.match($('loadStats').textContent,/2 из 2/);
  // Actual payment may be known before the scale gives a packaging weight.
+ assert.ok(!$('viewLoadOrders').hidden&&$('checkLoadArrival').hidden===false);
+ assert.ok(action('Удалить пустой груз').hidden&&!action('Закрыть груз').hidden);
+ assert.equal($('shipmentCost').textContent,'Указать');
+ $('editShipment').onclick();assert.ok($('deliveryDialog').open);
  assert.equal($('tare').hasAttribute('required'),false);
  $('gross').value='50800';$('tare').value='';$('charge').value='650,01';$('localCharge').value='0,00';
  $('shipment').oninput();
@@ -96,6 +104,9 @@ try{
  assert.match($('reconcile').textContent,/вес упаковки/);
  await $('shipment').onsubmit(event);
  assert.equal($('paramsHint').textContent,'');
+ assert.equal($('deliveryDialog').open,false);
+ assert.equal($('shipmentCost').textContent,'650,01 BYN');
+ assert.match($('shipmentSummary').textContent,/Упаковка не указана/);
  const unpriced=await read(),loadId=unpriced.membership[rows[0].id];
  assert.equal(unpriced.loads[loadId].tare,null);
  assert.equal(unpriced.loads[loadId].charge,65001);
@@ -109,6 +120,7 @@ try{
  await $('shipment').onsubmit(event);
  assert.equal($('accountTotal').textContent,'16,50 BYN');
  assert.equal((await read()).loads[loadId].tare,0);
+ assert.match($('shipmentSummary').textContent,/Упаковка 0 г/);
  $('tare').value='';await $('shipment').onsubmit(event);
  assert.equal($('accountTotal').textContent,'15,00 BYN');
  assert.deepEqual((await read()).delivery,{});
@@ -255,10 +267,14 @@ try{
  await mark('delivered');assert.equal($('scannedCount').textContent,'Взвешено 1 из 1');
  await mark('transit');
  console.log('PASS: shared parcel changes, per-load report, balances and restored charges.');
- action('Закрыть груз').onclick();await confirm();
+ $('manageLoad').onclick();action('Закрыть груз').onclick();assert.ok(!$('loadMenu').open);await confirm();
+ assert.ok(action('Закрыть груз').hidden&&!action('Отметить доставленным').hidden);
  assert.equal($('collectParcels').hidden,true);
  action('Отметить доставленным').onclick();await confirm();
  assert.equal($('saveShipment').hidden,true);
+ assert.ok(action('Переименовать').hidden&&action('Отметить доставленным').hidden&&!action('Открыть заново').hidden);
+ assert.ok($('addLoadBill').hidden&&$('checkLoadArrival').hidden);
+ assert.equal($('shipmentCost').textContent,'2,50 BYN');
  $('backLoads').onclick();verifyTabs(true);
  assert.ok($('deliveredList').querySelector('.load-row'));
  $('currentLoads').onclick();verifyTabs(false);

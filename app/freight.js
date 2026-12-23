@@ -210,7 +210,10 @@ $('shipment').onsubmit=async e=>{
  if(!validShipment(next)){$('paramsHint').textContent=next.gross<=next.tare?'Общий вес должен превышать вес упаковки.':'Проверь общий вес и вес упаковки.';return}
  if(net(next)<weighed(members(selectedLoad))){$('paramsHint').textContent='Вес груза меньше веса уже взвешенных товаров.';return}
  const {charge,...shipment}=next;
- if(await submitLoad({shipment,changes:{}},$('paramsHint')))notify((next.tare===null?'Оплата сохранена · ':'Доставка сохранена · ')+byn(charge))
+ if(await submitLoad({shipment,changes:{}},$('paramsHint'))){
+  if(deliveryDialog.open)deliveryDialog.close();
+  notify((next.tare===null?'Оплата сохранена · ':'Доставка сохранена · ')+byn(charge))
+ }
 };
 function assignRow(o){
  o.weightDetails=el('div','meta weight-details');

@@ -68,7 +68,27 @@ function showLoads(id=0,source=null){
 $('backLoads').onclick=()=>showLoads();
 $('manageLoads').onclick=()=>{archive=false;showLoads()};
 $('unassignedOrders').onclick=()=>viewOrders('free');
-$('viewLoadOrders').onclick=()=>viewOrders(String(selectedLoad));
+const loadMenu=$('loadMenu'),deliveryDialog=$('deliveryDialog');
+$('manageLoad').onclick=()=>loadMenu.showModal();
+$('dismissLoadMenu').onclick=()=>loadMenu.close();
+for(const button of $('loadActions').querySelectorAll('button')){
+ button.onclick=()=>{
+  if(button.hidden)return;
+  if(loadMenu.open)loadMenu.close();
+  if(button.id==='viewLoadOrders')viewOrders(String(selectedLoad));
+  else if(button.id==='checkLoadArrival')checkLoad(selectedLoad);
+  else if(button.id==='addLoadBill')chooseBill();
+  else loadDialog(button.dataset.loadAction)
+ }
+}
+$('editShipment').onclick=()=>{
+ refreshForm();
+ renderRates(loads[selectedLoad],members(selectedLoad));
+ deliveryDialog.showModal();
+ deliveryDialog.scrollTop=0
+};
+$('dismissDelivery').onclick=()=>{if(!loadBusy)deliveryDialog.close()};
+deliveryDialog.oncancel=e=>{if(loadBusy)e.preventDefault()};
 function selectLoadList(delivered){
  archive=delivered;
  const rows=$('loadRows'),active=$(archive?'deliveredList':'currentList');
@@ -171,25 +191,22 @@ function renderDetail(l){
  $('loadDates').replaceChildren(el('span','stage '+l.status,stages[l.status]),document.createTextNode(dates.pop()||''));
  $('loadHistory').hidden=!dates.length;
  $('loadHistory').textContent=dates.join(' · ');
- const actions=$('loadActions');actions.replaceChildren();
- const add=(action,title,cls='')=>{
-  const button=el('button',cls,title);button.onclick=()=>loadDialog(action);actions.append(button);return button
- };
- if(!done&&boxes.length){
-  const check=el('button','link','Проверить прибытие');
-  check.onclick=()=>checkLoad(l.id);actions.append(check)
- }
- if(!done&&!l.waybill){
-  const upload=el('button','link','Загрузить накладную');upload.onclick=chooseBill;actions.append(upload)
- }
- if(!done)add('rename','Переименовать');
- if(!open)add('reopen','Открыть заново');
- if(open&&group.length)add('close','Закрыть груз','main');
- if(open&&!group.length)add('remove','Удалить пустой груз');
- if(l.status==='closed')add('deliver','Отметить доставленным','main');
+ const available={rename:!done,reopen:!open,close:open&&group.length,remove:open&&!group.length,deliver:l.status==='closed'};
+ for(const button of $('loadActions').querySelectorAll('[data-load-action]'))button.hidden=!available[button.dataset.loadAction];
+ $('checkLoadArrival').hidden=done||!boxes.length;
+ $('addLoadBill').hidden=done||!!l.waybill;
  $('collectParcels').hidden=!open;$('viewLoadOrders').hidden=!group.length;
+ const paid=configured(l),gross=l.gross??l.waybill?.gross;
+ $('shipmentCost').textContent=paid?byn(l.charge):done?'Нет данных':'Указать';
+ $('shipmentSummary').textContent=paid
+  ?'Вес '+grams(l.gross)+' · '+(l.tare==null?'Упаковка не указана':'Упаковка '+grams(l.tare))
+  :gross?'Вес по накладной · '+grams(gross):'';
  const expected=boxes.filter(g=>billable(g[0]));
- $('loadStats').textContent=(done?'Посылок · '+boxes.length:'Прибыло посылок · '+expected.filter(g=>receiptOf(g[0])).length+' из '+expected.length)+'   /   Взвешено позиций · '+group.filter(weightOf).length+' из '+group.length+'   /   '+grams(weighed(group));
+ const counts=[done?'Посылок '+boxes.length:'Прибыло '+expected.filter(g=>receiptOf(g[0])).length+' из '+expected.length,
+  'Взвешено '+group.filter(weightOf).length+' из '+group.length];
+ const weight=weighed(group);
+ if(weight)counts.push(grams(weight));
+ $('loadStats').textContent=group.length?counts.join(' · '):'';
  const list=$('loadParcels');list.replaceChildren();
  if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
  for(const items of boxes){
@@ -375,7 +392,7 @@ async function submitLoad(request,error){
  if(conflict||pending){
   error.textContent=conflict?'Обнови страницу перед сохранением.':'Дождись сохранения изменений.';return false
  }
- const form=request.shipment?document.querySelector('main'):request.waybill?$('billForm'):loadForm;
+ const form=request.shipment?$('shipment'):request.waybill?$('billForm'):loadForm;
  loadBusy=form.inert=true;error.textContent='Сохраняю…';
  try{
   const result=await fetch(request.shipment?'/api/state':'/api/loads',{method:request.shipment?'PUT':'POST',headers:requestHeaders,

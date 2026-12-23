@@ -101,15 +101,6 @@ async function capture(browser,width){
   for(const [id,key] of [['goBank','ledger'],['goPeople','people'],['goFreight','loads'],['loadRow-1','detail'],['collectParcels','picker']]){
    await p.locator('#'+id).click();
    if(key==='detail'){
-    // Baseline only: the inline action disclosure from the old design preview.
-    await p.evaluate(()=>{
-     const actions=document.getElementById('loadActions'),button=document.createElement('button');
-     button.textContent='Управление грузом';button.id='manageLoad';
-     button.style.cssText='display:flex;align-items:center;width:100%;font-size:16px;padding:12px 16px;margin-bottom:20px';
-     actions.before(button);actions.hidden=true;
-     button.onclick=()=>actions.hidden=!actions.hidden;
-     button.onkeydown=e=>{if(e.key==='Escape')actions.hidden=true}
-    });
     await shot(key,3000);
     const record=()=>p.evaluate(()=>{
      const top=id=>document.getElementById(id).getBoundingClientRect().top;
@@ -124,6 +115,9 @@ async function capture(browser,width){
     await p.waitForTimeout(900);
     const returned=await record();
     fs.writeFileSync(path.join(out,'load-menu-'+width+'.json'),JSON.stringify({closed,opened,returned}));
+    await p.locator('#editShipment').click();
+    await shot('load-delivery');
+    await p.locator('#dismissDelivery').click();
     continue
    }
    await shot(key)
