@@ -6,7 +6,7 @@ const html=path.resolve(__dirname,'../public/index.html');
 const title=i=>'Товар '+String(i).padStart(4,'0');
 function fixture(){
  const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'Тест',status:'open',created:'2026-11-16 11:00:00'}},
-  membership:{},recipients:['Тест'],payments:[],delivery:{},ledger:[],bankLinks:{}};
+  membership:{},recipients:['Тест','Илья','Анна','Мария','Ирина','Вера'],profiles:{'Ирина':'Ира'},payments:[],delivery:{},ledger:[],bankLinks:{}};
  for(let id=2;id<=72;id++)state.loads[id]={...state.loads[1],id,name:'Груз '+id};
  for(let i=0;i<1200;i++){
   const id='261105-'+String(10000000000000+i);
@@ -20,11 +20,15 @@ function fixture(){
 }
 async function run(browser,width){
  const page=await browser.newPage({viewport:{width,height:844}});
- const errors=[],photos=new Set(),counts={width};
+ const errors=[],photos=new Set(),counts={width},writes=[];
  page.setDefaultTimeout(7500);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const req=r.request(),url=new URL(req.url());
+  if(req.method()==='PUT'&&url.origin===origin&&url.pathname==='/api/state'){
+   writes.push(req.postDataJSON());
+   return r.fulfill({json:{version:1+writes.length,delivery:{}}})
+  }
   if(req.method()==='POST'&&url.origin===origin&&url.pathname==='/api/report'){
    const items=Array.from({length:1200},(_,i)=>({title:title(i),qty:1,photo:'sample/'+i+'.png',status:'transit',cost:1816,cny:3990}));
    return r.fulfill({json:{name:'Тест',paid:0,items}})
@@ -58,6 +62,27 @@ async function run(browser,width){
  counts.photos=photos.size;
  assert.ok(counts.photos<48);
  assert.equal(await el('orderCount').textContent(),'Pinduoduo · 1200 из 1200');
+ // The name on the cover opens the shared sheet without opening the product.
+ const owner=i=>card(i).locator('.order-recipient');
+ assert.equal(await cards.locator('select').count(),0);
+ await owner(0).click();await el('ownerSheet').waitFor();
+ assert.equal(await el('ownerCount').textContent(),title(0));
+ assert.ok(await el('orderView').isHidden());
+ assert.equal(await el('ownerList').locator(':checked').inputValue(),'Тест');
+ assert.ok(await el('saveOwner').isDisabled());
+ await el('ownerSearch').fill('ира');
+ const sheetBox=await el('ownerSheet').boundingBox();
+ await el('ownerList').locator('label').last().click();
+ await el('ownerName').fill('Черновик');
+ assert.deepEqual(await el('ownerSheet').boundingBox(),sheetBox);
+ await el('ownerList').getByText('Ира',{exact:true}).click();
+ assert.ok(await el('ownerName').isHidden());
+ await el('ownerList').locator('label').last().click();
+ assert.equal(await el('ownerName').inputValue(),'Черновик');
+ await el('ownerList').getByText('Ира',{exact:true}).click();
+ await el('saveOwner').click();await el('ownerSheet').waitFor({state:'hidden'});
+ assert.deepEqual(writes[0].changes,{'261105-10000000000000':{cost:1816,currency:'BYN',who:'Ирина'}});
+ assert.equal(await owner(0).getAttribute('title'),'Ирина');
  await check(card(0)).click();
  await jump(.5);
  await measure('middle',cards);
@@ -76,6 +101,7 @@ async function run(browser,width){
  assert.equal(await el('hint').textContent(),'Выбрано · 2');
  await jump(0);await card(0).waitFor();
  assert.ok(await check(card(0)).isChecked());
+ assert.equal(await owner(0).getAttribute('title'),'Ирина');
  await el('orderSearch').fill(title(1199));
  assert.equal(await cards.count(),1);
  assert.ok(await check(card(1199)).isChecked());
@@ -84,12 +110,34 @@ async function run(browser,width){
  assert.equal(await el('hint').textContent(),'Выбрано · 1200');
  await jump(1);await card(1199).waitFor();
  assert.ok(await check(card(1199)).isChecked());
+ // At the last row, the toolbar and the main navigation must both stay reachable.
+ const navigation=await page.evaluate(()=>{
+  const rect=q=>document.querySelector(q).getBoundingClientRect(),nav=rect('.shell nav'),bar=rect('#orderBatch');
+  return {top:nav.top,bottom:nav.bottom,barBottom:bar.bottom,lastBottom:Array.from(document.querySelectorAll('#rows .card')).at(-1).getBoundingClientRect().bottom,barTop:bar.top,height:innerHeight}
+ });
+ assert.ok(width<=600?navigation.barBottom<=navigation.top&&Math.abs(navigation.bottom-navigation.height)<1:
+  navigation.top>=0&&navigation.bottom<=110,JSON.stringify(navigation));
+ assert.ok(navigation.lastBottom<=navigation.barTop+1,JSON.stringify(navigation));
  await el('clearOrders').click();
  await card(1199).locator('.photo').scrollIntoViewIfNeeded();
  const y=await page.evaluate(()=>scrollY);
  await card(1199).locator('.photo').click();
  await el('orderView').waitFor();
+ // A nested assignment must return to the same product and survive virtual unmount.
+ await el('detailOwner').click();await el('ownerSheet').waitFor();
+ await el('ownerList').locator('label').last().click();
+ assert.equal(await el('ownerName').inputValue(),'');
+ await el('ownerName').fill('Черновик');
+ await page.goBack();await el('ownerSheet').waitFor({state:'hidden'});
+ assert.ok(await el('orderView').isVisible());
+ assert.equal(writes.length,1);
+ await el('detailOwner').click();
+ await el('ownerList').getByText('Без получателя',{exact:true}).click();
+ await el('saveOwner').click();await el('ownerSheet').waitFor({state:'hidden'});
+ assert.equal(await el('detailOwner').locator('.owner-name').textContent(),'Без получателя');
+ assert.deepEqual(writes[1].changes,{'261105-10000000001199':{cost:1816,currency:'BYN',who:''}});
  await el('nextOrder').click();
+ assert.equal(await el('detailOwner').locator('.owner-name').textContent(),'Ирина');
  assert.equal(await el('detailTitle').textContent(),title(0));
  await page.goBack();await el('orderView').waitFor({state:'hidden'});await settle();
  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<3,'return to list position');

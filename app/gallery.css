@@ -22,30 +22,18 @@
 @media(max-width:820px){
  .split :is(.payment-picks,.arrivals){padding:0;border:0;background:none;box-shadow:none}
 }
-.shipment-end{
- display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;min-height:54px;height:auto
-}
-.shipment-end .parcel-owner{display:flex;align-items:center;gap:6px;min-width:0;font:550 var(--card-badge)/1.35 var(--font-ui)}
-.shipment-end .avatar{position:static;width:22px;height:22px;font-size:11px;flex:none}
 .owner-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.shipment-end .parcel-info{grid-column:1}
 .shipment-end .parcel-info small{margin:0;font-size:var(--card-note);font-variant-numeric:proportional-nums}
-.shipment-end .item-foot{margin:0;padding:0;border:0;grid-column:2;grid-row:1/3;font-size:var(--card-body)}
+.shipment-end .item-foot{margin:0;padding:0;border:0;font-size:var(--card-body)}
 .product-gallery .delivery-icon svg{
  width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round
 }
 .product-gallery :is(.card-content,.card-meta){min-width:0}
-/* The same two-line slot centers short titles in buttons and static labels. */
-.product-gallery .card-name{display:flex;align-items:center;width:100%;height:2lh;min-height:0}
 /* Include the transparent corners of a single-action card in its tap area. */
 .product-gallery button.parcel-card{isolation:isolate}
 .product-gallery button.parcel-card::before{content:'';position:absolute;inset:0;z-index:-1}
 .product-gallery .cardcost strong,.product-gallery .cardcost small{max-width:100%}
 .product-gallery .byn-unit{font-size:var(--card-note);font-weight:655}
-@container(max-width:259px){
- .shipment-end .item-foot{grid-row:2;grid-column:1/-1}
- .shipment-end .parcel-info{grid-row:3;grid-column:1/-1}
-}
 
 /* The admin and the recipient see the same type scale when a product is opened. */
 #orderView,#reportItem{
@@ -72,7 +60,7 @@
 @media(max-width:600px){
  #ordersPage{--body:17px;--note:15px;--gutter:clamp(12px,4.6vw,21px);--corners:16px;padding-bottom:18px}
  #ordersPage:has(#orderBatch:not([hidden])){padding-bottom:158px}
- #ordersPage .order-controls{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,46px);gap:8px 9px;padding:16px 0 10px}
+ #ordersPage .order-controls{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,46px);gap:6px 9px;padding:16px 0 10px}
  #ordersPage :is(.topline,.order-filters,.order-tools,.order-actions){display:contents}
  #ordersPage .topline>div:first-child{grid-area:1/1;align-self:center}
  #ordersTitle{font-size:24px;letter-spacing:-.025em}
@@ -80,13 +68,14 @@
  #ordersPage .topline .group button{flex:none;font-size:16px;padding:0 10px;border-radius:13px;gap:6px;min-width:44px;min-height:44px}
  #ordersPage .topline .group svg{display:block;width:20px;height:20px}
  #orderCount,#openPdf span,#pddOpen span span{display:none}
- #ordersPage .order-search{grid-area:2/1;height:46px;margin-top:6px}
+ #ordersPage :is(.order-search,.order-sort,#toggleFilters){height:46px;margin-top:5px}
+ #ordersPage .order-search{grid-area:2/1}
  #ordersPage #orderSearch{font-size:17px;height:46px;padding-left:40px}
  #ordersPage .order-search svg{display:block;width:19px;height:19px;left:13px}
- #toggleFilters{grid-area:2/2;display:grid;place-items:center;height:46px;padding:0;margin-top:6px}
+ #toggleFilters{grid-area:2/2;display:grid;place-items:center;padding:0}
  #ordersPage #toggleFilters svg{position:static;transform:none;width:20px;height:20px;color:inherit}
  #toggleFilters[aria-expanded=true],#toggleFilters.active{background:var(--tint);border-color:var(--tint-hover);color:var(--accent)}
- #ordersPage .order-sort{grid-area:2/3;width:46px;height:46px;margin-top:6px}
+ #ordersPage .order-sort{grid-area:2/3;width:46px}
  #ordersPage .order-sort button{height:46px}
  #ordersPage .order-sort svg{width:20px;height:20px;left:13px}
  #extraFilters,#manageLoads{display:none}
@@ -95,8 +84,8 @@
  #ordersPage #extraFilters button{font-size:16px}
  #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) #orderStatus{grid-row:3}
  #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) :is(.amount,.order-actions label){grid-row:4}
- #orderStatus{grid-area:5/1/6/-1;gap:0;flex-wrap:nowrap}
- #ordersPage #orderStatus button{font-size:clamp(13px,3.9vw,15px);padding:0 6px;letter-spacing:-.012em}
+ #orderStatus{grid-area:5/1/6/-1;gap:0;flex-wrap:nowrap;justify-content:space-between}
+ #ordersPage #orderStatus button{font-size:clamp(13px,3.9vw,15px);padding:0 clamp(5px,2.1vw,10px);min-height:42px;letter-spacing:-.012em}
  #orderStatus span{display:none}
  #ordersPage .amount,.order-actions label{grid-row:6;align-self:center}
  #ordersPage .amount{grid-column:1/-1;width:auto;display:block;text-align:right;justify-self:end}
@@ -104,130 +93,145 @@
  #ordersPage .amount strong{font-size:18px;line-height:1.25;font-weight:650;letter-spacing:0;font-variant-numeric:proportional-nums}
  #ordersPage .amount small{font-size:13px;line-height:1.35}
  #ordersPage .order-actions label{grid-column:1/-1;justify-self:start;margin:0;font-size:15px;gap:8px}
- #orderBatch{bottom:calc(var(--barH) + 10px)}
+ #orderBatch,#loadBatch{bottom:calc(var(--barH) + 8px)}
 
- /* One phone gallery for purchases, recipient reports and shipment contents. */
  .product-gallery{
   margin-inline:calc(-1 * var(--gallery-inset,var(--gutter)));
   gap:8px 3px
  }
- .product-gallery .parcel-card{
-  --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
- }
- .product-gallery .parcel-card>:is(.photo,.parcel-cover){
-  aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)
- }
- .product-gallery .parcel-card>:is(.photo,.parcel-cover)>img{object-fit:cover}
- .product-gallery .parcel-card .check{width:48px;height:48px}
- .product-gallery .parcel-card .check input::before{border-radius:8px;width:22px;height:22px}
- .product-gallery .parcel-card>.tag,.product-gallery .parcel-cover>:is(.tag,.stage){
-  top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2
- }
- .product-gallery .parcel-card:has(>.check) .tag{max-width:calc(100% - 55px)}
- /* Reserve two title lines and a separate row for the variant, even on narrow phones. */
- .product-gallery .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
- .product-gallery .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
- .product-gallery .cardcost>.goods-price{display:contents}
- .product-gallery .cardcost>.total-price:not(.shipped-price),.product-gallery .cardcost:has(.shipped-price)>.goods-price strong,.product-gallery .shipped-price small{display:none}
- .product-gallery .cardcost .shipped-price{display:flex;align-items:center;gap:5px;order:-1}
- .product-gallery .cardcost strong,.product-gallery .cardcost small{letter-spacing:0;font-variant-numeric:proportional-nums}
- .product-gallery .cardcost strong{line-height:1.28;font-weight:675;color:var(--accent)}
- .product-gallery .cardcost .unknown{line-height:1.5;color:var(--muted)}
- .product-gallery .cardcost small{font-weight:500;line-height:1.38;color:var(--muted);margin-top:3px}
- .product-gallery .shipped-price .delivery-icon{display:inline-flex;color:var(--accent)}
-
- .product-gallery .gallery-name{
-   display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1fr);
-   grid-template-rows:2lh auto;align-items:center;
-   font:600 var(--card-title)/1.24 var(--font-ui);
-   margin:5px 0 0;
- }
- .product-gallery .card-name{
-   font:inherit;
-   letter-spacing:-.014em;
-   padding:0;
-   height:auto;
-   min-height:0;
-   text-wrap:pretty;
-   overflow:hidden;
-   overflow-wrap:anywhere;
- }
- .product-gallery .card-meta{
-   color:var(--muted);
-   font-weight:440;
-   white-space:nowrap;
-   overflow:hidden;
-   text-overflow:ellipsis;
-   display:block;
-   height:auto;
-   min-height:0;
-   line-height:1.45;
-   margin:0;
- }
- .product-gallery .card-china{
-   display:flex;
-   align-self:center;
-   align-items:baseline;
-   flex-wrap:wrap;
-   margin:0;
-   padding:0;
-   gap:0 4px;
-   line-height:1.24;
-   grid-column:1/-1;min-height:42px;align-content:center;
-   letter-spacing:-.01em
- }
- .product-gallery .card-china span::after{content:" ·"}
- .product-gallery .card-china:is([data-stage=waiting],[data-stage=completed]) span::after{content:none}
- .product-gallery .card-china b{font-size:inherit;font-weight:540}
- /* Keep the 44 px tap target over the picture, with a one-line name. */
- #rows .card-end{
-  position:absolute;bottom:calc(100% + 9px);left:9px;
-  margin:0;padding:0;border:0;height:30px;max-width:calc(100% - 18px);width:max-content
- }
- .product-gallery .card-end .avatar{display:none}
- .product-gallery .shipment-end{
-  display:flex;flex-wrap:wrap;position:static;gap:4px 8px;min-height:0;height:auto;
-  padding:7px 0 8px;grid-column:1/-1
- }
- .shipment-end .parcel-info{flex:1 1 auto}
- .product-gallery :is(.load-cost,.ledger-item .ledger-amount){
-  grid-row:1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;
-  margin:0;padding:0;gap:2px 6px;border:0;text-align:left;font-variant-numeric:proportional-nums
- }
- .product-gallery :is(.load-cost,.ledger-item .ledger-amount) b{
-  font-size:var(--card-price);font-weight:675;line-height:1.28;letter-spacing:0
- }
- .product-gallery :is(.load-cost,.ledger-item .ledger-amount) small{
-  margin-top:3px;font-size:var(--card-note);font-weight:500;line-height:1.38;color:var(--muted)
- }
- .product-gallery .load-count{line-height:1.35;margin:8px 0}
  .product-gallery :is(.ledger-unlinked,.ledger-batch,.empty){margin-inline:var(--gutter)}
- #rows .card-end .recipient-picker,.product-gallery .parcel-owner{
-  display:flex;align-items:center;gap:7px;min-width:0;height:30px;min-height:0;
-  background:#fffffff2;color:var(--ink);border-radius:16px;box-shadow:0 1px 5px #361f121f;
-  padding:0 11px;font:580 var(--card-badge)/1.26 var(--font-ui)
+}
+
+/* Purchases, shipment contents and recipient reports share this layout. */
+.product-gallery .parcel-card{
+ --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
+}
+.product-gallery .parcel-card>:is(.photo,.parcel-cover){
+ aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)
+}
+.product-gallery .parcel-card>:is(.photo,.parcel-cover)>img{object-fit:cover}
+.product-gallery .parcel-card .check{width:48px;height:48px}
+.product-gallery .parcel-card .check input::before{border-radius:8px;width:22px;height:22px}
+.product-gallery .parcel-card>.tag,.product-gallery .parcel-cover>:is(.tag,.stage){
+ top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2
+}
+.product-gallery .parcel-card:has(>.check) .tag{max-width:calc(100% - 55px)}
+/* Keep the price first and the recipient anchored to the bottom of the photo. */
+.product-gallery .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
+.product-gallery .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
+.product-gallery .cardcost>.goods-price{display:contents}
+.product-gallery .cardcost>.total-price:not(.shipped-price),.product-gallery .cardcost:has(.shipped-price)>.goods-price strong,.product-gallery .shipped-price small{display:none}
+.product-gallery .cardcost .shipped-price{display:flex;align-items:center;gap:5px;order:-1}
+.product-gallery .cardcost strong,.product-gallery .cardcost small{letter-spacing:0;font-variant-numeric:proportional-nums}
+.product-gallery .cardcost strong{line-height:1.28;font-weight:675;color:var(--accent)}
+.product-gallery .cardcost .unknown{line-height:1.5;color:var(--muted)}
+.product-gallery .cardcost small{font-weight:500;line-height:1.38;color:var(--muted);margin-top:3px}
+.product-gallery .shipped-price .delivery-icon{display:inline-flex;color:var(--accent)}
+
+.product-gallery .gallery-name{
+  display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1fr);
+  font:600 var(--card-title)/1.24 var(--font-ui);
+  margin:5px 0 0;
+}
+.product-gallery .card-name{
+  display:flex;align-items:center;width:100%;text-align:left;border-radius:0;
+  font:inherit;
+  letter-spacing:-.014em;
+  padding:0;
+  height:2lh;
+  min-height:0;
+  text-wrap:pretty;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+}
+.product-gallery .card-meta{
+  color:var(--muted);
+  font-weight:440;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  display:block;
+  height:auto;
+  min-height:0;
+  line-height:1.45;
+  margin:0;
+}
+.product-gallery .card-china{
+  display:flex;
+  align-self:center;
+  align-items:baseline;
+  flex-wrap:wrap;
+  margin:0;
+  padding:0;
+  gap:0 4px;
+  line-height:1.24;
+  grid-column:1/-1;min-height:42px;align-content:center;
+  letter-spacing:-.01em
+}
+.product-gallery .card-china span::after{content:" ·"}
+.product-gallery .card-china:is([data-stage=waiting],[data-stage=completed]) span::after{content:none}
+.product-gallery .card-china b{font-size:inherit;font-weight:540}
+/* Keep the 44 px tap target over the picture, with a one-line name. */
+#rows .card-end{
+ position:absolute;bottom:calc(100% + 9px);left:9px;
+ margin:0;padding:0;border:0;height:30px;max-width:calc(100% - 18px);width:max-content
+}
+.product-gallery .shipment-end{
+ display:flex;flex-wrap:wrap;position:static;gap:4px 8px;min-height:0;height:auto;
+ padding:7px 0 8px;grid-column:1/-1
+}
+.product-gallery .shipment-end .parcel-info{flex:1 1 auto}
+.product-gallery :is(.load-cost,.ledger-item .ledger-amount){
+ grid-row:1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;
+ margin:0;padding:0;gap:2px 6px;border:0;text-align:left;font-variant-numeric:proportional-nums
+}
+.product-gallery :is(.load-cost,.ledger-item .ledger-amount) b{
+ font-size:var(--card-price);font-weight:675;line-height:1.28;letter-spacing:0
+}
+.product-gallery :is(.load-cost,.ledger-item .ledger-amount) small{
+ margin-top:3px;font-size:var(--card-note);font-weight:500;line-height:1.38;color:var(--muted)
+}
+.product-gallery .load-count{line-height:1.35;margin:8px 0}
+.order-recipient,.product-gallery .parcel-owner{
+ display:flex;align-items:center;gap:7px;min-width:0;height:30px;min-height:0;
+ background:#fffffff2;color:var(--ink);border-radius:16px;box-shadow:0 1px 5px #361f121f;
+ padding:0 11px;font:580 var(--card-badge)/1.26 var(--font-ui)
+}
+.order-recipient{position:relative;max-width:100%;border:0}
+.order-recipient::before{content:'';position:absolute;inset:-7px 0}
+.order-recipient:enabled::after{
+ content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);margin-right:1px
+}
+.order-recipient:enabled:hover{color:var(--accent)}
+.order-recipient:disabled{opacity:1}
+#detailOwner{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px)}
+.product-gallery .parcel-owner{
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:absolute;bottom:calc(100% + 9px);left:9px;max-width:calc(100% - 18px);
+ line-height:30px;pointer-events:none
+}
+#rows .card.marked{background:#fffaf6}
+#rows .card.marked::after{z-index:2;pointer-events:none}
+#rows .card .check{z-index:3}
+@container(min-width:246px){
+ .product-gallery .card-content{padding:14px 16px 6px}
+}
+/* On phones, a short title uses just one line. The variant always follows it. */
+@media(max-width:600px){
+ .product-gallery .card-content{padding-block:9px 5px}
+ .product-gallery .gallery-name{display:block;margin-top:4px;font:570 18px/1.23 var(--font-ui)}
+ .product-gallery .card-name{display:block;height:auto;letter-spacing:-.018em}
+ .product-gallery .card-meta{line-height:1.35;margin-top:1px}
+ .product-gallery .card-china{min-height:30px;align-self:end;line-height:1.28;margin-top:1px}
+ .product-gallery .parcel-card>.tag,.product-gallery .parcel-cover>:is(.tag,.stage){font-size:13px;font-weight:555}
+ .product-gallery .shipment-end{padding-block:3px 6px}
+ .order-recipient{gap:6px}
+ /* Align the name with the zoom icon and keep the two touch targets separate. */
+ #detailOwner{
+  left:14px;bottom:14px;max-width:calc(100% - 80px);height:38px;padding-inline:14px;
+  border-radius:var(--radius-pill);font-size:var(--card-body);gap:9px
  }
- #rows .card-end .recipient-picker::before{content:attr(data-owner)}
- #rows .card-end .recipient-picker::before,.product-gallery .parcel-owner{
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
- }
- .product-gallery .parcel-owner{
-  position:absolute;bottom:calc(100% + 9px);left:9px;max-width:calc(100% - 18px);
-  line-height:30px;pointer-events:none
- }
- #rows .card-end .recipient-picker:has(select:enabled)::after{
-  content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
-  transform:translateY(-1px) rotate(45deg);margin-right:1px
- }
- #rows .card-end select{
-  position:absolute;inset:-7px 0 auto;width:100%;height:44px;opacity:0;padding:0;cursor:pointer
- }
- #rows .recipient-picker:has(select:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
- #rows .card-end .recipient-entry{bottom:calc(100% + 8px);width:calc(100cqw - 18px);z-index:2}
- #rows .card-end .more,#rows .card-end>small{display:none}
- #rows .card.marked{background:#fffaf6}
- #rows .card.marked::after{z-index:2;pointer-events:none}
- #rows .card .check,#rows .card:has(.recipient-entry:not([hidden])){z-index:3}
+ #detailOwner::before{inset:-3px 0}
 }
 @media(max-width:385px){
  .product-gallery .card-content{padding-inline:9px}
@@ -238,4 +242,10 @@
  .product-gallery .delivery-icon svg{width:16px;height:16px}
  #ordersPage .topline .group button{font-size:15px;gap:4px;padding-inline:8px}
  .product-gallery .card-content{padding-inline:8px}
+}
+@media(max-width:359px){
+ #ordersPage #orderStatus button{font-size:13px;padding-inline:5px}
+ .product-gallery .cardcost strong{font-size:17px}
+ .product-gallery .cardcost .byn-unit{font-size:13px}
+ .product-gallery .cardcost small{font-size:14px}
 }

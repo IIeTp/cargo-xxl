@@ -33,7 +33,7 @@ function chinaLine(item){
 function ownerLine(name){
  const owner=el('span','parcel-owner');
  owner.title=name;
- owner.append(recipientAvatar(name),el('span','owner-name',name||'Без получателя'));
+ owner.append(el('span','owner-name',name||'Без получателя'));
  return owner
 }
 function parcelAmounts(group){
@@ -130,11 +130,12 @@ function restoreFields(){
  currentOrder.ui.fields.prepend(currentOrder.ui.meta);
  currentOrder.ui.fields.hidden=true;currentOrder.ui.row.append(currentOrder.ui.fields);
  if(!orderGallery.mounted.has(currentOrder))releaseOrderCard(currentOrder);
- $('detailOwner').replaceChildren();currentOrder=null
+ currentOrder=null
 }
 function detailPrice(o){
  const price=$('detailPrice'),hint=$('detailHint'),weight=$('detailWeight');
  price.hidden=hint.hidden=true;
+ detailOwner.hidden=weight.parentElement.hidden=o.amount===null;
  if(o.amount===null)return;
  const cost=valueOfOrder(o),charge=freight(o),g=weightOf(o);
  const total=chargedTotal(o,charge);
@@ -147,7 +148,7 @@ function detailPrice(o){
  price.classList.toggle('unknown',sum===null);
  weight.textContent=g?grams(g):'Нет данных';
  weight.classList.toggle('absent',!g);
- recipientAvatar(whoKey(o),$('detailAvatar'));
+ setOrderRecipient(detailOwner,o);
  if(!billable(o))return;
  hint.hidden=false;
  hint.classList.toggle('final',total!==null);
@@ -185,18 +186,14 @@ function updateOrderText(o,title,variant){
  name.title=name.firstElementChild.textContent=title;
  o.ui.row.querySelector('.card-meta').textContent=galleryCaption(o);
  o.ui.row.querySelector('.photo').setAttribute('aria-label','Открыть карточку · '+title);
- o.ui.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);
  o.ui.input.setAttribute('aria-label','Выбрать · '+title);
  o.ui.costInput.setAttribute('aria-label','Цена BYN · '+title);
- for(const box of [o.ui.recipient.box,$('detailOwner')]){
-  box.querySelector('select').setAttribute('aria-label','Получатель · '+title);
-  box.querySelector('input').setAttribute('aria-label','Новое имя · Получатель · '+title)
- }
+ setOrderRecipient(o.ui.recipient,o);
  $('detailTitle').textContent=title;
  $('detailVariant').textContent=o.caption;
  $('detailZoom').querySelector('img').alt=title;
  labelParcel(o.ui.badge,o);update();refreshDetailStatus(o);refreshStatement();
- renderPeople();renderLoads();refreshArrivalScope()
+ renderPeople();renderLoads();renderArrivals()
 }
 function showOrder(o,list=null,restoring=false){
  // Firefox may restore a different scroll position when leaving a nested photo.
@@ -222,12 +219,7 @@ function showOrder(o,list=null,restoring=false){
  refreshDetailStatus(o);
  detailPrice(o);previewPhoto(o);
  $('detailZoom').onclick=()=>zoomOrder(o);
- if(o.ui.recipient){
-  renderWeightDetails(o);
-  const picker=recipientPicker('Получатель · '+o.title,whoKey(o),o.ui.changeOwner);
-  picker.box.querySelector('select').disabled=delivered(o);
-  $('detailOwner').append(picker.box)
- }
+ if(o.ui.recipient)renderWeightDetails(o);
  $('detailFields').append(o.ui.fields);o.ui.fields.hidden=false;
  orderView.scrollTop=$('detailContent').scrollTop=0;
  openPanel(orderView,restoring)
@@ -263,14 +255,13 @@ const orderGallery=createGallery(grid,orderCard,{release:o=>{
  if(o!==currentOrder)releaseOrderCard(o)
 }});
 function releaseOrderCard(o){
- o.pendingName=o.ui.recipient?.draft();
  o.ui=null
 }
 function orderCard(o){
  if(o.ui)return o.ui.row;
  o.ui={};
  const {card:r,body,check}=parcelCard([o],{
-  kind:'card',open:()=>showOrder(o),ignore:'.recipient-picker,button.tag',
+  kind:'card',open:()=>showOrder(o),ignore:'.order-recipient,button.tag',
   select:{change:checked=>{o.selected=checked;updateOrderSelection()}}
  });
  o.ui.row=r;o.ui.input=check;
@@ -282,10 +273,7 @@ function orderCard(o){
  }
  const caption=productCaption(o.title,galleryCaption(o),{action:true});
  o.ui.prices=productPrices(o.amount,{block:true,unknown:'—'});
- const more=el('button','more','›');
- more.setAttribute('aria-label','Открыть · '+o.title);
- o.ui.end=el('div','card-end');o.ui.end.append(more);
- if(o.amount===null)o.ui.end.prepend(el('small','','Отменён'));
+ o.ui.end=el('div','card-end');
  body.append(caption,chinaLine(o),o.ui.prices,o.ui.end);
  const fields=el('div','order-fields');o.ui.fields=fields;fields.hidden=true;
  if((!initialState.account||o.amount===null)&&(o.title!==o.original||o.variant!==o.sku)){

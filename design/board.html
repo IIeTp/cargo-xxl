@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cargo XXL · Экраны приложения</title>
+<style>
+@font-face{font-family:Adwaita;src:url(data:font/woff2;base64,UIFONT) format('woff2');font-weight:100 900;font-display:swap}
+:root{--accent:#953f19;--neutral:#6d625a;--bg:#f4f1ed;--rule:#e3ddd5;--w:390px;--h:844px;--gap:clamp(14px,1.9vw,24px)}
+*{box-sizing:border-box}
+body{margin:0;color:#292724;background:var(--bg);font:450 16px/1.45 Adwaita,system-ui,sans-serif}
+main{width:min(calc(3 * var(--w) + 2 * var(--gap)),calc(100% - 40px));margin:auto;padding:clamp(16px,3.8vh,52px) 0}
+header,footer,.switch,button,nav,.examples,.preview,.sub,h1,.device{display:flex;align-items:center}
+header,footer,.device{justify-content:space-between}
+header{margin-bottom:20px;gap:12px}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,2.1vw,32px);font-weight:680;letter-spacing:-.043em;line-height:1.16;gap:11px}
+h1{flex-shrink:0}h1 svg{width:37px;height:37px}
+button,select,.device a{color:inherit;font:580 15px/1.25 Adwaita,sans-serif;gap:6px;border:0;background:none;margin:0;padding:7px 0;cursor:pointer;justify-content:center}
+.switch,.preview{gap:4px;padding:4px;background:white;border-radius:15px;border:1px solid var(--rule)}
+.switch button{border-radius:11px;padding:10px 6px;color:var(--neutral);white-space:nowrap}
+.switch button:hover,footer button:hover,.device a:hover,.device select:hover{color:var(--accent)}
+.switch button[aria-pressed=true]{color:white;background:var(--accent)}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+section{min-width:0}
+.device{margin:0 2px 8px;gap:8px}
+.device select{min-width:0;font:630 18px/1.2 Adwaita,sans-serif;letter-spacing:-.022em;padding-right:2px;max-width:90%;width:auto;field-sizing:content}
+.device a{display:flex;width:34px;height:34px;border-radius:10px;justify-content:center;align-items:center;color:var(--neutral)}
+.device a:hover{background:#fff}
+iframe{display:block;width:100%;height:clamp(580px,calc(100dvh - 211px),var(--h));background:white;border:0;border-radius:24px;box-shadow:0 9px 24px #49311a0a,0 0 0 1px #462c1825}
+footer{padding:18px 3px 0;gap:14px;color:var(--neutral);font-size:14px}
+footer a{color:var(--accent);font-weight:550;text-underline-offset:3px}footer button{padding:5px 0;white-space:nowrap;color:var(--accent);font-size:14px}
+.examples{gap:12px;min-width:0}
+.examples select{background:#fff;border:1px solid var(--rule);border-radius:14px;padding-inline:12px;color:var(--neutral);height:46px}
+nav{display:none}
+@media(min-width:1051px) and (max-height:940px){
+ main{padding-block:14px}header{margin-bottom:9px}footer{padding-top:10px}
+ iframe{height:clamp(570px,calc(100dvh - 165px),var(--h))}
+}
+@media(max-width:1050px){
+ main{width:100%;max-width:max(490px,var(--w));padding:12px 0}
+ header{flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px}
+ h1{display:none}
+ .examples,.switch{overflow:auto;scrollbar-width:none}
+ .examples select{display:none}
+ .switch{margin:auto;min-width:0;max-width:100%;scroll-padding-inline:6px}
+ .switch button{padding:10px 12px}
+ .board{display:block}
+ section:not(.active){display:none}
+ section{margin:auto;max-width:var(--w)}
+ .device{display:none}
+ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:7px 0 12px;border-bottom:1px solid #dfd6ce}
+ nav button{line-height:1.25;min-width:0;padding-inline:4px;overflow-wrap:normal;hyphens:auto;border-bottom:2px solid transparent;padding:8px 0 10px;color:var(--neutral);font-size:14px}
+ nav [aria-pressed=true]{border-bottom-color:var(--accent);color:var(--accent)}
+ footer{font-size:13px;gap:8px;padding:12px}
+ iframe{height:clamp(580px,calc(100dvh - 130px),844px)}
+}
+@media(max-width:480px){section{max-width:none}iframe{border-radius:0}.switch{border-radius:0}.examples{justify-content:flex-start}}
+
+.switch{overflow-x:auto;scrollbar-width:none}
+.switch button{flex:none}
+body.single main{max-width:min(100%,var(--w));width:100%;padding-block:26px}
+body.single :is(header,nav,footer,.device a),body.single section:not(.active){display:none}
+body.single .board,body.single .device{display:block}
+body.single iframe{height:min(calc(100dvh - 106px),var(--h))}
+@media(max-width:600px){
+ body.single main{padding:0;max-width:100%}
+ body.single .device{display:none}
+ body.single section{max-width:100%}
+ body.single iframe{height:100dvh;border-radius:0}
+}
+</style>
+<main><header><h1>BRANDSVGCargo XXL</h1><div class="examples"><div class="switch" aria-label="Группа экранов"></div><select id="deviceSize" aria-label="Ширина телефона"><option>320 px</option><option selected>390 px</option><option>430 px</option></select></div></header>
+<nav aria-label="Выбор экрана"></nav><div class="board"></div>
+<footer><a href="live.html?screen=many" target="_blank" rel="noopener">1 200 покупок</a><a id="reference" href="?reference#gallery">Исходный макет</a><button id="reset"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 .8 6"/></svg>Сбросить</button></footer></main>
+<script>
+const variants=['compare','itemFirst','trackingFirst'];
+const groups=[
+ ['Обзор','orders','loads','bank'],
+ ['Фото','gallery','selected','assign'],
+ ['Назначение','ownerCard','ownerChoose','ownerNew'],
+ ['Варианты',...variants],
+ ['Грузы','detail','loadSelected','loadMove'],
+ ['Приёмка','scan','weight','arrivals'],
+ ['Люди','people','payment','personal'],
+ ['Получатель','customer','priceFirst','waitingPrice'],
+ ['Карточка','product','edit','status'],
+ ['Сверка','unmatched','manual','import'],
+ ['Ещё','profile','settings','translate']
+];
+const names={compare:'1 · Цена и статус',itemFirst:'2 · Сначала товар',trackingFirst:'3 · Доставка',many:'1 200 покупок',customer:'Мои покупки',priceFirst:'С доставкой',waitingPrice:'До взвешивания',nameFirst:'Сначала товар',orders:'Покупки',gallery:'Крупные фото',selected:'Выбор покупок',assign:'Смена получателя',ownerCard:'Получатель в карточке',ownerChoose:'Выбор получателя',ownerNew:'Новый получатель',loads:'Все грузы',bank:'Списания',detail:'Состав груза',loadSelected:'Выбор посылок',loadMove:'Перенос в другой груз',loadMenu:'Управление грузом',picker:'Добавление посылок',delivery:'Доставка',loadReport:'Отчёт участника',scan:'Сканер',weight:'Взвешивание',arrivals:'Прибытие',people:'Пользователи',payment:'Платежи',personal:'Личная страница',product:'Карточка',edit:'Редактор',status:'Статус',manual:'Ручная сверка',profile:'Получатель',settings:'Настройки',unmatched:'Без пары',translate:'Перевод',import:'Импорт заказов'};
+const qs=s=>document.querySelector(s),boxes=[],tabs=[],nav=[],params=new URLSearchParams(location.search);
+const button=(selector,t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;qs(selector).append(b);return b};
+let group=0;
+if(params.has('reference')){
+ qs('#reference').href='index.html#gallery';qs('#reference').textContent='Открыть текущий дизайн'
+}
+const short={compare:'1 · Цена',itemFirst:'2 · Товар',trackingFirst:'3 · Доставка',customer:'Покупки',priceFirst:'С доставкой',waitingPrice:'Без веса',nameFirst:'Сначала товар',gallery:'Фото',selected:'Выделение',assign:'Получатель',ownerCard:'Карточка',ownerChoose:'Выбор',ownerNew:'Создание',picker:'Добавление',people:'Список',personal:'Моя страница',manual:'Вручную',import:'Импорт',arrivals:'Прибытие',detail:'Состав',loadSelected:'Выбор',loadMove:'Перенос',loadMenu:'Меню',loadReport:'Отчёт',weight:'Вес',profile:'Профиль'};
+function choose(i){
+ boxes.forEach((s,k)=>s.classList.toggle('active',k===i));nav.forEach((b,k)=>b.setAttribute('aria-pressed',k===i))
+}
+function singleLink(name){
+ return 'index.html?single='+name+'&size='+parseInt(qs('#deviceSize').value)+(params.has('reference')?'&reference':'')
+}
+function put(i,name){
+ const s=boxes[i],sel=s.querySelector('select'),frame=s.querySelector('iframe');
+ sel.value=name;frame.title=names[name];nav[i].textContent=short[name]||names[name];
+ const live=name==='many'||name.startsWith('owner')||variants.includes(name)||(!params.has('reference')&&
+  ['orders','loads','bank','people','customer','gallery','selected','assign','product','edit','status','translate','scan','weight','arrivals'].includes(name));
+ const url=(live?'live.html':'app.html')+'?screen='+name;
+ s.querySelector('a').href=live?url:singleLink(name);
+ frame.contentWindow?.location.replace(new URL(url,location.href).href)
+}
+function render(n){
+ group=n;tabs.forEach((b,i)=>b.setAttribute('aria-pressed',n===i));choose(groups[n][1]==='ownerCard'?1:0);
+ if(tabs[n].parentElement.scrollWidth>tabs[n].parentElement.clientWidth)tabs[n].scrollIntoView({block:'nearest',inline:'nearest'});
+ groups[n].slice(1).forEach((key,i)=>put(i,key));
+ history.replaceState(null,'','#'+groups[n][1])
+}
+for(let i=0;i<3;i++){
+ const section=document.createElement('section');
+ section.innerHTML='<div class="device"><select aria-label="Экран '+(i+1)+'">'+Object.entries(names).map(([v,s])=>'<option value="'+v+'">'+s+'</option>').join('')+'</select><a target="_blank" rel="noopener" title="Открыть отдельно" aria-label="Открыть отдельно"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-9 9M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a></div><iframe allow="camera \'none\';microphone \'none\'"></iframe>';
+ qs('.board').append(section);boxes.push(section);nav.push(button('nav','',()=>choose(i)));
+ section.querySelector('select').onchange=e=>put(i,e.target.value)
+}
+groups.forEach(([label],n)=>tabs.push(button('.switch',label,()=>render(n))));
+function setSize(w){qs('#deviceSize').value=w+' px';document.documentElement.style.setProperty('--w',w+'px');document.documentElement.style.setProperty('--h',(w===320?690:w===390?844:918)+'px')};
+qs('#deviceSize').onchange=e=>{setSize(parseInt(e.target.value));boxes.forEach(s=>{const link=s.querySelector('a');if(link.href.includes('single='))link.href=singleLink(s.querySelector('select').value)})};
+qs('#reset').onclick=()=>render(group);
+const openGroup=()=>render(Math.max(0,groups.findIndex(a=>a[1]===location.hash.slice(1))));
+if(Object.hasOwn(names,params.get('single'))){
+ document.body.classList.add('single');
+ const w=Number(params.get('size'));
+ setSize([320,390,430].includes(w)?w:390);
+ choose(0);put(0,params.get('single'))
+}else{
+ window.addEventListener('hashchange',openGroup);openGroup();
+}
+</script></html>

@@ -16,7 +16,7 @@
 #scanEvent[data-kind=missing],#scanEvent[data-kind=error]{color:var(--alert);background:var(--alert-soft)}
 #scanEvent[data-kind=repeat],#scanEvent[data-kind=delivered],#scanEvent[data-kind=notice]{color:var(--warning);background:var(--warning-soft)}
 #retryArrival{margin-top:8px}
-#arrivalScope{margin:14px 0 18px;text-overflow:ellipsis}
+.arrivals .receipt-title{margin-bottom:14px}
 #arrivalCount{font-size:17px}
 #leftCount{color:var(--muted)}
 .arrival-tabs{width:100%;margin-bottom:6px}
@@ -44,7 +44,6 @@ small.arrival-mark{color:var(--ok);font-weight:550}
  #scanPage .scanbox{padding-top:12px}
 }
 @media(max-width:820px){
- .scanbox #arrivalScope{margin:0 0 10px}
  .scanbox .shipstrip{margin-bottom:10px}
  .arrivals .receipt-title{margin-bottom:12px}
 }

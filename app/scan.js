@@ -60,7 +60,7 @@ function stop(){
 function switchPage(page){
  if(!$(page.toLowerCase()+'Page').hidden)return;
  stop();$('scanHint').textContent=helpText;
- if(page==='Scan'&&flowMode)refreshArrivalScope();
+ if(page==='Scan'&&flowMode)renderArrivals();
  if(page==='Scan'&&!flowMode&&$('result').querySelector('.parcel-header'))lookup($('track').value,{reveal:false});
  if(page==='Freight'){renderLoads();refreshForm()}
  for(const id of ['Scan','Orders','People','Freight','Bank']){
@@ -79,9 +79,11 @@ function switchPage(page){
 }
 for(const id of ['Scan','Orders','People','Freight','Bank'])$('go'+id).onclick=()=>switchPage(id);
 const normal=code=>String(code||'').normalize('NFKC').toUpperCase().replace(/[\s-]/g,'');
-const tracks=new Map();
+const tracks=new Map(),cancelledTracks=new Map();
 for(const o of orders){
- const key=normal(o.tracking);if(!key||o.amount===null)continue;
+ const key=normal(o.tracking);if(!key)continue;
+ // Only use a cancelled import as a fallback when no paid order owns this code.
+ if(o.amount===null){cancelledTracks.set(key,o);continue}
  if(!tracks.has(key))tracks.set(key,[]);
  tracks.get(key).push(o);
 }

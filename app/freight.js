@@ -150,15 +150,10 @@ function refreshLogistics(reprice=true){
   if(o.ui)refreshOrderCard(o);
   if(o.updateCost&&o.costBox.isConnected)o.updateCost()
  }
- refreshOrderPeople();update();renderPeople();renderLoads();refreshArrivalScope()
+ refreshOrderPeople();update();renderPeople();renderLoads();renderArrivals()
 }
 function refreshOrderCard(o){
-  const name=whoKey(o);
-  o.ui.recipient.set(name);showReceipt(o);
-  recipientAvatar(name,o.ui.avatar);
-  o.ui.recipient.box.dataset.owner=name||'Без получателя';
-  const picker=o.ui.recipient.box.querySelector('select');
-  picker.disabled=delivered(o);picker.title=name||'Выбрать получателя';
+  setOrderRecipient(o.ui.recipient,o);showReceipt(o);
   o.ui.loadButton.textContent=loadFor(o)?loadName(loadFor(o)):'+ В сборный груз';
   o.ui.loadButton.hidden=refunded(o)&&!loadFor(o);
   o.ui.loadButton.className='order-load '+(loadFor(o)?.status||'free');
@@ -212,15 +207,8 @@ function assignRow(o){
  o.ui.arrival=el('small','arrival-mark');
  o.ui.meta.append(o.ui.loadButton,o.ui.arrival);
  const cl=el('label','','Цена, BYN'),p=el('input');
- o.ui.changeOwner=name=>{
-  if(name===whoKey(o))return;
-  info(o).who=name;persist();refreshLogistics()
- };
- o.ui.recipient=recipientPicker('Получатель · '+o.title,whoKey(o),o.ui.changeOwner);
- o.ui.recipient.restore(o.pendingName);
- o.ui.avatar=recipientAvatar(whoKey(o));
- o.ui.recipient.box.prepend(o.ui.avatar);
- o.ui.end.prepend(o.ui.recipient.box);
+ o.ui.recipient=orderRecipient(()=>openRecipients(o));
+ o.ui.end.prepend(o.ui.recipient);
  p.type='text';p.inputMode='decimal';p.autocomplete='off';p.placeholder='—';p.maxLength=14;p.setAttribute('aria-label','Цена BYN · '+o.title);
  cl.append(p);
  const priceDetails=el('details','price-edit');

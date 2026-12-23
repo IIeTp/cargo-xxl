@@ -2,7 +2,7 @@
 const arrivals=new Map(Object.entries(initialState.arrivals||{}));
 const receiptOf=o=>arrivals.get(parcelKey(o));
 const unknownTracks=new Map();
-let flowMode=false,arrivalScope='active',receiptTab='Waiting',listLimit=40;
+let flowMode=false,receiptTab='Waiting',listLimit=40;
 let audioContext=null,cueBuffers=null,currentCue=null,soundOn=true,scanningReceipt=false;
 // Hertz, offset and duration in seconds. Keep both notes of the descending
 // alert above the bass range, even on a small phone speaker.
@@ -80,7 +80,7 @@ for(const button of $('testTones').querySelectorAll('button')){
  }
 }
 
-// Keep the same scope and progress just above the viewfinder on a phone.
+// Keep progress just above the viewfinder on a phone.
 const compactScan=window.matchMedia?.('(max-width:820px)');
 function placeSummary(){
  const target=compactScan?.matches?$('cameraView'):$('arrivalTabs');
@@ -99,31 +99,23 @@ function setScanMode(flow){
  $('scanEvent').hidden=true;$('scanHint').textContent=helpText;
  $('track').value='';$('enterTrack').textContent=flow?'Отметить':'Найти';
  $('liveText').textContent=flow?'Начать сканирование':'Сканировать камерой';
- initial();if(flow)refreshArrivalScope();
+ initial();if(flow)renderArrivals();
  if(typeof history!=='undefined'&&!document.querySelector('main').hasAttribute('inert')){
   history.replaceState(null,'',flow?'/#arrivals':'/')
  }
 }
 $('flowMode').onclick=()=>setScanMode(true);
 $('weighMode').onclick=()=>setScanMode(false);
-function checkLoad(id){
- arrivalScope=String(id);receiptTab='Waiting';listLimit=40;
- switchPage('Scan');setScanMode(true);refreshArrivalScope()
+function openArrivalScanner(){
+ receiptTab='Waiting';listLimit=40;
+ switchPage('Scan');setScanMode(true)
 }
-function refreshArrivalScope(){
- if(!flowMode)return;
- if(arrivalScope!=='active'&&arrivalScope!=='0'&&(!loads[arrivalScope]||loads[arrivalScope].status==='delivered'))arrivalScope='active';
- const opts=[['active','Все актуальные посылки'],['0','Без груза'],...sortedLoads().filter(l=>l.status!=='delivered').map(l=>[l.id,loadName(l)])];
- $('arrivalScope').replaceChildren(...opts.map(([id,label])=>optionFor(id,label,arrivalScope)));
- renderArrivals()
-}
-$('arrivalScope').onchange=()=>{
- arrivalScope=$('arrivalScope').value;receiptTab='Waiting';listLimit=40;renderArrivals()
-};
 const receiptTabs=['Waiting','Received','Unknown'];
 for(const name of receiptTabs)$('show'+name).onclick=()=>{receiptTab=name;listLimit=40;renderArrivals()};
 function overview(){
- const grouped=parcels((arrivalScope==='active'?actual:members(Number(arrivalScope))).filter(o=>!delivered(o)&&billable(o)));
+ // The progress counter excludes archived and cancelled parcels. Their tracks
+ // are still recognised by the scanner without reopening them.
+ const grouped=parcels(actual.filter(o=>!delivered(o)&&billable(o)));
  const received=[],waiting=[];
  for(const items of grouped)(receiptOf(items[0])?received:waiting).push(items);
  return {grouped,received,waiting}
@@ -135,13 +127,12 @@ function renderArrivals(){
  if(!flowMode)return;
  const {grouped,received,waiting}=overview(),total=grouped.length,got=received.length;
  const noCode=waiting.filter(row=>!normal(row[0].tracking)).length;
- const scopeLabel=arrivalScope==='active'?'':'Сканирование отмечает и посылки из других грузов. ';
  $('arrivalCount').textContent='Прибыло '+got+' из '+total;
  if(camera.open)cameraTitle();
  $('leftCount').textContent=total&&!waiting.length?'Всё на месте':'Осталось · '+waiting.length;
  $('arrivalBar').max=total||1;$('arrivalBar').value=got;
  $('arrivalNote').textContent=receiptTab==='Unknown'?'Эти треки не засчитаны. Список хранится до обновления страницы.':
-  scopeLabel+(noCode?'Без трека · '+noCode+'. Обнови данные из Pinduoduo, чтобы их отсканировать.':'Один трек считается одной посылкой.');
+  noCode?'Без трека · '+noCode+'. Обнови данные из Pinduoduo, чтобы их отсканировать.':'Один трек считается одной посылкой.';
  for(const [i,name] of receiptTabs.entries()){
   const b=$('show'+name);b.setAttribute('aria-pressed',String(receiptTab===name));
   b.textContent=['Ожидаются','Прибыли','Не найдены'][i]+' · '+[waiting.length,got,unknownTracks.size][i]
@@ -219,7 +210,8 @@ async function recordScan(raw,undoId=0){
  scanningReceipt=true;
  $('enterTrack').disabled=true;
  try{
-  let data={kind:'missing'};
+  const cancelled=continuous&&!items.length&&cancelledTracks.get(key);
+  let data=cancelled?{kind:'inactive',status:'cancelled'}:{kind:'missing'};
   if(items.length){
    const request={tracking:key,action:undoId?'undo':'arrive',id:undoId};
    const r=await fetch('/api/arrivals',{method:'POST',headers:requestHeaders,body:JSON.stringify(request),cache:'no-store',signal:AbortSignal.timeout(6000)});
@@ -227,11 +219,13 @@ async function recordScan(raw,undoId=0){
    data=await r.json()
   }
   const {kind,receipt}=data;
+  const o=items.find(activeParcel)||items[0]||cancelled;
+  const detail=o?[loadFor(o)?.name||'Без груза',o.title,items.length>1?'Позиций · '+items.length:''].filter(Boolean).join(' · '):'';
   if(kind==='inactive'){
    if(token!==epoch)return;
    const label=parcelLabels[data.status]||'В архиве';
    if(!continuous)message(label,key+' · Изменить статус можно в покупках.');
-   scanFeedback('repeat',label,key,'Статус сохранён. Для изменения открой покупку.');
+   scanFeedback('repeat',label,key,continuous?detail:'Статус сохранён. Для изменения открой покупку.');
    playTone('repeat');return
   }
   if(kind==='new'||kind==='repeat'){
@@ -245,13 +239,9 @@ async function recordScan(raw,undoId=0){
   if(kind==='undone'){scanFeedback('notice','Отметка снята',key);return}
   const missing=kind==='missing',archived=kind==='delivered';
   const label=missing?'Трек не найден':archived?'Уже доставлена':kind==='repeat'?'Уже отмечена':'Посылка прибыла';
-  const o=items.find(item=>!delivered(item))||items[0],l=o&&loadFor(o);
-  const other=continuous&&arrivalScope!=='active'&&String(l?.id||0)!==arrivalScope;
-  const detail=missing?'Проверь номер или обнови покупки.':
-    [other?'Вне выбранной группы':'',l?.name||'Без груза',o?.title,items.length>1?'Позиций · '+items.length:''].filter(Boolean).join(' · ');
   if(!continuous&&!missing)lookup(key,{scanned:true});
   if(!continuous&&missing)message('Трек не найден',key+' · Проверь номер или обнови покупки.');
-  scanFeedback(kind,label,key,detail);
+  scanFeedback(kind,label,key,missing?'Проверь номер или обнови покупки.':detail);
   playTone(archived?'repeat':kind)
  }catch(e){
   if(token!==epoch){notify('Не удалось подтвердить отметку · '+key);return}

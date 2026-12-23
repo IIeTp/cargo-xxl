@@ -94,6 +94,20 @@ try{
  assert.match($('loadStats').textContent,/2 из 2/);
  // Actual payment may be known before the scale gives a packaging weight.
  assert.ok(!$('viewLoadOrders').hidden&&$('checkLoadArrival').hidden===false);
+ // A shortcut inside one load must not limit the scanner to its members.
+ $('manageLoad').onclick();$('checkLoadArrival').onclick();
+ assert.equal($('arrivalScope'),null);
+ assert.equal($('flowPanel').hidden,false);
+ assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
+ $('track').value='yt-000 002';await $('searchBox').onsubmit(event);
+ assert.equal($('eventKind').textContent,'Посылка прибыла');
+ assert.match($('eventDetail').textContent,/^Без груза · Товар 2/);
+ assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ $('showReceived').onclick();
+ const undoExternal=$('arrivalList').querySelector('.undo-arrival');
+ await undoExternal.onclick();await undoExternal.onclick();
+ assert.deepEqual((await read()).arrivals,{});
+ $('weighMode').onclick();$('goFreight').onclick();
  assert.ok(action('Удалить пустой груз').hidden&&!action('Закрыть груз').hidden);
  assert.equal($('shipmentCost').textContent,'Указать');
  $('editShipment').onclick();assert.ok($('deliveryDialog').open);
@@ -278,6 +292,13 @@ try{
  assert.equal($('saveShipment').hidden,true);
  assert.ok(action('Переименовать').hidden&&action('Отметить доставленным').hidden&&!action('Открыть заново').hidden);
  assert.ok($('addLoadBill').hidden&&$('checkLoadArrival').hidden);
+ const archived=await read();
+ $('goScan').onclick();$('flowMode').onclick();
+ $('track').value='YT000001';await $('searchBox').onsubmit(event);
+ assert.equal($('eventKind').textContent,'Уже доставлена');
+ assert.equal($('showUnknown').textContent,'Не найдены · 0');
+ assert.deepEqual(await read(),archived);
+ $('weighMode').onclick();$('goFreight').onclick();
  assert.equal($('shipmentCost').textContent,'2,50 BYN');
  $('backLoads').onclick();verifyTabs(true);
  assert.ok($('deliveredList').querySelector('.load-row'));
@@ -318,7 +339,7 @@ try{
  const beforeOwner=await read();
  const assign=async name=>{
   selectGroup();
-  const options=[...$('ownerList').querySelectorAll('input')];
+  const options=[...$('ownerList').querySelectorAll('input[type=radio]')];
   const radio=options.find(node=>node.value===name)||options.at(-1);
   radio.checked=true;radio.onchange();
   if(!$('ownerName').hidden){$('ownerName').value=name;$('ownerName').oninput()}
