@@ -138,12 +138,25 @@ async function run(browser,width){
  const imports=el('pddRows').locator('.pdd-row');
  await imports.first().waitFor();await measure('import',imports);
  const input=i=>el('pddRows').getByLabel('Название товара '+rows[i].id);
- await input(0).fill('Ручная правка');
  const panel=width===390?el('pddDialog'):el('pddRows');
- await panel.evaluate(n=>n.scrollTop=n.scrollHeight);
- await input(99).waitFor();assert.equal(await input(0).count(),0);
- await panel.evaluate(n=>n.scrollTop=0);await input(0).waitFor();
- assert.equal(await input(0).inputValue(),'Ручная правка');
+ for(let i=1;i<=3;i++){
+  const draft='Ручная правка '+i;
+  await input(0).fill(draft);
+  // Let the browser finish scrolling the caret into view. Leave the input focused.
+  await settle();
+  await panel.evaluate(n=>n.scrollTop=n.scrollHeight);
+  try{await input(99).waitFor()}
+  catch(error){
+   console.error('Import scroll',await panel.evaluate(n=>({
+    top:n.scrollTop,height:n.clientHeight,total:n.scrollHeight,focus:document.activeElement.tagName,
+    mounted:Array.from(n.querySelectorAll('.pdd-row .check input'),c=>c.getAttribute('aria-label'))
+   })),errors);
+   throw error
+  }
+  assert.equal(await input(0).count(),0);
+  await panel.evaluate(n=>n.scrollTop=0);await input(0).waitFor();
+  assert.equal(await input(0).inputValue(),draft)
+ }
  await el('pddClose').click();
  await page.goto(origin+'/?view=customer#recipient-demo');
  const purchases=el('myItems').locator('.my-item');

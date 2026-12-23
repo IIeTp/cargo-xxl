@@ -131,6 +131,10 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   const bottom=y+(page?window.innerHeight:root.clientHeight);
   const end=Math.min(starts.length-1,lookup(offsets,bottom)+3);
   const moved=start!==first||end!==last;
+  if(!moved&&!measure)return;
+  // Removing a focused field may synchronously clamp a nested scroll area.
+  // Remember the edge before replacing any cards, even when heights match.
+  const atEnd=scroll>0&&end===starts.length-1&&scroll+root.clientHeight>=root.scrollHeight-1;
   if(moved){
    first=start;last=end;
    reconcile(starts[first],starts[last]);
@@ -138,7 +142,6 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   }
   // CSS Grid stretches each row to its tallest card. Measure the first cell of
   // each row, including wrapped names, translations and shared-track covers.
-  if(!moved&&!measure)return;
   measure=false;
   const prior=offsets[anchor];
   let dirty=false;
@@ -152,7 +155,8 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    schedule()
   }
   const delta=y-previous+offsets[anchor]-prior;
-  if(delta&&previous>=0)root.scrollTop=scroll+delta
+  if(atEnd&&(moved||dirty))root.scrollTop=root.scrollHeight;
+  else if(previous>=0&&(delta||moved&&scroll!==root.scrollTop))root.scrollTop=scroll+delta
  }
  function reveal(item){
   if(observer&&!mounted.has(item)){
