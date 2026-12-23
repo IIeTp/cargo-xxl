@@ -119,10 +119,10 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
  padding:10px 12px 10px 5px
 }
 #orderBatch>div[aria-live]{flex:1;min-width:0;overflow-wrap:anywhere}
-#orderBatch button{flex:none;white-space:nowrap}
+#orderBatch>button{flex:none;white-space:nowrap}
 #clearOrders{width:44px;height:44px;display:grid;place-items:center;padding:0;border:none;background:transparent;color:inherit}
 #orderBatch small{color:var(--inverse-muted);display:block;font-size:13px;font-variant-numeric:proportional-nums}
-.batch-tools{display:flex;gap:6px}
+.batch-tools{display:flex;gap:6px;white-space:nowrap}
 .batch-tools button{
  padding:5px 12px;border:1px solid #ffffff53;border-radius:11px;color:white;background:transparent;
  font-size:15px;font-weight:550;min-height:44px

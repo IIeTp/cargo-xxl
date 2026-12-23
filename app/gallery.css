@@ -120,14 +120,13 @@
    gap:0 4px;
    font-size:var(--note);
    line-height:1.24;
-   min-height:0;
+   grid-column:1/-1;min-height:42px;align-content:center;
    letter-spacing:-.01em
  }
  #rows .card-china span::after{content:" ·"}
  #rows .card-china:is([data-stage=waiting],[data-stage=completed]) span::after{content:none}
  #rows .card-china b{font-size:inherit;font-weight:540}
  /* Keep the 44 px tap target over the picture, with a one-line name. */
- #rows .card-china{grid-column:1/-1;min-height:42px;align-content:center}
  #rows .card-end{
   position:absolute;bottom:calc(100% + 9px);left:9px;
   margin:0;padding:0;border:0;height:30px;max-width:calc(100% - 18px);width:max-content

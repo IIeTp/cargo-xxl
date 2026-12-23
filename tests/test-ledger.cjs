@@ -232,6 +232,9 @@ async function check(engine){
   await a.locator('.check input').tap();
   await b.tap({position:{x:65,y:85}});
   assert.equal(await el('hint').innerText(),'Выбрано · 2');
+  const tools=await p.locator('#orderBatch .batch-tools').boundingBox();
+  const left=await el('groupOrders').boundingBox(),right=await el('translateSelected').boundingBox();
+  assert.ok(left.x-tools.x<=5&&Math.abs(right.x+right.width-tools.x-tools.width)<1);
   await el('orderSearch').fill('зелёный');
   await el('assignOwner').tap();
   await el('ownerSheet').waitFor();
