@@ -1,13 +1,14 @@
 <section id="ordersPage" class="view" aria-labelledby="ordersTitle" hidden>
+ <div class="order-controls">
  <div class="topline">
   <div><h1 id="ordersTitle">Покупки</h1><p class="dim" id="orderCount">Загружаю заказы…</p></div>
-  <div class="amount" role="group" aria-label="Суммы показанных покупок без доставки">
+  <div class="amount" role="group" aria-label="Суммы показанных покупок с учётом известной доставки в BYN">
    <div><small id="pricedCount">Цена в BYN</small><strong id="sumBYN">—</strong></div>
    <div><small>В юанях</small><strong id="sum">—</strong></div>
   </div>
   <div class="group">
-   <button id="openPdf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 12h6m-6 4h4"/></svg>Выписка PDF</button>
-   <button id="pddOpen" class="main"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Импорт заказов</button>
+   <button id="openPdf" aria-label="Выписка PDF" title="Выписка PDF"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 12h6m-6 4h4"/></svg><span>Выписка PDF</span></button>
+   <button id="pddOpen" class="main"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Импорт<span> заказов</span></span></button>
   </div>
  </div>
  <div class="order-filters" role="group" aria-label="Поиск и фильтры">
@@ -15,12 +16,16 @@
    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
    <input id="orderSearch" type="search" aria-label="Поиск по покупкам" placeholder="Товар или трек" autocomplete="off">
   </div>
+  <button id="toggleFilters" aria-label="Фильтры" aria-expanded="false" aria-controls="extraFilters manageLoads">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>
+  </button>
+  <div id="extraFilters">
   <div class="order-field">
    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20v-1a7 5 0 0 1 14 0v1"/></svg>
    <select id="orderPerson" aria-label="Получатель"><option value="">Все получатели</option></select>
   </div>
   <div class="order-field">
-   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h1"/><circle cx="7" cy="17" r="2.25"/><circle cx="18.5" cy="17" r="2.25"/></svg>
+   <svg class="delivery-truck" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h1"/><circle cx="7" cy="17" r="2.25"/><circle cx="18.5" cy="17" r="2.25"/></svg>
    <select id="chinaFilter" aria-label="Доставка по Китаю">
     <option value="all" selected>Все статусы</option>
     <option value="pending">Ещё не на складе</option>
@@ -37,6 +42,7 @@
   <div class="order-field">
    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
    <select id="loadFilter" aria-label="Груз и статус посылки"><option value="current">Актуальные покупки</option></select>
+  </div>
   </div>
  </div>
  <div class="order-tools">
@@ -55,17 +61,44 @@
    </div>
   </div>
  </div>
+ </div>
  <div id="orderOptions" role="listbox" tabindex="-1" popover="auto"></div>
  <div class="gallery" id="rows" aria-label="Заказы Pinduoduo"></div>
  <div id="noOrders" class="empty" hidden><strong></strong><p></p><button id="resetOrders">Сбросить фильтры</button></div>
  <section id="orderBatch" aria-label="Выбранные покупки" hidden>
   <button id="clearOrders" aria-label="Снять выделение"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
   <div aria-live="polite"><strong id="hint"></strong><small id="batchAmount"></small></div>
-  <button id="syncSelected" hidden>Обновить из Pinduoduo</button>
-  <button id="translateSelected" hidden>Перевести</button>
-  <button id="groupOrders">В сборный груз</button>
+  <button id="assignOwner" aria-haspopup="dialog" aria-controls="ownerSheet">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6 6 0 0 1 6-5h1a6 6 0 0 1 6 5v1M16 8h6m-3-3v6"/></svg>Получатель
+  </button>
+  <div class="batch-tools">
+   <button id="groupOrders" title="В сборный груз">В груз</button>
+   <button id="syncSelected" hidden title="Обновить из Pinduoduo">Обновить</button>
+   <button id="translateSelected" hidden>Перевести</button>
+  </div>
  </section>
 </section>
+<dialog id="ownerSheet" aria-labelledby="ownerTitle">
+ <form id="ownerForm">
+  <header class="owner-header">
+   <h2 id="ownerTitle">Сменить получателя</h2>
+   <button type="button" class="dismiss-owner" aria-label="Закрыть" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+   </button>
+  </header>
+  <div class="owner-selection">
+   <div id="ownerPhotos" aria-hidden="true"></div>
+   <div><strong id="ownerCount"></strong><small id="ownerPrices"></small></div>
+  </div>
+  <p id="ownerLimit"></p>
+  <div class="owner-choices">
+   <div id="ownerList" role="radiogroup" aria-label="Получатель для выбранных покупок"></div>
+   <input id="ownerName" autocomplete="off" placeholder="Имя получателя" aria-label="Имя нового получателя" maxlength="64" hidden>
+  </div>
+  <p id="ownerError" role="alert"></p>
+  <button class="main wide" id="saveOwner" type="submit" disabled>Назначить</button>
+ </form>
+</dialog>
 <dialog id="orderView" aria-labelledby="detailTitle">
  <div class="detail-head">
   <div class="detail-nav">

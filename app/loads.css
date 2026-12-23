@@ -1,6 +1,6 @@
 .load-tools{display:flex;align-items:center;gap:12px}
 .load-tools{flex-wrap:wrap}
-#groupOrders,.load-board .load-tools>.link{margin-left:auto}
+.load-board .load-tools>.link{margin-left:auto}
 .order-load{display:block;color:var(--accent);font-size:13px;text-align:left;overflow-wrap:anywhere;max-width:100%;margin-top:12px;min-height:32px;border:none;padding:4px 0}
 .order-load:hover:enabled{background:none;text-decoration:underline}
 .order-load.delivered{color:var(--muted)}

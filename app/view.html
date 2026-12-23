@@ -41,9 +41,9 @@ document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
 <nav aria-label="Разделы">
  <button id="goScan" aria-controls="scanPage" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg>Приёмка</button>
  <button id="goOrders" aria-controls="ordersPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.5 7.5h15L21 21H3L4.5 7.5Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>Покупки</button>
- <button id="goPeople" aria-controls="peoplePage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1m0-15a3.5 3.5 0 0 1 0 7m2 2c2 .5 4 2.5 4 5v1"/></svg><span>Пользователи</span></button>
+ <button id="goPeople" aria-controls="peoplePage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1m0-15a3.5 3.5 0 0 1 0 7m2 2c2 .5 4 2.5 4 5v1"/></svg><span class="long-tab">Пользователи</span><span class="short-tab">Люди</span></button>
  <button id="goFreight" aria-controls="freightPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h12v12H8m-4 0H2V5m12 4h4l4 4v4h-2m-4 0h-2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Грузы</button>
- <button id="goBank" aria-controls="bankPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 10h18M6 15h4"/></svg>Списания</button>
+ <button id="goBank" aria-controls="bankPage" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 10h18M6 15h4"/></svg><span class="long-tab">Списания</span><span class="short-tab">Банк</span></button>
 </nav>
 </div></div>
 <aside id="updateBanner" hidden role="status"><span id="updateDetails"></span><a id="releaseLink" target="_blank" rel="noreferrer">На GitHub</a><button id="installUpdate" hidden>Обновить сервер</button></aside>

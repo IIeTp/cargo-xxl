@@ -18,3 +18,153 @@
 .gallery .parcel-card:has(>.check input:checked)::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 2px var(--accent)}
 .gallery.selecting .card{user-select:none;-webkit-user-select:none}
 .gallery.selecting .card :is(.photo,.card-content){pointer-events:none}
+
+/* The phone toolbar and gallery share a single set of live controls with desktop. */
+@media(max-width:600px){
+ #ordersPage{--body:17px;--note:15px;--gutter:clamp(12px,4.6vw,21px);--corners:16px;padding-bottom:18px}
+ #ordersPage:has(#orderBatch:not([hidden])){padding-bottom:158px}
+ #ordersPage .order-controls{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,46px);gap:8px 9px;padding:16px 0 10px}
+ #ordersPage :is(.topline,.order-filters,.order-tools,.order-actions){display:contents}
+ #ordersPage .topline>div:first-child{grid-area:1/1;align-self:center}
+ #ordersTitle{font-size:24px;letter-spacing:-.025em}
+ #ordersPage .group{grid-area:1/1/2/-1;justify-self:end;align-self:center;gap:8px}
+ #ordersPage .topline .group button{flex:none;font-size:16px;padding:0 10px;border-radius:13px;gap:6px;min-width:44px;min-height:44px}
+ #ordersPage .topline .group svg{display:block;width:20px;height:20px}
+ #orderCount,#openPdf span,#pddOpen span span{display:none}
+ #ordersPage .order-search{grid-area:2/1;height:46px;margin-top:6px}
+ #ordersPage #orderSearch{font-size:17px;height:46px;padding-left:40px}
+ #ordersPage .order-search svg{display:block;width:19px;height:19px;left:13px}
+ #toggleFilters{grid-area:2/2;display:grid;place-items:center;height:46px;padding:0;margin-top:6px}
+ #ordersPage #toggleFilters svg{position:static;transform:none;width:20px;height:20px;color:inherit}
+ #toggleFilters[aria-expanded=true],#toggleFilters.active{background:var(--tint);border-color:var(--tint-hover);color:var(--accent)}
+ #ordersPage .order-sort{grid-area:2/3;width:46px;height:46px;margin-top:6px}
+ #ordersPage .order-sort button{height:46px}
+ #ordersPage .order-sort svg{width:20px;height:20px;left:13px}
+ #extraFilters,#manageLoads{display:none}
+ #ordersPage .order-controls:has(#toggleFilters[aria-expanded=true]) #extraFilters{display:grid;grid-column:1/-1;gap:8px}
+ #ordersPage .order-controls:has(#toggleFilters[aria-expanded=true]) #manageLoads{display:flex;justify-content:center;grid-column:1/-1;background:var(--tint);font-size:16px}
+ #ordersPage #extraFilters button{font-size:16px}
+ #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) #orderStatus{grid-row:3}
+ #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) :is(.amount,.order-actions label){grid-row:4}
+ #orderStatus{grid-area:5/1/6/-1;gap:0;flex-wrap:nowrap}
+ #ordersPage #orderStatus button{font-size:clamp(13px,3.9vw,15px);padding:0 6px;letter-spacing:-.012em}
+ #orderStatus span{display:none}
+ #ordersPage .amount,.order-actions label{grid-row:6;align-self:center}
+ #ordersPage .amount{grid-column:1/-1;width:auto;display:block;text-align:right;justify-self:end}
+ #ordersPage .amount>div+div{display:none}
+ #ordersPage .amount strong{font-size:18px;line-height:1.25;font-weight:650;letter-spacing:0;font-variant-numeric:proportional-nums}
+ #ordersPage .amount small{font-size:13px;line-height:1.35}
+ #ordersPage .order-actions label{grid-column:1/-1;justify-self:start;margin:0;font-size:15px;gap:8px}
+ #orderBatch{bottom:calc(var(--barH) + 10px)}
+
+ /* Photo, price, two text lines and the China status keep independent space. */
+ #rows{margin-inline:calc(-1 * var(--gutter));grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px}
+ #rows .parcel-card{border:0;box-shadow:0 1px 3px #442a1209}
+ #rows .parcel-card>.photo{aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)}
+ #rows .photo img{object-fit:cover}
+ #rows .card .check{width:48px;height:48px}
+ #rows .card .check input::before{border-radius:8px;width:22px;height:22px}
+ #rows .card>.tag{font-size:13px;top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2;max-width:calc(100% - 55px)}
+ #rows .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
+ #rows .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
+ #rows .cardcost>div:first-child{display:contents}
+ #rows .cardcost>div+div,#rows .cardcost:has(.shipped-price)>div:first-child strong,#rows .shipped-price small{display:none}
+ #rows .cardcost .shipped-price{display:flex;align-items:center;gap:5px;order:-1}
+ #rows .cardcost strong,#rows .cardcost small{letter-spacing:0;font-variant-numeric:proportional-nums}
+ #rows .cardcost strong{font-size:19px;line-height:1.28;font-weight:675;color:var(--accent)}
+ #rows .byn-unit{font-size:15px;font-weight:655}
+ #rows .cardcost .unknown{font-size:15px;line-height:1.5;color:var(--muted)}
+ #rows .cardcost small{font-size:15px;font-weight:500;line-height:1.38;color:var(--muted);margin-top:3px}
+ #rows .shipped-price .delivery-icon{display:inline-flex;color:var(--accent)}
+ #ordersPage #rows .delivery-icon svg{width:19px;height:19px}
+ #rows .gallery-name{
+   display:block;grid-column:1/-1;
+   font:545 var(--body)/1.28 var(--font-ui);
+   height:2lh;
+   overflow:hidden;
+   margin:5px 0 0;
+ }
+ #rows .card-name{
+   font:inherit;
+   letter-spacing:-.014em;
+   padding:0;
+   display:-webkit-box;
+   -webkit-line-clamp:2;
+   -webkit-box-orient:vertical;
+   height:auto;
+   min-height:0;
+   text-wrap:pretty;
+   overflow:hidden;
+   overflow-wrap:anywhere;
+ }
+ #rows .card-meta{
+   font-size:var(--note);
+   color:var(--muted);
+   font-weight:440;
+   white-space:nowrap;
+   overflow:hidden;
+   text-overflow:ellipsis;
+   display:block;
+   height:auto;
+   min-height:0;
+   line-height:1.45;
+   margin:0;
+ }
+ #rows .card-china{
+   display:flex;
+   align-self:center;
+   align-items:baseline;
+   flex-wrap:wrap;
+   margin:0;
+   padding:0;
+   gap:0 4px;
+   font-size:var(--note);
+   line-height:1.24;
+   grid-column:1/-1;min-height:42px;align-content:center;
+   letter-spacing:-.01em
+ }
+ #rows .card-china span::after{content:" ·"}
+ #rows .card-china:is([data-stage=waiting],[data-stage=completed]) span::after{content:none}
+ #rows .card-china b{font-size:inherit;font-weight:540}
+ /* Keep the 44 px tap target over the picture, with a one-line name. */
+ #rows .card-end{
+  position:absolute;bottom:calc(100% + 9px);left:9px;
+  margin:0;padding:0;border:0;height:30px;max-width:calc(100% - 18px);width:max-content
+ }
+ #rows .card-end .avatar{display:none}
+ #rows .card-end .recipient-picker{
+  display:flex;align-items:center;gap:7px;min-width:0;height:30px;min-height:0;
+  background:#fffffff2;color:var(--ink);border-radius:16px;box-shadow:0 1px 5px #361f121f;
+  padding:0 11px;font:580 14px/1.26 var(--font-ui)
+ }
+ #rows .card-end .recipient-picker::before{
+  content:attr(data-owner);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+ }
+ #rows .card-end .recipient-picker:has(select:enabled)::after{
+  content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:translateY(-1px) rotate(45deg);margin-right:1px
+ }
+ #rows .card-end select{
+  position:absolute;inset:-7px 0 auto;width:100%;height:44px;opacity:0;padding:0;cursor:pointer
+ }
+ #rows .recipient-picker:has(select:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+ #rows .card-end .recipient-entry{bottom:calc(100% + 8px);width:calc(100cqw - 18px);z-index:2}
+ #rows .card-end .more,#rows .card-end>small{display:none}
+ #rows .card.marked{background:#fffaf6}
+ #rows .card.marked::after{z-index:2;pointer-events:none}
+ #rows .card .check,#rows .card:has(.recipient-entry:not([hidden])){z-index:3}
+}
+@media(max-width:385px){
+ #rows .card-content{padding-inline:9px}
+}
+@media(max-width:371px){
+ #rows .cardcost{column-gap:4px}
+ #rows .cardcost .shipped-price{gap:3px}
+ #rows .cardcost strong{font-size:17px}
+ #rows .cardcost small,#rows .card-china{font-size:14px}
+ #rows .byn-unit{font-size:13px}
+ #ordersPage #rows .delivery-icon svg{width:16px;height:16px}
+ #rows .card>.tag{font-size:12px}
+ #ordersPage .topline .group button{font-size:15px;gap:4px;padding-inline:8px}
+ #rows .card-content{padding-inline:8px}
+}

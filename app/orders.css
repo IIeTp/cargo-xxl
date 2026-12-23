@@ -110,17 +110,29 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
 .card-end select{height:44px;border:0;background:transparent;padding:0 4px 0 38px;font-weight:555;font-size:14px}
 .card-end .recipient-entry{position:absolute;bottom:100%;left:0;width:100%;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow-pop)}
 .card-end .recipient-entry>*{flex:1 1 98px;min-width:0}
-#orderBatch{display:flex;position:fixed;z-index:4;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);align-items:center;gap:10px;color:white;background:var(--inverse);border-radius:16px;box-shadow:var(--shadow-pop);width:min(480px,calc(100% - 16px));padding:10px 12px 10px 5px}
-#orderBatch:has(#syncSelected:not([hidden])){width:min(650px,calc(100% - 16px))}
-#orderBatch:has(#translateSelected:not([hidden])){width:min(770px,calc(100% - 16px))}
-#orderBatch>div{flex:1;min-width:0;overflow-wrap:anywhere}
-#orderBatch button{flex:none;white-space:nowrap}
-#syncSelected,#translateSelected{background:transparent;color:inherit;padding:5px 12px;border-color:var(--inverse-muted);font-size:14px}
-#syncSelected:hover:enabled,#translateSelected:hover:enabled,#clearOrders:hover{background:#ffffff1a}
-main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(104px + env(safe-area-inset-bottom))}
+#extraFilters,.gallery-name{display:contents}
+#toggleFilters,.delivery-icon{display:none}
+#orderBatch{
+ display:flex;position:fixed;z-index:4;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;
+ transform:translateX(-50%);align-items:center;gap:10px;color:white;background:var(--inverse);
+ border-radius:16px;box-shadow:var(--shadow-pop);width:max-content;max-width:calc(100% - 16px);
+ padding:10px 12px 10px 5px
+}
+#orderBatch>div[aria-live]{flex:1;min-width:0;overflow-wrap:anywhere}
+#orderBatch>button{flex:none;white-space:nowrap}
 #clearOrders{width:44px;height:44px;display:grid;place-items:center;padding:0;border:none;background:transparent;color:inherit}
-#orderBatch small{color:var(--inverse-muted);display:block;font-size:12px;text-wrap:balance}
-#groupOrders{color:var(--inverse);border:none;border-radius:10px}
+#orderBatch small{color:var(--inverse-muted);display:block;font-size:13px;font-variant-numeric:proportional-nums}
+.batch-tools{display:flex;gap:6px;white-space:nowrap}
+.batch-tools button{
+ padding:5px 12px;border:1px solid #ffffff53;border-radius:11px;color:white;background:transparent;
+ font-size:15px;font-weight:550;min-height:44px
+}
+.batch-tools button:hover:enabled,#clearOrders:hover{background:#ffffff1a}
+#assignOwner{
+ display:flex;align-items:center;justify-content:center;gap:6px;color:var(--accent-strong);background:#fff7f1;
+ font-size:15px;font-weight:640;min-height:45px;padding:6px 11px;border:0;border-radius:11px
+}
+main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(104px + env(safe-area-inset-bottom))}
 .parcel-card,#orderView button,#photoView button{-webkit-tap-highlight-color:transparent}
 #orderView{padding:0;border:none;width:min(856px,95vw);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:20px}
 #orderView[open]{display:flex;flex-direction:column}
@@ -367,41 +379,20 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .card-end .avatar{width:22px;height:22px;font-size:10px}
 }
 @media(max-width:760px){
- #ordersPage:has(#syncSelected:not([hidden])){padding-bottom:calc(140px + env(safe-area-inset-bottom))}
- #orderBatch:has(#syncSelected:not([hidden])){
-  display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;
-  max-width:480px;padding:8px
+ #ordersPage:has(#orderBatch:not([hidden])){padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+ #orderBatch{
+  display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px 5px;
+  padding:10px 10px 10px 6px;width:calc(100% - 16px);max-width:510px;
+  font-size:16px;box-shadow:0 6px 26px #26130838
  }
- #orderBatch #groupOrders{grid-area:1/3;margin-left:0}
- #syncSelected{grid-column:1/-1}
- #orderBatch:has(#translateSelected:not([hidden])) #syncSelected{grid-column:1/3}
- #syncSelected,#translateSelected{padding-inline:6px}
- main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(148px + env(safe-area-inset-bottom))}
+ #clearOrders{width:38px}
+ #orderBatch #hint{font-size:15px;line-height:1.26;display:block}
+ #orderBatch small{margin-top:3px;line-height:1.3}
+ .batch-tools{grid-column:1/-1;padding-left:4px}
+ .batch-tools button{flex:1 1 auto;padding:5px 2px}
+ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(148px + var(--barH,0px) + env(safe-area-inset-bottom))}
 }
 @media(max-width:600px){
- #ordersPage .topline{gap:12px}
- #ordersPage .group button{font-size:13px;padding-inline:6px;gap:5px}
- .amount{width:132px;text-align:left}
- .amount strong{font-size:18px;line-height:24px}
- .amount>div+div{display:none}
- .order-filters{gap:8px 10px}
- #ordersPage #orderSearch{font-size:16px;padding-inline:32px 4px}
- #ordersPage .order-filters svg{left:10px;width:16px;height:16px}
- #orderSearch::placeholder{font-size:13px}
- #ordersPage .order-field:not(.order-sort) button{padding-inline:32px 22px;font-size:13px}
- .order-field:not(.order-sort) button::after{right:11px;width:6px;height:6px}
- .order-field:has(.compact) .full{display:none}
- .order-field .compact{display:inline}
- #orderStatus{gap:0}
- #orderStatus button{font-size:12px;padding-inline:6px;gap:4px;min-height:40px}
- #orderStatus span{font-size:11px;padding-inline:2px;line-height:18px}
- .order-actions label,#manageLoads{gap:6px}
- #rows{gap:10px}
- #orderBatch{font-size:13px;gap:4px;padding:8px 8px 8px 0;min-height:72px}
- #orderBatch small{font-size:11px}
- #groupOrders{padding-inline:10px;font-size:13px}
- #syncSelected,#translateSelected{font-size:13px}
- #orderBatch:has(#syncSelected:not([hidden])){gap:6px}
  /* One scroll surface for the entire sheet, including the photograph. */
  :root:has(#orderView[open]){scrollbar-gutter:auto}
  #orderView,#photoView{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;overscroll-behavior:contain}
@@ -453,7 +444,6 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #orderStatus span{display:none}
  #orderStatus button{padding-inline:6px}
  .order-actions label,#manageLoads{font-size:12px}
- #groupOrders,#syncSelected,#translateSelected{font-size:12px;padding-inline:5px}
 }
 /* Give the price, recipient and receipt their own space on narrow phones. */
 @media(max-width:420px){
@@ -484,4 +474,63 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .receipt-row{gap:5px}
  #numberCopy{font-size:14px}
  .price-edit summary{gap:5px}
+}
+
+#ordersPage #assignOwner svg,#ownerSheet svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#ownerSheet{
+ width:min(100%,480px);max-width:100%;margin:auto;border-radius:24px;
+ padding:0;border:0;max-height:calc(100dvh - 16px);overscroll-behavior:contain;
+}
+#ownerSheet::backdrop{background:#25191063}
+#ownerForm{padding:18px clamp(14px,4.6vw,22px) calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;max-height:inherit}
+#ownerForm .owner-header{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#ownerSheet #ownerTitle{font-weight:665;font-size:24px;line-height:1.22;letter-spacing:-.024em}
+#ownerSheet .dismiss-owner{
+ display:grid;place-items:center;flex:none;width:44px;height:44px;min-height:44px;border-radius:50%;
+ border:0;background:var(--soft);color:var(--muted);padding:0
+}
+#ownerForm .owner-selection{display:flex;align-items:center;gap:15px;padding:14px 0 15px}
+#ownerPhotos{display:flex;align-items:center;flex:none;padding-left:1px}
+#ownerPhotos img{width:45px;height:51px;object-fit:cover;border-radius:12px;border:2px solid white;box-shadow:0 1px 5px #361f1212}
+#ownerPhotos img+img{margin-left:-13px}
+#ownerCount{font-size:17px;font-weight:640}
+#ownerPrices,#ownerLimit,#ownerError{display:block;color:var(--muted);font-size:15px;line-height:1.4;margin-top:2px;font-variant-numeric:proportional-nums}
+#ownerLimit{margin:0 0 9px;color:var(--warning)}
+#ownerError{margin:9px 0 0;color:var(--alert)}
+#ownerError:empty,#ownerLimit:empty{display:none}
+#ownerForm .owner-choices{overflow-y:auto;min-height:0;border-top:1px solid var(--line);padding-top:8px;overscroll-behavior:contain}
+#ownerList{display:grid;gap:2px}
+#ownerList .owner-row{
+ display:grid;grid-template-columns:38px minmax(0,1fr) 22px;gap:11px;align-items:center;
+ font:550 17px/1.3 var(--font-ui);margin:0;padding:9px 12px 9px 10px;min-height:60px;border-radius:14px;cursor:pointer
+}
+#ownerList .owner-row:hover{background:var(--soft)}
+#ownerList .owner-row:has(:checked){background:var(--tint);color:var(--accent-strong)}
+#ownerList .owner-row:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+#ownerList .owner-row .avatar{width:38px;height:38px;font-size:17px}
+#ownerList .owner-row:last-child{color:var(--accent)}
+#ownerList .owner-row:last-child .avatar{color:var(--accent);font-size:25px;font-weight:450}
+#ownerList .owner-text small{display:block;color:var(--muted);font-size:14px;font-weight:450}
+#ownerList input[type=radio]{
+ appearance:none;display:grid;place-content:center;margin:0;padding:0;width:21px;height:21px;
+ min-height:21px;border:1.5px solid #ccbeb3;border-radius:50%;background:#fff;cursor:pointer
+}
+#ownerList input:checked{background:var(--accent);border-color:var(--accent)}
+#ownerList input:checked:after{content:'';width:10px;height:5px;border:2px solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+#ownerSheet #ownerName{margin-top:7px;min-height:46px;font-size:17px}
+#ownerSheet #saveOwner{min-height:50px;margin-top:14px;font-size:17px;border-radius:14px;flex-shrink:0}
+#ownerForm:has(#ownerName:not([hidden])) .owner-choices{padding-bottom:2px}
+
+#ownerSheet .owner-choices:has(#ownerName:not([hidden])){scroll-padding-bottom:6px}
+@media(max-width:600px){
+ #ownerSheet{margin:auto auto 0;border-radius:24px 24px 0 0}
+}
+@media(max-width:365px){
+ #ownerSheet #ownerTitle{font-size:21px}
+ #ordersPage #orderBatch .batch-tools button,#ordersPage #assignOwner{font-size:14px}
+ #ordersPage #assignOwner{padding-inline:9px}
+ #ordersPage #assignOwner svg{display:none}
+ #ownerPhotos img{width:40px;height:45px}
+ #ownerForm .owner-selection{gap:10px}
+ #ownerPrices{font-size:14px}
 }

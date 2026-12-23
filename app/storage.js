@@ -20,6 +20,26 @@ function status(kind,title,detail=''){
  $('retrySave').hidden=conflict;
 }
 status('ok','Сервер подключён');
+async function putStateChanges(changes){
+ const r=await fetch('/api/state',{method:'PUT',headers:requestHeaders,cache:'no-store',
+  body:JSON.stringify({version,changes}),signal:AbortSignal.timeout(10000)});
+ if(r.status===409){
+  conflict=true;
+  status('error','Есть другая версия','Данные изменились в другой вкладке. Запомни несохранённые правки и обнови страницу.')
+ }
+ if(!r.ok)throw new Error(String(r.status));
+ const result=await r.json();
+ version=result.version;
+ return result
+}
+function refreshSavedState(result){
+ for(const o of actual){
+  const cents=result.delivery[o.id];
+  if(cents===undefined)delivery.delete(o);else delivery.set(o,cents)
+ }
+ refreshLogistics(false);
+ status('ok','Сохранено на сервере');refreshStatement()
+}
 function persist(){
  const ticket=++sequence, edits={};
  for(const o of actual)edits[o.id]={...info(o)};
@@ -33,29 +53,15 @@ function persist(){
    if(JSON.stringify(row)!==JSON.stringify(confirmed[id]))changes[id]=row;
   }
   try{
-   const r=await fetch('/api/state',{method:'PUT',headers:requestHeaders,cache:'no-store',
-    body:JSON.stringify({version,changes}),signal:AbortSignal.timeout(10000)});
-   if(r.status===409){
-    conflict=true;
-    status('error','Есть другая версия','Данные изменились в другой вкладке. Запомни несохранённые правки и обнови страницу.');
-    return false
-   }
-   if(!r.ok)throw new Error(String(r.status));
-   const result=await r.json();
-   version=result.version;
+   const result=await putStateChanges(changes);
    confirmed=edits;
    if(ticket===sequence){
     pending=false;
-    for(const o of actual){
-     const cents=result.delivery[o.id];
-     if(cents===undefined)delivery.delete(o);else delivery.set(o,cents);
-    }
-    refreshLogistics(false);
-    status('ok','Сохранено на сервере');refreshStatement()
+    refreshSavedState(result)
    }
    return true
   }catch(e){
-   if(ticket===sequence)status('error','Не сохранено',e.message==='422'?'Проверь вес, получателя и параметры груза.':'Сервер не подтвердил запись. Не закрывай вкладку. Проверь подключение и повтори сохранение.');
+   if(!conflict&&ticket===sequence)status('error','Не сохранено',e.message==='422'?'Проверь вес, получателя и параметры груза.':'Сервер не подтвердил запись. Не закрывай вкладку. Проверь подключение и повтори сохранение.');
    return false
   }
  });

@@ -112,7 +112,7 @@ function detailPrice(o){
  price.hidden=hint.hidden=true;
  if(o.amount===null)return;
  const cost=valueOfOrder(o),charge=freight(o),g=weightOf(o);
- const total=billable(o)?totalOf(o,charge):null;
+ const total=chargedTotal(o,charge);
  const main=price.querySelector('strong'),sum=total??cost;
  main.textContent=sum===null?'Нет цены в BYN':(sum/100).toFixed(2).replace('.',',');
  if(sum!==null)main.append(el('small','',' BYN'));
@@ -150,12 +150,15 @@ $('numberCopy').onclick=()=>copyOrderText($('numberCopy'),currentOrder.id,$('num
 function orderCaption(o){
  return [o.variant,o.qty+' шт.'].filter(Boolean).join(' · ')
 }
+function galleryCaption(o){
+ return o.qty===1&&o.variant?o.variant:o.caption
+}
 function updateOrderText(o,title,variant){
  o.titleRu||=title!==o.title;o.variantRu||=variant!==o.variant;
  o.title=title;o.variant=variant;o.caption=orderCaption(o);
  const name=o.row.querySelector('.card-name');
  name.title=name.textContent=title;
- o.row.querySelector('.card-meta').textContent=o.caption;
+ o.row.querySelector('.card-meta').textContent=galleryCaption(o);
  o.row.querySelector('.photo').setAttribute('aria-label','Открыть карточку · '+title);
  o.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);
  o.input.setAttribute('aria-label','Выбрать · '+title);
@@ -232,6 +235,7 @@ orderView.onkeydown=e=>{
  if(e.target.matches('select,input,textarea'))return;
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stepOrder(e.key==='ArrowRight'?1:-1)}
 };
+const deliveryTruck=document.querySelector('.delivery-truck');
 for(const o of orders){
  const r=el('article','card parcel-card');o.row=r;
  const photo=parcelCover(o,true);
@@ -249,7 +253,11 @@ for(const o of orders){
  const prices=el('div','cardcost'),goods=el('div'),total=el('div');
  o.cardSummary=total;total.hidden=o.amount===null;
  o.cardPrice=el('strong','','—');o.cardTotal=el('strong','','—');o.priceNote=el('small','','Отменён');
- goods.append(o.cardPrice,el('small','',yuan(o.amount)));total.append(o.cardTotal,o.priceNote);prices.append(goods,total);
+ goods.append(o.cardPrice,el('small','',yuan(o.amount)));
+ const truck=el('span','delivery-icon');
+ truck.setAttribute('role','img');truck.setAttribute('aria-label','С доставкой');truck.title='С доставкой';
+ truck.append(deliveryTruck.cloneNode(true));
+ total.append(o.cardTotal,truck,o.priceNote);prices.append(goods,total);
  const more=el('button','more','›');
  more.setAttribute('aria-label','Открыть · '+o.title);
  o.end=el('div','card-end');o.end.append(more);
@@ -258,7 +266,9 @@ for(const o of orders){
  china.dataset.stage=o.stage||'';
  china.title='Pinduoduo · '+chinaStatus(o);
  china.append(el('span','','Китай'),el('b','',chinaStatus(o,true)));
- body.append(title,el('p','card-meta',o.caption),china,prices,o.end);
+ const caption=el('div','gallery-name');
+ caption.append(title,el('p','card-meta',galleryCaption(o)));
+ body.append(caption,china,prices,o.end);
  const fields=el('div','order-fields');o.fields=fields;fields.hidden=true;
  if((!initialState.account||o.amount===null)&&(o.title!==o.original||o.variant!==o.sku)){
   const details=el('details');details.append(el('summary','','Текст заказа'),el('p','',o.original),el('p','',o.sku));
@@ -303,7 +313,11 @@ function refreshOrderPeople(){
 function orderSearchText(o){
  return [o.title,o.original,o.variant,o.sku,o.id,o.tracking].join(' ').toLocaleLowerCase('ru')
 }
-const chinaFilter=$('chinaFilter');
+const chinaFilter=$('chinaFilter'),toggleFilters=$('toggleFilters');
+toggleFilters.onclick=()=>{
+ const open=toggleFilters.getAttribute('aria-expanded')==='true';
+ toggleFilters.setAttribute('aria-expanded',String(!open))
+};
 function matchesChina(o,stage){
  if(stage==='all')return true;
  if(stage==='pending')return (o.stage==='waiting'||o.stage==='transit')&&activeParcel(o)&&!arrivedOrder(o);
@@ -322,10 +336,14 @@ function totalsOf(items){
  let cny=0,bynSum=0,priced=0,paid=0;
  for(const o of items){
   if(o.amount===null)continue;
-  const cost=valueOfOrder(o);cny+=o.amount;paid++;
+  const cost=chargedTotal(o)??valueOfOrder(o);cny+=o.amount;paid++;
   if(cost!==null){bynSum+=cost;priced++}
  }
  return {cny:yuan(cny),byn:priced?byn(bynSum):'—',priced,paid}
+}
+function selectedAmount(items){
+ const {byn,cny,priced,paid}=totalsOf(items);
+ return byn+(priced<paid?' за '+priced+' из '+paid:'')+' · '+cny
 }
 function clearOrderSelection(){
  for(const o of orders)o.selected=false;
@@ -338,9 +356,8 @@ function updateOrderSelection(){
  all.indeterminate=!!n&&n!==shownOrders.length;all.disabled=!shownOrders.length;
  $('orderBatch').hidden=!mode;
  if(mode){
-  const totals=totalsOf(selected);
   $('hint').textContent='Выбрано · '+selected.length;
-  $('batchAmount').textContent=totals.byn+(totals.priced<totals.paid?' за '+totals.priced+' из '+totals.paid:'')+' · '+totals.cny
+  $('batchAmount').textContent=selectedAmount(selected)
  }
  $('syncSelected').disabled=!selected.some(o=>o.amount!==null);
  $('groupOrders').disabled=!selected.some(movable);
@@ -380,6 +397,7 @@ function sortOrders(sort){
 }
 function update(){
  refreshOrderFilters();
+ toggleFilters.classList.toggle('active',!!filterWho||scope!=='current'||chinaFilter.value!=='all');
  const filtered=filterOrders();
  for(const [id,test] of Object.entries(orderFilters)){
   $(id).querySelector('span').textContent=filtered.filter(test).length;

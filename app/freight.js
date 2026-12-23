@@ -2,6 +2,11 @@ const actual=orders.filter(o=>o.amount!==null);
 const actualById=new Map(actual.map(o=>[o.id,o]));
 const valueOfOrder=o=>info(o).currency==='BYN'&&Number.isSafeInteger(info(o).cost)?info(o).cost:null;
 const totalOf=(o,r=freight(o))=>r===null||valueOfOrder(o)===null?null:valueOfOrder(o)+r;
+const chargedTotal=(o,shipping=freight(o))=>billable(o)?totalOf(o,shipping):null;
+function galleryPrice(node,amount){
+ node.textContent=amount===null?'Нет цены в BYN':(amount/100).toFixed(2).replace('.',',');
+ if(amount!==null)node.append(el('span','byn-unit',' BYN'))
+}
 const transactions=new Map((initialState.ledger||[]).map(r=>[r.id,r]));
 const refunds=new Map();
 for(const r of transactions.values())if(r.refundOf!=null)refunds.set(r.refundOf,r);
@@ -51,12 +56,13 @@ function priceRow(o){
   if(!matchesBank(o))o.priceInfo.append(el('p','','Цена изменена вручную'))
  }else if(!bankCost(o))o.priceInfo.append(el('p','','Нет подходящего списания в выписке.'));
  const shipping=freight(o),total=totalOf(o,shipping);
- o.cardPrice.textContent=cost===null?'Нет цены в BYN':byn(cost);
+ galleryPrice(o.cardPrice,cost);
+ o.cardSummary.classList.toggle('shipped-price',chargedTotal(o,shipping)!==null);
  o.cardPrice.classList.toggle('unknown',cost===null);
  if(currentOrder===o)detailPrice(o);
  o.cardSummary.hidden=total===null&&!refunded(o);
  o.finalPrice.hidden=shipping===null&&!refunded(o);
- o.cardTotal.textContent=total===null?'':byn(total);
+ if(total===null)o.cardTotal.textContent='';else galleryPrice(o.cardTotal,total);
  o.cardPrice.classList.toggle('large-price',cost>=100000);
  o.cardTotal.classList.toggle('large-price',total>=100000);
  o.priceNote.textContent=total===null?'':billable(o)?'С доставкой':'Вне долга';
@@ -157,7 +163,9 @@ function refreshLogistics(reprice=true){
   const name=whoKey(o);
   o.recipient.set(name);showReceipt(o);
   recipientAvatar(name,o.avatar);
-  o.recipient.box.querySelector('select').disabled=delivered(o);
+  o.recipient.box.dataset.owner=name||'Без получателя';
+  const picker=o.recipient.box.querySelector('select');
+  picker.disabled=delivered(o);picker.title=name||'Выбрать получателя';
   o.loadButton.textContent=loadFor(o)?loadName(loadFor(o)):'+ В сборный груз';
   o.loadButton.hidden=refunded(o)&&!loadFor(o);
   o.loadButton.className='order-load '+(loadFor(o)?.status||'free');

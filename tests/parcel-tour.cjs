@@ -84,6 +84,13 @@ async function capture(browser,width){
  try{
   await p.goto(origin+'/#orders',{waitUntil:'networkidle'});await shot('orders',3000);
   if(mobile){
+   await p.locator('#checkShown').check();
+   await shot('selected',350);
+   await p.locator('#assignOwner').tap();
+   await p.locator('#ownerSheet').waitFor();
+   await shot('recipients',350);
+   await p.goBack();await p.locator('#ownerSheet').waitFor({state:'hidden'});
+   await p.locator('#clearOrders').tap();
    await p.locator('#rows .photo').first().tap();
    await p.locator('#orderView').waitFor();await shot('purchase');
    await p.locator('#detailZoom').tap();
