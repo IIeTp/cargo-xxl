@@ -158,7 +158,10 @@ function parcelDescription(group){
  const names=[...new Set(group.map(x=>whoKey(x)||'Без получателя'))];
  const meta=el('small','',o.tracking||'№ '+o.id);
  meta.append(el('span','parcel-divider',' · '),el('span','parcel-owner',names.join(', ')));
- info.append(el('b','',group.map(x=>x.title).join(' · ')),meta);
+ const caption=el('span','parcel-caption');
+ caption.append(el('b','',group.map(x=>x.title).join(' · ')));
+ if(group.length===1)caption.append(el('span','parcel-variant',galleryCaption(o)));
+ info.append(caption,meta);
  return info
 }
 function renderDetail(l){
@@ -192,6 +195,9 @@ function renderDetail(l){
  for(const items of boxes){
   const {card:row,desc,body}=shipmentCard(items,group,'load-parcel');
   const parcel=items[0],state=parcelState(parcel);
+  row.onclick=e=>{
+   if(!e.target.closest('button')&&!window.getSelection()?.toString())showOrder(parcel,group)
+  };
   if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
   if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
   if(items.some(o=>estimatedGrams.has(o)))desc.append(el('small','','Вес рассчитан предварительно'));

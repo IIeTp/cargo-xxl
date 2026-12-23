@@ -8,14 +8,32 @@ function fixture(){
  const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'01-01-TEST-1',status:'open',created:'2026-11-16 11:00:00'}},
    membership:{},recipients:['Тест А','Тест Б'],payments:[],delivery:{},ledger:[],bankLinks:{}};
  const titles=['Настольная лампа с регулировкой яркости','Беспроводные наушники','Термокружка','Городской рюкзак'];
- for(let i=0;i<95;i++){
+ for(let i=0;i<102;i++){
   const id='261105-'+String(10000000000000+i);
   const title=i===6?'Комнатная лампа с длинным названием '+ 'A'.repeat(78):titles[i%4];
-  const track='TEST700000'+(i>=89?i-80:i);
-  state.orders.push(['2026-11-16 11:00:00',id,title,'','PDD','',1,3990,'ZTO',track,'sample/'+i%4+'.png']);
+  const track=i>=95?'LOAD'+Math.min(i,100):'TEST700000'+(i>=89?i-80:i);
+  const variant=i>=95?'Вариант '+i:'';
+  state.orders.push(['2026-11-16 11:00:00',id,title,variant,'PDD','',1,3990,'ZTO',track,'sample/'+i%4+'.png']);
   state.saved[id]={who:i?state.recipients[i%2]:'',cost:1816,currency:'BYN'}
+  if(i>=95)state.membership[id]=1;
  }
  return state
+}
+async function checkGallery(grid){
+ const result=await grid.evaluate(node=>{
+  const rect=e=>e.getBoundingClientRect();
+  const [first,second]=node.querySelectorAll('.parcel-card');
+  const photo=first.querySelector('.parcel-cover'),a=rect(photo),b=rect(second.querySelector('.parcel-cover'));
+  const label=first.querySelector('.parcel-owner'),owner=label&&rect(label);
+  return {
+   width:a.width,height:a.height,gap:b.left-a.right,edges:Math.max(Math.abs(a.left),Math.abs(b.right-document.documentElement.clientWidth)),
+   fit:getComputedStyle(photo.querySelector('img')).objectFit,
+   ownerInside:node.closest('#personView')?!label:owner&&owner.left>=a.left&&owner.right<=a.right&&owner.top>a.top&&owner.bottom<a.bottom,
+   overflow:node.scrollWidth-node.clientWidth
+  }
+ });
+ assert.ok(result.edges<2&&Math.abs(result.gap-3)<1&&result.overflow<2,JSON.stringify(result));
+ assert.ok(Math.abs(result.height-result.width*4/3)<1&&result.fit==='cover'&&result.ownerInside,JSON.stringify(result))
 }
 async function check(engine){
  const browser=await engine.launch();
@@ -40,7 +58,29 @@ async function check(engine){
    if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
   };
   await page.goto(origin+'/#freight');
-  await el('loadRow-1').click();await el('collectParcels').click();
+  await el('loadRow-1').click();
+  const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
+  assert.equal(await contents.locator('.load-parcel').count(),6);
+  for(const width of [320,390,430]){
+   await page.setViewportSize({width,height:844});
+   await checkGallery(contents)
+  }
+  assert.ok(await card.locator('.parcel-variant').isVisible());
+  assert.equal(await contents.locator('.load-parcel:has(.group-cover) .parcel-variant').count(),0);
+  await card.locator('.item-name').tap();await el('orderView').waitFor();
+  assert.equal(await el('detailTitle').textContent(),await card.locator('.item-name').textContent());
+  await page.goBack();await el('orderView').waitFor({state:'hidden'});
+  await card.locator('.item-foot button').tap();await dialog.waitFor();
+  assert.ok(await el('orderView').isHidden()&&await el('loadTarget').isVisible());
+  await el('cancelLoad').click();
+  await el('people').locator('.personRow').first().tap();
+  const report=el('personView').locator('.product-gallery');
+  await checkGallery(report);
+  await report.locator('.personalItem').first().tap();
+  await el('reportItem').waitFor();await page.goBack();
+  await el('reportItem').waitFor({state:'hidden'});await el('personal').locator('.dismiss').click();
+  await page.setViewportSize({width:1440,height:940});
+  await el('collectParcels').click();
   assert.equal(await rows.count(),89);
   assert.equal(await rows.locator('img').count(),95);
   assert.ok(await save.isDisabled());
@@ -71,6 +111,7 @@ async function check(engine){
      overflow:d.scrollWidth-d.clientWidth,scroll:d.scrollHeight-d.clientHeight,visible:rect('pickParcels').height}
    });
    const size=await layout();
+   if(width<=600)await checkGallery(el('pickParcels'));
    await shot(String(width));
    assert.ok(size.top>=0&&size.bottom<=height&&size.overflow<=1&&size.scroll<=1&&size.visible>=70,JSON.stringify({width,size}));
    await query.fill('нет в списке');

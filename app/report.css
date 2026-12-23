@@ -94,14 +94,7 @@
   width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px var(--gutter);
   border-radius:0;border:0;background:var(--paper);scrollbar-width:none
  }
- #myItems,#personView .parcel-grid{
-  margin-inline:calc(-1 * var(--gutter));grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px
- }
  #myItems>h2,#myItems>p{margin-inline:var(--gutter)}
- .recipient-card.parcel-card{--corners:16px;border:0;box-shadow:0 1px 3px #442a1209}
- .recipient-card.parcel-card>.photo{aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0}
- .recipient-card .photo>img{object-fit:cover}
- .recipient-card .photo>.tag{font-size:13px;top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2}
  .recipient-body{gap:0;padding:10px 11px 3px}
  .recipient-caption{font-size:17px;font-weight:545;height:2lh;margin-top:5px}
  .recipient-weight,.recipient-note{display:flex;align-items:center;min-height:42px}
