@@ -71,6 +71,14 @@ async function run(browser,width){
  assert.equal(await el('ownerList').locator(':checked').inputValue(),'Тест');
  assert.ok(await el('saveOwner').isDisabled());
  await el('ownerSearch').fill('ира');
+ const sheetBox=await el('ownerSheet').boundingBox();
+ await el('ownerList').locator('label').last().click();
+ await el('ownerName').fill('Черновик');
+ assert.deepEqual(await el('ownerSheet').boundingBox(),sheetBox);
+ await el('ownerList').getByText('Ира',{exact:true}).click();
+ assert.ok(await el('ownerName').isHidden());
+ await el('ownerList').locator('label').last().click();
+ assert.equal(await el('ownerName').inputValue(),'Черновик');
  await el('ownerList').getByText('Ира',{exact:true}).click();
  await el('saveOwner').click();await el('ownerSheet').waitFor({state:'hidden'});
  assert.deepEqual(writes[0].changes,{'261105-10000000000000':{cost:1816,currency:'BYN',who:'Ирина'}});
@@ -118,6 +126,7 @@ async function run(browser,width){
  // A nested assignment must return to the same product and survive virtual unmount.
  await el('detailOwner').click();await el('ownerSheet').waitFor();
  await el('ownerList').locator('label').last().click();
+ assert.equal(await el('ownerName').inputValue(),'');
  await el('ownerName').fill('Черновик');
  await page.goBack();await el('ownerSheet').waitFor({state:'hidden'});
  assert.ok(await el('orderView').isVisible());

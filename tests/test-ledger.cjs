@@ -331,9 +331,12 @@ async function check(engine){
   await p.goBack();await el('ownerSheet').waitFor({state:'hidden'});
   assert.equal(writes.length,0);
   await el('assignOwner').tap();
+  const sheetBox=await el('ownerSheet').boundingBox();
   await el('ownerList').locator('label').last().tap();
+  assert.deepEqual(await el('ownerSheet').boundingBox(),sheetBox);
   const owner='Получатель с очень длинным именем для проверки';
   await el('ownerName').fill(owner);
+  assert.deepEqual(await el('ownerSheet').boundingBox(),sheetBox);
   assert.equal(await el('saveOwner').innerText(),'Назначить · 2');
   await el('saveOwner').tap();await el('ownerError').waitFor();
   assert.equal(await p.locator('#rows .marked').count(),2);

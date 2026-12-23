@@ -32,7 +32,7 @@ module.exports=async function ownerShift(browser,out,width){
    const rows=document.querySelectorAll('#ownerList label');
    const nodes=['ownerSheet','ownerTitle','ownerPhotos','ownerList','saveOwner'].map(id=>document.getElementById(id));
    nodes.push(rows[0],rows[rows.length-1]);
-   return Object.fromEntries(nodes.map((node,i)=>{
+   return Object.fromEntries(nodes.map(node=>{
     const {x,y,width,height}=node.getBoundingClientRect();
     return [node.id||(node===rows[0]?'first':'last'),{x,y,width,height}]
    }))
@@ -58,7 +58,19 @@ module.exports=async function ownerShift(browser,out,width){
   const delta=Math.max(...[editing,filled,restored].flatMap(state=>Object.keys(before).flatMap(id=>
    Object.keys(before[id]).map(k=>Math.abs(before[id][k]-state[id][k])))));
   console.log('Owner sheet',width,'maximum displacement (px)',delta);
-  return delta
+  assert.ok(delta<1,'Recipient selection moved '+delta+' px at '+width);
+  if(mobile){
+   await select(rows.last());
+   assert.equal(await field.inputValue(),'Екатерина');
+   await page.setViewportSize({width,height:460});
+   await page.waitForFunction(()=>{
+    const field=document.querySelector('#ownerName'),box=field.getBoundingClientRect();
+    const list=field.closest('.owner-choices').getBoundingClientRect();
+    return document.activeElement===field&&box.top>=list.top-1&&box.bottom<=list.bottom+1&&
+     document.querySelector('#saveOwner').getBoundingClientRect().bottom<=innerHeight
+   });
+   await page.screenshot({path:file+'-short.png'})
+  }
  }finally{
   await page.close();
   await video.saveAs(file+'.webm');

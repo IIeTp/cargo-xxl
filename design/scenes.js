@@ -13,7 +13,7 @@ if(scene.startsWith('owner')){
  if(scene!=='ownerCard'){
   $('detailOwner').click();
   if(scene==='ownerNew'){
-   $('ownerList').lastElementChild.click();
+   $('ownerList').querySelector('.owner-new label').click();
    $('ownerName').value='Екатерина';
    $('ownerName').oninput()
   }else{

@@ -318,7 +318,7 @@ try{
  const beforeOwner=await read();
  const assign=async name=>{
   selectGroup();
-  const options=[...$('ownerList').querySelectorAll('input')];
+  const options=[...$('ownerList').querySelectorAll('input[type=radio]')];
   const radio=options.find(node=>node.value===name)||options.at(-1);
   radio.checked=true;radio.onchange();
   if(!$('ownerName').hidden){$('ownerName').value=name;$('ownerName').oninput()}

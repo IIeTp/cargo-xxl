@@ -98,11 +98,23 @@ const openRecipients=(()=>{
  const form=$('ownerForm'), list=$('ownerList'), nameInput=$('ownerName'), accept=$('saveOwner'), error=$('ownerError');
  const search=$('ownerSearch');
  let batch=[],choice=null,busy=false,single=false;
+ const viewport=window.visualViewport;
+ function fitOwners(){
+  if(!dialog.open||!viewport)return;
+  // Keep the action and current input above the phone keyboard, even when
+  // only the visual viewport shrinks. Leave pinch zoom to the browser.
+  const keyboard=viewport.scale===1?Math.max(0,innerHeight-viewport.height):0;
+  dialog.style.setProperty('--owner-keyboard',keyboard+'px');
+  dialog.style.setProperty('--owner-bottom',Math.max(0,keyboard-viewport.offsetTop)+'px');
+  if(document.activeElement===nameInput)nameInput.scrollIntoView({block:'nearest'})
+ }
+ viewport?.addEventListener('resize',fitOwners);
+ viewport?.addEventListener('scroll',fitOwners);
  const normalize=s=>s.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
  function filterNames(){
   const q=normalize(search.value);
   for(const row of list.children){
-   const radio=row.querySelector('input');
+   const radio=row.querySelector('input[type=radio]');
    row.hidden=!!q&&radio.value!==newRecipient&&!row.dataset.search.includes(q);
    if(row.hidden&&radio.checked){radio.checked=false;choice=null;previewOwner()}
   }
@@ -115,7 +127,8 @@ const openRecipients=(()=>{
   const name=target(),count=changed(name).length;
   accept.disabled=!count||busy||conflict;
   accept.textContent=count?(name?'Назначить':'Снять назначение')+(single?'':' · '+count):'Назначить';
-  error.textContent=conflict?'Данные изменились. Обнови страницу.':!single&&name!==null&&!count?'У выбранных покупок уже такое назначение.':''
+  if(!single&&name!==null&&!count)accept.textContent=name?'Уже назначен':'Уже без получателя';
+  error.textContent=conflict?'Данные изменились. Обнови страницу.':''
  }
  function option(value,title,amount){
   const row=el('label','owner-row'),radio=el('input');
@@ -131,10 +144,19 @@ const openRecipients=(()=>{
   radio.onchange=()=>{
    choice=value;
    nameInput.hidden=choice!==newRecipient;
-   if(!nameInput.hidden)nameInput.focus();
+   if(!nameInput.hidden){
+    nameInput.focus({preventScroll:true});
+    nameInput.scrollIntoView?.({block:'nearest'})
+   }
    previewOwner()
   };
-  list.append(row)
+  if(value===newRecipient){
+   // Keep the text field alongside the label so it never activates the radio.
+   const entry=el('div','owner-new');
+   radio.setAttribute('aria-label',title);
+   entry.append(row,nameInput);
+   list.append(entry)
+  }else list.append(row)
  }
  function openOwners(order){
   if(dialog.open||busy)return;
@@ -160,7 +182,7 @@ const openRecipients=(()=>{
   $('ownerPrices').hidden=!batch.length;
   list.inert=!batch.length;
   previewOwner();
-  openPanel(dialog);list.parentElement.scrollTop=0;
+  openPanel(dialog);fitOwners();list.parentElement.scrollTop=0;
   if(single)list.querySelector('input:checked')?.scrollIntoView?.({block:'nearest'})
  }
  nameInput.oninput=previewOwner;

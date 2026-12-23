@@ -481,16 +481,20 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #ownerError:empty,#ownerLimit:empty{display:none}
 #ownerForm .owner-choices{overflow-y:auto;min-height:0;border-top:1px solid var(--line);padding-top:8px;overscroll-behavior:contain}
 #ownerList{display:grid;gap:2px}
+#ownerList .owner-row,#ownerList .owner-new{
+ display:grid;grid-template-columns:48px minmax(0,1fr) 34px;gap:11px;align-items:center;
+}
 #ownerList .owner-row{
- display:grid;grid-template-columns:38px minmax(0,1fr) 22px;gap:11px;align-items:center;
- font:550 17px/1.3 var(--font-ui);margin:0;padding:9px 12px 9px 10px;min-height:60px;border-radius:14px;cursor:pointer
+ font:550 17px/1.3 var(--font-ui);margin:0;padding:9px 0;min-height:60px;border-radius:14px;cursor:pointer
 }
 #ownerList .owner-row:hover{background:var(--soft)}
 #ownerList .owner-row:has(:checked){background:var(--tint);color:var(--accent-strong)}
 #ownerList .owner-row:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
-#ownerList .owner-row .avatar{width:38px;height:38px;font-size:17px}
-#ownerList .owner-row:last-child{color:var(--accent)}
-#ownerList .owner-row:last-child .avatar{color:var(--accent);font-size:25px;font-weight:450}
+#ownerList .owner-row .avatar{justify-self:end;width:38px;height:38px;font-size:17px}
+#ownerList .owner-new .owner-row{grid-area:1/1/2/-1;color:var(--accent)}
+#ownerList .owner-new .avatar{color:var(--accent);font-size:25px;font-weight:450}
+#ownerList .owner-new .owner-row:has(:checked) .owner-text{visibility:hidden}
+#ownerSheet #ownerName{grid-area:1/2;z-index:1;min-height:44px;font-size:17px;margin:0;padding:8px 10px}
 #ownerList .owner-text small{display:block;color:var(--muted);font-size:14px;font-weight:450}
 #ownerList input[type=radio]{
  appearance:none;display:grid;place-content:center;margin:0;padding:0;width:21px;height:21px;
@@ -498,13 +502,12 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 #ownerList input:checked{background:var(--accent);border-color:var(--accent)}
 #ownerList input:checked:after{content:'';width:10px;height:5px;border:2px solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
-#ownerSheet #ownerName{margin-top:7px;min-height:46px;font-size:17px}
 #ownerSheet #saveOwner{min-height:50px;margin-top:14px;font-size:17px;border-radius:14px;flex-shrink:0}
-#ownerForm:has(#ownerName:not([hidden])) .owner-choices{padding-bottom:2px}
-
-#ownerSheet .owner-choices:has(#ownerName:not([hidden])){scroll-padding-bottom:6px}
 @media(max-width:600px){
- #ownerSheet{margin:auto auto 0;border-radius:24px 24px 0 0}
+ #ownerSheet{
+  margin:auto auto 0;border-radius:24px 24px 0 0;
+  bottom:var(--owner-bottom,0px);max-height:calc(100dvh - var(--owner-keyboard,0px) - 16px)
+ }
 }
 @media(max-width:365px){
  #ownerSheet #ownerTitle{font-size:21px}
