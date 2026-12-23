@@ -87,7 +87,7 @@
 .load-parcel{cursor:pointer;touch-action:manipulation}
 #loadParcels .check{z-index:2}
 #loadBatch{
- position:fixed;z-index:4;bottom:calc(var(--barH,env(safe-area-inset-bottom)) + 10px);
+ position:fixed;z-index:4;bottom:calc(env(safe-area-inset-bottom) + 10px);
  inset-inline:0;margin-inline:auto;display:flex;align-items:center;gap:12px;
  width:min(390px,calc(100% - 16px));padding:9px 10px 9px 4px;
  background:var(--inverse);color:white;border-radius:16px;box-shadow:var(--shadow-pop)
@@ -97,6 +97,14 @@
 #clearLoadPicks:hover{background:#ffffff1a}
 #moveLoadParcels{margin-left:auto;background:#fff7f1;color:var(--accent-strong);font-size:16px;padding:7px 14px;min-height:44px;border:0}
 #moveLoadParcels:hover{background:var(--tint)}
+main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
+@media(max-width:600px){
+ main:has(#freightPage:not([hidden]) #loadBatch:not([hidden])):not(:has(#loadDialog[open])) .shell nav{visibility:hidden}
+ #loadBatch{
+  bottom:0;width:100%;border-radius:16px 16px 0 0;
+  min-height:var(--barH);padding:10px 14px calc(10px + env(safe-area-inset-bottom)) 5px
+ }
+}
 @media(max-width:359px){
  #loadBatch{gap:6px}
  #moveLoadParcels{padding-inline:9px;font-size:15px}

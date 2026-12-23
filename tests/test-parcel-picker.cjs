@@ -108,18 +108,22 @@ async function check(engine){
    assert.equal((await card.boundingBox()).y,y);
    assert.equal(await picks.count(),1);
    assert.ok(await batch.evaluate(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().bottom<=innerHeight));
+   assert.equal(await el('goFreight').isVisible(),width>600);
    assert.ok(await el('allLoadParcels').evaluate(e=>e.indeterminate));
    await second.tap({position:{x:70,y:80}});
    assert.equal(await move.textContent(),'Перенести · 2');
    assert.ok(await el('orderView').isHidden());
    await move.tap();await dialog.waitFor();
+   assert.ok(await batch.isHidden());
    assert.equal(await el('moveSummary').locator('.parcel-info').count(),2);
    assert.ok(await el('loadTarget').isVisible());
    await el('cancelLoad').click();assert.equal(await picks.count(),2);
+   await second.tap({position:{x:70,y:80}});assert.equal(await picks.count(),1);
    await el('allLoadParcels').click();assert.equal(await picks.count(),6);
    await move.click();assert.match(await el('loadPrompt').textContent(),/Посылок · 6.*Позиций · 7/);
    await el('cancelLoad').click();await el('clearLoadPicks').tap();
-   assert.equal(await picks.count(),0);assert.ok(await batch.isHidden())
+   assert.equal(await picks.count(),0);assert.ok(await batch.isHidden());
+   assert.ok(await el('goFreight').isVisible())
   }
   await page.setViewportSize({width:430,height:844});
   await el('people').locator('.personRow').first().tap();

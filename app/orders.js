@@ -23,10 +23,10 @@ function previewPhoto(o){
  img.onerror=()=>{img.onerror=unavailable;img.src=full?o.thumb:o.url};
  img.src=full?o.url:o.thumb
 }
-function shipmentCard(group,{kind,list,select}){
+function shipmentCard(group,{kind,list,select,ignore}){
  const item=group[0];
  const parts=parcelCard(group,{
-  kind,interactive:!!list,open:list?()=>showOrder(item,list):null,
+  kind,ignore,interactive:!!list,open:list?()=>showOrder(item,list):null,
   select:select&&{label:'Выбрать посылку · '+(item.tracking||item.title),...select}
  });
  if(list){
@@ -230,7 +230,7 @@ orderView.onkeydown=e=>{
 const deliveryTruck=document.querySelector('.delivery-truck');
 for(const o of orders){
  const {card:r,body,check}=parcelCard([o],{
-  kind:'card',bodyClass:'card-content',open:()=>showOrder(o),
+  kind:'card',bodyClass:'card-content',open:()=>showOrder(o),ignore:'.recipient-picker,button.tag',
   select:{change:checked=>{o.selected=checked;updateOrderSelection()}}
  });
  o.row=r;o.input=check;
@@ -337,9 +337,8 @@ function clearOrderSelection(){
 }
 function updateOrderSelection(){
  const selected=orders.filter(o=>o.selected),n=shownOrders.filter(o=>o.selected).length;
- const mode=!!selected.length,all=$('checkShown');
- all.checked=!!n&&n===shownOrders.length;
- all.indeterminate=!!n&&n!==shownOrders.length;all.disabled=!shownOrders.length;
+ const mode=!!selected.length;
+ syncSelectAll($('checkShown'),n,shownOrders.length);
  $('orderBatch').hidden=!mode;
  if(mode){
   $('hint').textContent='Выбрано · '+selected.length;

@@ -227,8 +227,7 @@ function renderLoadParcels(l,group,boxes){
  function sync(){
   const n=picked().length;
   bar.hidden=!n;
-  all.checked=n>0&&n===rows.length;
-  all.indeterminate=n>0&&n<rows.length;
+  syncSelectAll(all,n,rows.length);
   move.textContent='Перенести · '+n;
   setGallerySelection(list,!!n)
  }
@@ -307,9 +306,7 @@ function createParcelPicker(){
    visible++;
    if(check.checked)marked++
   }
-  pickAll.disabled=!visible;
-  pickAll.checked=visible>0&&marked===visible;
-  pickAll.indeterminate=marked>0&&marked<visible;
+  syncSelectAll(pickAll,marked,visible);
   $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+visible;
   $('clearParcelPicks').hidden=!total;
   $('pickEmpty').hidden=!!visible;

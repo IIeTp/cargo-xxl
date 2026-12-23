@@ -22,7 +22,7 @@ function parcelCover(item,open,onMissing){
 }
 // The caller supplies the visible items and actions. No account data is read here.
 // Use a native button for details, a label for pickers, and an article for mixed controls.
-function parcelCard(items,{kind,open,select,interactive=false,bodyClass='card-body',onMissing}){
+function parcelCard(items,{kind,open,select,interactive=false,bodyClass='card-body',onMissing,ignore}){
  const item=items[0],mixed=interactive||!!(open&&select);
  const card=el(mixed?'article':open?'button':'label','parcel-card '+kind);
  const cover=parcelCover(item,mixed&&!!open,onMissing);
@@ -51,11 +51,16 @@ function parcelCard(items,{kind,open,select,interactive=false,bodyClass='card-bo
    if(check&&card.closest('.selecting')){
     e.preventDefault();check.click();return
    }
-   if(e.target.closest('.recipient-picker,button.tag,.undo-arrival')||window.getSelection?.()?.toString())return;
+   if((ignore&&e.target.closest(ignore))||window.getSelection?.()?.toString())return;
    open(card)
   }
  }else if(mixed&&check)cover.onclick=()=>{if(!check.disabled)check.click()};
  return {card,cover,body,check}
+}
+function syncSelectAll(input,selected,total){
+ input.disabled=!total;
+ input.checked=total>0&&selected===total;
+ input.indeterminate=selected>0&&selected<total
 }
 function setGallerySelection(grid,active){
  if(grid.classList.contains('selecting')===active)return;
