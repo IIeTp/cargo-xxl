@@ -45,7 +45,7 @@ async function profile(browser,html,mode){
    return stream
   }}});
   const now=()=>performance.now();
-  const stats=window.stats={read:[],code:[],blank:[],ackToCue:[],pixels:0,ended:0,hidden:0,formAtCue:0};
+  const stats=window.stats={read:[],code:[],blank:[],ackToCue:[],cueWall:[],pixels:0,ended:0,hidden:0,formAtCue:0,overlap:0};
   let drawAt,ackAt;
   const proto=CanvasRenderingContext2D.prototype,draw=proto.drawImage,read=proto.getImageData;
   proto.drawImage=function(...args){
@@ -55,6 +55,7 @@ async function profile(browser,html,mode){
   proto.getImageData=function(...args){
    const image=read.apply(this,args);
    if(drawAt!==undefined){
+    if(stats.ackToCue.length>stats.ended)stats.overlap++;
     stats.read.push(now()-drawAt);stats.pixels=image.width*image.height;drawAt=undefined
    }
    return image
@@ -74,9 +75,10 @@ async function profile(browser,html,mode){
   const start=AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start=function(...args){
    stats.audio=this.context.state;
-   stats.ackToCue.push(now()-ackAt);
+   const started=now();
+   stats.ackToCue.push(started-ackAt);
    if(document.getElementById('weightSheet').open)stats.formAtCue++;
-   this.addEventListener('ended',()=>stats.ended++);
+   this.addEventListener('ended',()=>{stats.ended++;stats.cueWall.push(now()-started)});
    return start.apply(this,args)
   };
   const observer=new MutationObserver(records=>stats.hidden+=records.length);
@@ -107,6 +109,11 @@ async function profile(browser,html,mode){
   results[key+'Ms']={n:value.length,median:value[Math.floor(value.length/2)],max:value.at(-1)}
  }
  console.log('SCAN_PROFILE',browser.browserType().name(),html,mode,JSON.stringify(results,(_,v)=>typeof v==='number'?+v.toFixed(2):v))
+ if(html==='public/index.html'){
+  assert.equal(metrics.overlap,0,'no pixel read while playback is pending');
+  assert.equal(metrics.hidden,0,'no hidden gallery updates');
+  assert.equal(metrics.formAtCue,0,'no keyboard at the start of playback')
+ }
 }
 (async()=>{
  for(const engine of [firefox,chromium]){

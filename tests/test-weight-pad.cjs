@@ -94,8 +94,9 @@ async function check(engine){
    window.reads=0;window.largestRead=0;window.cueEvents=[];
    const start=AudioBufferSourceNode.prototype.start;
    AudioBufferSourceNode.prototype.start=function(...args){
-    window.cueEvents.push('start');
-    this.addEventListener('ended',()=>window.cueEvents.push('end'));
+    window.cueEvents.push('start');window.audioState=this.context.state;
+    const started=performance.now();
+    this.addEventListener('ended',()=>{window.cueEvents.push('end');window.cueMs=performance.now()-started});
     return start.apply(this,args)
    };
    const weight=document.getElementById('weightSheet');
@@ -123,7 +124,7 @@ async function check(engine){
   const frame=await camera.evaluate(e=>{
    const rect=e.querySelector('video').getBoundingClientRect();
    return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,innerWidth,innerHeight,
-    pixels:window.largestRead,cues:window.cueEvents}
+    pixels:window.largestRead,cues:window.cueEvents,state:window.audioState,cueMs:window.cueMs}
   });
   console.log('Live camera',engine.name(),frame);
   assert.ok(frame.pixels>0&&frame.pixels<=100000,'bound live pixel readback for a portrait phone');

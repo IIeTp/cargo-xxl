@@ -69,14 +69,13 @@ function playTone(kind){
   return source
  }catch{soundUnavailable()}
 }
-// Do not mount product images or raise the system keyboard during playback.
-// Keep weighing available if the audio device stalls or stops reporting events.
-function waitForCue(source){
- return new Promise(resolve=>{
-  const finish=()=>{clearTimeout(timer);source.onended=null;resolve()};
-  const timer=setTimeout(finish,Math.ceil(source.buffer.duration*1000)+120);
-  source.onended=finish
- })
+// A cold or resumed audio output can take longer than the buffer duration.
+// Prefer its actual end event, but never block scanning on a stalled device.
+function afterCue(source,resume){
+ const finish=()=>{clearTimeout(timer);source.onended=null;return resume()};
+ const timer=setTimeout(finish,750);
+ source.onended=finish;
+ return timer
 }
 $('sound').onclick=()=>{
  soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));
@@ -256,7 +255,7 @@ async function recordScan(raw,undoId=0){
    const label=parcelLabels[data.status]||'В архиве';
    if(!continuous)message(label,key+' · Изменить статус можно в покупках.');
    scanFeedback('repeat',label,key,continuous?detail:'Статус сохранён. Для изменения открой покупку.');
-   playTone('repeat');return
+   return playTone('repeat')
   }
   if(kind==='new'||kind==='repeat'){
    if(!receipt?.id)throw Error('receipt');
@@ -275,10 +274,9 @@ async function recordScan(raw,undoId=0){
   if(!continuous&&missing)message('Трек не найден',key+' · Проверь номер или обнови покупки.');
   scanFeedback(kind,label,key,missing?'Проверь номер или обнови покупки.':detail);
   const source=playTone(archived?'repeat':kind);
-  if(weighLive){
-   if(source&&audioContext.state==='running')await waitForCue(source);
-   if(token===epoch)lookup(key,{scanned:true})
-  }
+  if(!weighLive)return source;
+  if(source)await new Promise(resolve=>afterCue(source,resolve));
+  if(token===epoch)lookup(key,{scanned:true})
  }catch(e){
   if(token!==epoch){notify('Не удалось подтвердить отметку · '+key);return}
   stop();

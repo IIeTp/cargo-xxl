@@ -10,8 +10,7 @@ function returnResult(){
  sheet.close();
  $('weighPanel').append($('result'))
 }
-// Leave the preview running, but keep pixel readback and barcode decoding
-// out of the short playback window. A suspended audio clock must not block scans.
+// A manual lookup or sound preview may still be playing when the camera opens.
 function scheduleFrame(interval=150){
  const remaining=currentCue&&audioContext.state==='running'?currentCue.end-audioContext.currentTime:0;
  if(remaining>0)interval=Math.max(interval,Math.ceil(remaining*1000)+5);
@@ -262,7 +261,12 @@ $('live').onclick=async()=>{
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
      held=key;
-     await recordScan(key)
+     const cue=await recordScan(key);
+     if(cue&&token===epoch){
+      // Keep video visible, but do not copy pixels while the cue plays.
+      tick=afterCue(cue,step);
+      return
+     }
     }
    }else{
     consecutive=0;candidate='';
