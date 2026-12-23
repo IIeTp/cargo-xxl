@@ -98,8 +98,8 @@ function singleLink(name){
 function put(i,name){
  const s=boxes[i],sel=s.querySelector('select'),frame=s.querySelector('iframe');
  sel.value=name;frame.title=names[name];nav[i].textContent=short[name]||names[name];
- const archived=params.has('reference')&&['gallery','selected','assign'].includes(name);
- const live=name==='many'||(!archived&&['gallery','selected','assign'].includes(name))||name.startsWith('owner');
+ const live=name==='many'||name.startsWith('owner')||(!params.has('reference')&&
+  ['orders','loads','bank','people','customer','gallery','selected','assign'].includes(name));
  const url=(live?'live.html':'app.html')+'?screen='+name;
  s.querySelector('a').href=live?url:singleLink(name);
  frame.contentWindow?.location.replace(new URL(url,location.href).href)

@@ -60,7 +60,7 @@
 @media(max-width:600px){
  #ordersPage{--body:17px;--note:15px;--gutter:clamp(12px,4.6vw,21px);--corners:16px;padding-bottom:18px}
  #ordersPage:has(#orderBatch:not([hidden])){padding-bottom:158px}
- #ordersPage .order-controls{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,46px);gap:8px 9px;padding:16px 0 10px}
+ #ordersPage .order-controls{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,46px);gap:6px 9px;padding:16px 0 10px}
  #ordersPage :is(.topline,.order-filters,.order-tools,.order-actions){display:contents}
  #ordersPage .topline>div:first-child{grid-area:1/1;align-self:center}
  #ordersTitle{font-size:24px;letter-spacing:-.025em}
@@ -68,13 +68,14 @@
  #ordersPage .topline .group button{flex:none;font-size:16px;padding:0 10px;border-radius:13px;gap:6px;min-width:44px;min-height:44px}
  #ordersPage .topline .group svg{display:block;width:20px;height:20px}
  #orderCount,#openPdf span,#pddOpen span span{display:none}
- #ordersPage .order-search{grid-area:2/1;height:46px;margin-top:6px}
+ #ordersPage :is(.order-search,.order-sort,#toggleFilters){height:46px;margin-top:5px}
+ #ordersPage .order-search{grid-area:2/1}
  #ordersPage #orderSearch{font-size:17px;height:46px;padding-left:40px}
  #ordersPage .order-search svg{display:block;width:19px;height:19px;left:13px}
- #toggleFilters{grid-area:2/2;display:grid;place-items:center;height:46px;padding:0;margin-top:6px}
+ #toggleFilters{grid-area:2/2;display:grid;place-items:center;padding:0}
  #ordersPage #toggleFilters svg{position:static;transform:none;width:20px;height:20px;color:inherit}
  #toggleFilters[aria-expanded=true],#toggleFilters.active{background:var(--tint);border-color:var(--tint-hover);color:var(--accent)}
- #ordersPage .order-sort{grid-area:2/3;width:46px;height:46px;margin-top:6px}
+ #ordersPage .order-sort{grid-area:2/3;width:46px}
  #ordersPage .order-sort button{height:46px}
  #ordersPage .order-sort svg{width:20px;height:20px;left:13px}
  #extraFilters,#manageLoads{display:none}
@@ -83,8 +84,8 @@
  #ordersPage #extraFilters button{font-size:16px}
  #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) #orderStatus{grid-row:3}
  #ordersPage .order-controls:not(:has(#toggleFilters[aria-expanded=true])) :is(.amount,.order-actions label){grid-row:4}
- #orderStatus{grid-area:5/1/6/-1;gap:0;flex-wrap:nowrap}
- #ordersPage #orderStatus button{font-size:clamp(13px,3.9vw,15px);padding:0 6px;letter-spacing:-.012em}
+ #orderStatus{grid-area:5/1/6/-1;gap:0;flex-wrap:nowrap;justify-content:space-between}
+ #ordersPage #orderStatus button{font-size:clamp(13px,3.9vw,15px);padding:0 clamp(5px,2.1vw,10px);min-height:42px;letter-spacing:-.012em}
  #orderStatus span{display:none}
  #ordersPage .amount,.order-actions label{grid-row:6;align-self:center}
  #ordersPage .amount{grid-column:1/-1;width:auto;display:block;text-align:right;justify-self:end}
@@ -92,7 +93,7 @@
  #ordersPage .amount strong{font-size:18px;line-height:1.25;font-weight:650;letter-spacing:0;font-variant-numeric:proportional-nums}
  #ordersPage .amount small{font-size:13px;line-height:1.35}
  #ordersPage .order-actions label{grid-column:1/-1;justify-self:start;margin:0;font-size:15px;gap:8px}
- #orderBatch,#loadBatch{bottom:calc(var(--barH) + 10px)}
+ #orderBatch,#loadBatch{bottom:calc(var(--barH) + 8px)}
 
  .product-gallery{
   margin-inline:calc(-1 * var(--gallery-inset,var(--gutter)));
@@ -101,7 +102,7 @@
  .product-gallery :is(.ledger-unlinked,.ledger-batch,.empty){margin-inline:var(--gutter)}
 }
 
-/* One product layout for every grid. Only gutters and controls depend on viewport width. */
+/* Purchases, shipment contents and recipient reports share this layout. */
 .product-gallery .parcel-card{
  --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
 }
@@ -115,7 +116,7 @@
  top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2
 }
 .product-gallery .parcel-card:has(>.check) .tag{max-width:calc(100% - 55px)}
-/* Reserve two title lines and a separate row for the variant, even on narrow phones. */
+/* Keep the price first and the recipient anchored to the bottom of the photo. */
 .product-gallery .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
 .product-gallery .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
 .product-gallery .cardcost>.goods-price{display:contents}
@@ -209,6 +210,17 @@
 @container(min-width:246px){
  .product-gallery .card-content{padding:14px 16px 6px}
 }
+/* On phones, a short title uses just one line. The variant always follows it. */
+@media(max-width:600px){
+ .product-gallery .card-content{padding-block:9px 5px}
+ .product-gallery .gallery-name{display:block;margin-top:4px;font:570 18px/1.23 var(--font-ui)}
+ .product-gallery .card-name{display:block;height:auto;letter-spacing:-.018em}
+ .product-gallery .card-meta{line-height:1.35;margin-top:1px}
+ .product-gallery .card-china{min-height:30px;align-self:end;line-height:1.28;margin-top:1px}
+ .product-gallery .parcel-card>.tag,.product-gallery .parcel-cover>:is(.tag,.stage){font-size:13px;font-weight:555}
+ .product-gallery .shipment-end{padding-block:3px 6px}
+ #rows .order-recipient{gap:6px}
+}
 @media(max-width:385px){
  .product-gallery .card-content{padding-inline:9px}
 }
@@ -218,4 +230,10 @@
  .product-gallery .delivery-icon svg{width:16px;height:16px}
  #ordersPage .topline .group button{font-size:15px;gap:4px;padding-inline:8px}
  .product-gallery .card-content{padding-inline:8px}
+}
+@media(max-width:359px){
+ #ordersPage #orderStatus button{font-size:13px;padding-inline:5px}
+ .product-gallery .cardcost strong{font-size:17px}
+ .product-gallery .cardcost .byn-unit{font-size:13px}
+ .product-gallery .cardcost small{font-size:14px}
 }

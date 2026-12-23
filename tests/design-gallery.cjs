@@ -4,7 +4,8 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const origin='http://127.0.0.1:18770';
 async function run(engine,out){
- const browser=await engine.launch();
+ // Keep desktop scrollbars enabled so a mobile frame cannot silently lose image width.
+ const browser=await engine.launch(engine===chromium?{ignoreDefaultArgs:['--hide-scrollbars']}:undefined);
  try{
   const page=await browser.newPage({viewport:{width:1290,height:1040}});
   const errors=[];
@@ -34,7 +35,23 @@ async function run(engine,out){
   await frame(0).locator('#rows .order-recipient').first().waitFor();
   await frame(1).locator('#assignOwner').waitFor();
   await frame(2).locator('#ownerSheet[open]').waitFor();
+  const first=frame(0).locator('#rows .card').first();
+  const layout=await first.evaluate(async card=>{
+   await document.fonts.ready;
+   const rect=q=>card.querySelector(q).getBoundingClientRect();
+   const title=rect('.card-name'),meta=rect('.card-meta'),photo=rect('.photo');
+   return {photo:photo.width,title:title.height,gap:meta.top-title.bottom,
+    belowPhoto:card.getBoundingClientRect().bottom-photo.bottom}
+  });
+  assert.ok(Math.abs(layout.photo-193.5)<1&&Math.abs(layout.title-22.14)<1&&Math.abs(layout.gap-1)<1&&
+   layout.belowPhoto<120,JSON.stringify(layout));
+  console.log('COMPACT',engine.name(),JSON.stringify(layout));
   await image('gallery');
+  await page.getByRole('button',{name:'Обзор',exact:true}).click();
+  await frame(0).locator('#rows .order-recipient').first().waitFor();
+  await frame(1).locator('#currentList .load-row').first().waitFor();
+  await frame(2).locator('#bankPage').waitFor();
+  await image('overview');
   await page.locator('#reference').click();
   await frame(2).locator('#ownerSheet[open]').waitFor();
   assert.match(page.url(),/reference#gallery/);

@@ -27,7 +27,7 @@ async function checkGallery(grid){
   const variantVisible=[first,second].every(card=>{
    const title=rect(card.querySelector('.card-name')),meta=rect(card.querySelector('.card-meta'));
    const caption=rect(card.querySelector('.gallery-name'));
-   return meta.top>=title.bottom-1&&meta.bottom<=caption.bottom+1
+   return Math.abs(meta.top-title.bottom-1)<1&&meta.bottom<=caption.bottom+1
   });
   const label=first.querySelector('.parcel-owner'),owner=label&&rect(label);
   return {
@@ -48,8 +48,32 @@ async function checkType(card,fields){
  }),Object.keys(fields));
  assert.deepEqual(sizes,Object.values(fields),JSON.stringify({fields,sizes}))
 }
-const productType={'.caption-text':20,'.card-meta':15,'.cardcost strong':19,'.goods-yuan':15};
-const parcelType={...productType,'.parcel-track':15};
+const captionType=width=>({'.caption-text':width<=600?18:20,'.card-meta':15});
+const productType=width=>({...captionType(width),'.cardcost strong':width<360?17:19,'.goods-yuan':width<360?14:15});
+const parcelType=width=>({...productType(width),'.parcel-track':15});
+async function checkCompact(page,width){
+ const result=await page.locator('#rows').evaluate(grid=>{
+  const cards=[...grid.querySelectorAll('.card')];
+  const lines=cards.map(card=>{
+   const title=card.querySelector('.card-name'),box=title.getBoundingClientRect();
+   return box.height/parseFloat(getComputedStyle(title).lineHeight)
+  });
+  const nav=document.querySelector('.shell nav'),buttons=[...nav.querySelectorAll('button')];
+  const icons=buttons.map(b=>b.querySelector('svg').getBoundingClientRect());
+  return {
+   lines,viewport:document.documentElement.clientWidth,navHeight:nav.clientHeight,
+   even:icons.every((icon,i)=>{
+    const b=buttons[i],box=b.getBoundingClientRect();
+    return icon.top===icons[0].top&&icon.height===24&&Math.abs(icon.left+icon.width/2-box.left-box.width/2)<1&&
+     Math.abs(box.width-buttons[0].getBoundingClientRect().width)<1&&b.scrollWidth<=b.clientWidth+1
+   })
+  }
+ });
+ assert.equal(result.viewport,width);
+ assert.ok(result.even&&result.navHeight===64,JSON.stringify(result));
+ assert.ok(result.lines.some(n=>Math.abs(n-1)<.05)&&result.lines.some(n=>Math.abs(n-2)<.05),JSON.stringify(result));
+ assert.ok(result.lines.every(n=>n>=.95&&n<=2.05),JSON.stringify(result))
+}
 // Compare the measured layout, not just class names. Scrollbars can change viewport width.
 async function geometry(grid){
  return grid.locator('.parcel-card:visible').first().evaluate(card=>{
@@ -60,10 +84,16 @@ async function geometry(grid){
    columns:style.gridTemplateColumns.split(' ').length,gap:parseFloat(style.columnGap),
    inset:box.left,width:box.width,photoWidth:photo.width,photoHeight:photo.height
   };
-  if(card.querySelector('.cardcost'))Object.assign(shape,{
-   title:top('.card-name'),variant:top('.card-meta'),price:top('.cardcost'),china:top('.card-china'),
-   font:parseFloat(getComputedStyle(card.querySelector('.card-name')).fontSize)
-  });
+  if(card.querySelector('.cardcost')){
+   const title=card.querySelector('.card-name'),china=card.querySelector('.card-china');
+   Object.assign(shape,{title:top('.card-name'),price:top('.cardcost'),font:parseFloat(getComputedStyle(title).fontSize)});
+   // Different products can wrap differently. On phones compare spacing, not the row's height.
+   if(innerWidth<=600)Object.assign(shape,{
+    variantGap:top('.card-meta')-shape.title-title.getBoundingClientRect().height,
+    statusHeight:parseFloat(getComputedStyle(china).minHeight)
+   });
+   else Object.assign(shape,{variant:top('.card-meta'),china:top('.card-china')})
+  }
   return shape
  })
 }
@@ -94,7 +124,7 @@ async function check(engine){
   const shot=async label=>{
    if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
   };
-  const columns=new Map([[320,2],[390,2],[800,2],[1024,3],[1280,4],[1440,5],[1920,7],[2560,9]]);
+  const columns=new Map([[320,2],[359,2],[360,2],[390,2],[430,2],[800,2],[1024,3],[1280,4],[1440,5],[1920,7],[2560,9]]);
   const widths=[...columns.keys()],purchases=new Map();
   await page.goto(origin+'/#orders');
   await el('rows').locator('.card').first().waitFor();
@@ -102,10 +132,14 @@ async function check(engine){
    await page.setViewportSize({width,height:844});
    const shape=await geometry(el('rows'));
    assert.equal(shape.columns,columns.get(width),JSON.stringify({width,shape}));
-   await checkType(el('rows').locator('.card').first(),productType);
+   await checkType(el('rows').locator('.card').first(),productType(width));
    if(width>600)assert.ok(shape.width>=246);
+   else{
+    await checkCompact(page,width);
+    assert.ok(Math.abs(shape.variantGap-1)<1&&shape.statusHeight===30,JSON.stringify(shape))
+   }
    assert.ok(Math.abs(shape.photoHeight-shape.photoWidth*4/3)<1,JSON.stringify({width,shape}));
-   assert.ok(shape.price<shape.title&&shape.title<shape.china,JSON.stringify({width,shape}));
+   assert.ok(shape.price<shape.title&&(width<=600||shape.title<shape.china),JSON.stringify({width,shape}));
    const card=el('rows').locator('.card').first();
    const photo=await card.locator('.photo').boundingBox(),owner=await card.locator('.order-recipient').boundingBox();
    assert.ok(owner.y>photo.y&&owner.y+owner.height<=photo.y+photo.height,JSON.stringify({width,photo,owner}));
@@ -139,7 +173,7 @@ async function check(engine){
   for(const width of widths){
    await page.setViewportSize({width,height:844});
    compareLayout(await geometry(el('currentList')),purchases.get(width),width);
-   await checkType(el('loadRow-1'),{'.caption-text':20,'.card-meta':15,'.load-cost b':19})
+   await checkType(el('loadRow-1'),{...captionType(width),'.load-cost b':19})
   }
   await el('loadRow-1').click();
   const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
@@ -147,7 +181,7 @@ async function check(engine){
   for(const width of widths){
    await page.setViewportSize({width,height:844});
    compareLayout(await geometry(contents),purchases.get(width),width);
-   await checkType(card,{...parcelType,'.item-foot':17})
+   await checkType(card,{...parcelType(width),'.item-foot':17})
   }
   await page.setViewportSize({width:1440,height:940});
   assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
@@ -221,7 +255,7 @@ async function check(engine){
   await el('people').locator('.personRow').first().tap();
   const report=el('personView').locator('.product-gallery');
   await checkGallery(report);
-  await checkType(report.locator('.personalItem').first(),{...productType,'.recipient-weight':17});
+  await checkType(report.locator('.personalItem').first(),{...productType(430),'.recipient-weight':17});
   await report.locator('.personalItem').first().tap();
   await el('reportItem').waitFor();await page.goBack();
   await el('reportItem').waitFor({state:'hidden'});await el('personal').locator('.dismiss').click();
@@ -261,7 +295,7 @@ async function check(engine){
    });
    const size=await layout();
    if(width<=600)await checkGallery(el('pickParcels'));
-   await checkType(first,parcelType);
+   await checkType(first,parcelType(width));
    await shot(String(width));
    assert.ok(size.top>=0&&size.bottom<=height&&size.overflow<=1&&size.scroll<=1&&size.visible>=70,JSON.stringify({width,size}));
    await query.fill('нет в списке');
