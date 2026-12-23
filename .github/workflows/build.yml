@@ -39,7 +39,8 @@ jobs:
           export HOME=$(mktemp -d)
           # Firefox needs an output clock to advance a live AudioContext in CI.
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          pulseaudio --start --exit-idle-time=-1 -n --load=module-native-protocol-unix --load=module-null-sink
+          # Limit the virtual sink's buffer to 50 ms instead of its 2 s default.
+          pulseaudio --start --exit-idle-time=-1 -n --load=module-native-protocol-unix --load="module-null-sink norewinds=1"
           pactl get-default-sink
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
