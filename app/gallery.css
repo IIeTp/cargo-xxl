@@ -42,7 +42,10 @@
  width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round
 }
 .product-gallery :is(.card-content,.card-meta){min-width:0}
-.product-gallery .card-name{min-height:0}
+/* The same two-line slot centers short titles in buttons and static labels. */
+.product-gallery .card-name{display:flex;align-items:center;width:100%;height:2lh;min-height:0}
+/* Include the transparent corners of a single-action card in its tap area. */
+.product-gallery button.parcel-card::before{content:'';position:absolute;inset:-1px}
 .product-gallery .cardcost strong,.product-gallery .cardcost small{max-width:100%}
 
 /* The phone toolbar and gallery share a single set of live controls with desktop. */
@@ -126,9 +129,6 @@
    font:inherit;
    letter-spacing:-.014em;
    padding:0;
-   display:-webkit-box;
-   -webkit-line-clamp:2;
-   -webkit-box-orient:vertical;
    height:auto;
    min-height:0;
    text-wrap:pretty;

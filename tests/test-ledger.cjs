@@ -55,6 +55,9 @@ async function checkRecipient(browser,engine){
   assert.match(await p.locator('#myBalance').innerText(),/13,00 BYN/);
   assert.match(await cards.first().innerText(),/12,50 BYN/);
   assert.ok(await cards.first().locator('.delivery-truck').isVisible());
+  assert.equal(await cards.first().locator('.cardcost strong:visible').count(),1);
+  assert.ok(await cards.first().locator('.shipped-price small').isHidden());
+  assert.ok(await cards.first().locator('.shipped-price strong').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   assert.equal(await cards.nth(1).locator('.delivery-truck').count(),0);
   const a=await cards.first().locator('.photo').boundingBox(),b=await cards.nth(1).locator('.photo').boundingBox();
   assert.ok(Math.abs(a.width*4/3-a.height)<1&&a.y===b.y&&b.x-a.width<5);
@@ -192,6 +195,8 @@ async function check(engine){
    await rows.first().scrollIntoViewIfNeeded();
    const fit=await p.evaluate(()=>[document.documentElement,document.getElementById('statementRows'),...document.querySelectorAll('.ledger-item>span')].every(e=>e.scrollWidth<=e.clientWidth+1));
    assert.ok(fit,engine.name()+' '+width);
+   const widths=await rows.evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.getBoundingClientRect().width));
+   assert.ok(Math.max(...widths)-Math.min(...widths)<1,JSON.stringify({width,widths}));
    if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
    await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);

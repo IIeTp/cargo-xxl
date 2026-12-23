@@ -22,7 +22,7 @@
 #statementRows{margin-top:16px}
 .ledger-row:not(.ledger-group,.ledger-unlinked){display:contents}
 .ledger-group,.ledger-unlinked,.ledger-batch{grid-column:1/-1}
-.ledger-group{grid-template-columns:subgrid}
+.product-gallery .ledger-group{grid-template-columns:subgrid;gap:inherit}
 .ledger-unlinked{border-top:1px solid var(--line)}
 .ledger-item .ledger-amount{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;color:var(--accent);margin:12px 0}
 .ledger-product .parcel-owner{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:550;margin:4px 0}

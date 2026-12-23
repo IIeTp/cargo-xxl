@@ -182,7 +182,7 @@ function updateOrderText(o,title,variant){
  o.titleRu||=title!==o.title;o.variantRu||=variant!==o.variant;
  o.title=title;o.variant=variant;o.caption=orderCaption(o);
  const name=o.ui.row.querySelector('.card-name');
- name.title=name.textContent=title;
+ name.title=name.firstElementChild.textContent=title;
  o.ui.row.querySelector('.card-meta').textContent=galleryCaption(o);
  o.ui.row.querySelector('.photo').setAttribute('aria-label','Открыть карточку · '+title);
  o.ui.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);

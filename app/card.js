@@ -74,7 +74,8 @@ function setCardInert(grid,active){
 // These slots are shared with read-only reports, which run without the admin workspace.
 function productCaption(title,variant,{action=false,titleClass='',variantClass=''}={}){
  const caption=el('span','gallery-name');
- const name=el(action?'button':'span','card-name '+titleClass,title);
+ const name=el(action?'button':'span','card-name '+titleClass);
+ name.append(el('span','caption-text',title));
  name.title=title;
  caption.append(name,el('span','card-meta '+variantClass,variant));
  return caption

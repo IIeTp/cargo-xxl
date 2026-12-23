@@ -81,8 +81,8 @@
 button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-1px) rotate(45deg);margin:0 2px}
 #rows button.tag::before{content:'';position:absolute;inset:-8px 0;height:auto;width:auto;background:none;border-radius:0}
 .card-content{padding:17px 18px 9px;display:flex;flex-direction:column;flex:1}
-.product-gallery .card-name,.card-meta{width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;height:2lh}
-.product-gallery .card-name{font-size:18px;font-weight:640;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0;align-items:start}
+.caption-text,.card-meta{width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.product-gallery .card-name{font-size:18px;font-weight:640;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0}
 #rows:not(.selecting) .card-name:hover{color:var(--accent)}
 .card-meta{margin-top:4px;color:var(--muted);font-size:13px;line-height:1.4;-webkit-line-clamp:1;height:1lh}
 .card-china{display:flex;align-items:baseline;gap:6px;margin-top:8px;font-size:13px;line-height:18px;color:var(--muted)}
