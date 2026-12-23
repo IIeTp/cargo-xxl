@@ -79,7 +79,7 @@ for(const button of $('loadActions').querySelectorAll('button')){
   if(button.hidden)return;
   if(loadMenu.open)loadMenu.close();
   if(button.id==='viewLoadOrders')viewOrders(String(selectedLoad));
-  else if(button.id==='checkLoadArrival')checkLoad(selectedLoad);
+  else if(button.id==='checkLoadArrival')openArrivalScanner();
   else if(button.id==='addLoadBill')chooseBill();
   else loadDialog(button.dataset.loadAction)
  }

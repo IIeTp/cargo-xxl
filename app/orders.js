@@ -193,7 +193,7 @@ function updateOrderText(o,title,variant){
  $('detailVariant').textContent=o.caption;
  $('detailZoom').querySelector('img').alt=title;
  labelParcel(o.ui.badge,o);update();refreshDetailStatus(o);refreshStatement();
- renderPeople();renderLoads();refreshArrivalScope()
+ renderPeople();renderLoads();renderArrivals()
 }
 function showOrder(o,list=null,restoring=false){
  // Firefox may restore a different scroll position when leaving a nested photo.

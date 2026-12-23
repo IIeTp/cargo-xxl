@@ -150,7 +150,7 @@ function refreshLogistics(reprice=true){
   if(o.ui)refreshOrderCard(o);
   if(o.updateCost&&o.costBox.isConnected)o.updateCost()
  }
- refreshOrderPeople();update();renderPeople();renderLoads();refreshArrivalScope()
+ refreshOrderPeople();update();renderPeople();renderLoads();renderArrivals()
 }
 function refreshOrderCard(o){
   setOrderRecipient(o.ui.recipient,o);showReceipt(o);

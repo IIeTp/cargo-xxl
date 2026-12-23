@@ -15,6 +15,7 @@ async function check(engine){
   p.on('pageerror',e=>errors.push(e.message));
   const ids=['261105-10000000000001','261105-10000000000002'];
   const orders=ids.map((id,i)=>['2026-11-05 13:15:00',id,'Тест '+i,'','PDD','',1,2350,'ZTO',track,'sample/1.png']);
+  orders.push(['2026-11-04 11:15:00','261104-10000000000003','Старый заказ','','PDD','',1,null,'ZTO','OLD000003','']);
   const state={version:1,orders,saved:{},membership:{},loads:{},recipients:[],payments:[],delivery:{},ledger:[],bankLinks:{}};
   await p.route('**/*',r=>{
    const req=r.request(),url=new URL(req.url());
@@ -74,6 +75,13 @@ async function check(engine){
   await p.waitForSelector('.scan-summary + .weigh');
   assert.ok(await first.evaluate(e=>e.form.scrollWidth<=e.form.clientWidth));
   await p.locator('#flowMode').tap();await scan();await p.locator('#scanEvent').waitFor();
+  assert.equal(await p.locator('#scanPage select').count(),0);
+  assert.equal(await p.locator('#arrivalCount').innerText(),'Прибыло 1 из 1');
+  await p.locator('#track').fill('old-000003');await p.locator('#enterTrack').tap();
+  assert.equal(await p.locator('#eventKind').innerText(),'Отменена');
+  assert.match(await p.locator('#eventDetail').innerText(),/Старый заказ/);
+  assert.equal(await p.locator('#showUnknown').textContent(),'Не найдены · 0');
+  assert.equal(await p.locator('#arrivalCount').innerText(),'Прибыло 1 из 1');
   assert.equal(await inputs.count(),0);assert.equal(writes.length,1);
   assert.equal((await requests()).length,2);
   // A real MediaStream, with generated labels instead of camera hardware.

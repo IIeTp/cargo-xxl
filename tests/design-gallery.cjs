@@ -91,6 +91,17 @@ async function run(engine,out){
   await frame(0).locator('#orderView[data-example="product"] #detailOwner').waitFor();
   await frame(1).locator('#itemEditor[open]').waitFor();
   await frame(2).locator('#parcelDialog[open]').waitFor();
+  await page.getByRole('button',{name:'Приёмка',exact:true}).click();
+  await frame(0).locator('#weighMode[aria-pressed=true]').waitFor();
+  await frame(1).locator('#weightSheet[open]').waitFor();
+  await frame(2).locator('#flowMode[aria-pressed=true]').waitFor();
+  await frame(2).locator('#arrivalCount').waitFor();
+  assert.equal(await frame(2).locator('#arrivalSummary select').count(),0);
+  await image('receiving');
+  await frame(2).locator('#live').click();
+  await frame(2).locator('#eventKind').waitFor();
+  assert.equal(await frame(2).locator('#eventKind').innerText(),'Посылка прибыла');
+  assert.ok(await frame(2).locator('#weightSheet').isHidden());
   await page.locator('#reference').click();
   await frame(2).locator('#ownerSheet[open]').waitFor();
   assert.match(page.url(),/reference#gallery/);

@@ -8,6 +8,32 @@ for(const id of ['openPdf','ledgerAdd','pickStatement','uploadBill','take','choo
  $(id)?.addEventListener('click',unavailable,true)
 }
 for(const id of ['aiKey','cfAccount'])if($(id))$(id).readOnly=true;
+// Exercise the real scanner UI with demo labels and in-memory receipts only.
+const demoFetch=window.fetch;
+let nextReceipt=Math.max(0,...Array.from(arrivals.values(),r=>r.id))+1;
+window.fetch=async (url,options)=>{
+ if(url!=='/api/arrivals')return demoFetch(url,options);
+ const {tracking,action}=JSON.parse(options.body),items=matches(tracking);
+ if(!items.length)return Response.json({kind:'missing'});
+ if(items.every(delivered))return Response.json({kind:'delivered'});
+ if(!items.some(activeParcel))return Response.json({kind:'inactive',status:parcelState(items[0])});
+ if(action==='undo')return Response.json({kind:'undone'});
+ const receipt=arrivals.get(tracking);
+ return Response.json(receipt?{kind:'repeat',receipt}:{kind:'new',receipt:{id:nextReceipt++,stamp:'2026-11-19 10:00:00'}})
+};
+if(['scan','weight','arrivals'].includes(scene)){
+ $('live').removeEventListener('click',unavailable,true);
+ $('live').onclick=()=>{
+  if(flowMode){
+   const next=orders.find(o=>o.tracking&&activeParcel(o)&&!receiptOf(o))||orders[0];
+   return recordScan(next.tracking)
+  }
+  $('result').replaceChildren();$('lens').hidden=false;camera.showModal();cameraTitle();
+  renderParcel(orders[0]);showWeight();
+  sheet.addEventListener('close',()=>{camera.close();$('lens').hidden=true;initial()},{once:true})
+ };
+ if(scene==='weight')$('live').click()
+}
 if(['product','edit','status','translate','compare','itemFirst','trackingFirst'].includes(scene)){
  orderView.dataset.example=scene;
  showOrder(orders[0]);
