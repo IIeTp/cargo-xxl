@@ -27,6 +27,13 @@ jobs:
           export PATH="/usr/lib/llvm-19/bin:$PATH"
           make CC=clang test
           for test in tests/test-*.mjs; do node "$test"; done
+      - name: Fetch comparison source for scanner profiles
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: profile-base
+          persist-credentials: false
       - name: Browser integration against released Chromium extension
         run: |
           export HOME=$(mktemp -d)
@@ -35,6 +42,10 @@ jobs:
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon
+          if [ -d profile-base ] && { ! cmp -s profile-base/app/scan.js app/scan.js || ! cmp -s profile-base/app/arrivals.js app/arrivals.js || ! cmp -s profile-base/app/reader.min.js app/reader.min.js; }; then
+            PATH="/usr/lib/llvm-19/bin:$PATH" make -C profile-base public/index.html
+            node tests/profile-scanner.cjs profile-base/public/index.html public/index.html
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then PARCEL_TOUR=/tmp/parcel-tour node tests/parcel-tour.cjs; fi
           node tests/test-weight-pad.cjs
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SETTINGS_VIDEOS=/tmp/settings-videos; fi
