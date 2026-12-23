@@ -1,6 +1,6 @@
 services:
   server:
-    image: cargo-xxl:${CARGO_VERSION:-1.0.6}
+    image: cargo-xxl:${CARGO_VERSION:-1.0.7}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8777:8777"
