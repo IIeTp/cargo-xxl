@@ -68,11 +68,12 @@ async function profile(browser,html,mode){
   const json=Response.prototype.json;
   Response.prototype.json=async function(){
    const data=await json.call(this);
-   if(this.url.endsWith('/api/arrivals'))ackAt=now();
+   if(data?.receipt)ackAt=now();
    return data
   };
   const start=AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start=function(...args){
+   stats.audio=this.context.state;
    stats.ackToCue.push(now()-ackAt);
    if(document.getElementById('weightSheet').open)stats.formAtCue++;
    this.addEventListener('ended',()=>stats.ended++);
@@ -86,7 +87,11 @@ async function profile(browser,html,mode){
  await page.evaluate(()=>window.stats.hidden=0);
  for(let i=0;i<labels.length;i++){
   await page.evaluate(i=>window.present(i),i);
-  await page.waitForFunction(n=>window.stats.ended>=n,i+1);
+  try{await page.waitForFunction(n=>window.stats.ended>=n,i+1)}
+  catch(error){
+   console.log('Scan timeout',browser.browserType().name(),html,mode,i,errors,writes,await page.evaluate(()=>window.stats));
+   throw error
+  }
   if(mode==='weigh')await page.locator('#skipWeight').tap()
  }
  const metrics=await page.evaluate(()=>window.stats);

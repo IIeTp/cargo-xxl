@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm
+          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm pulseaudio pulseaudio-utils
           npm install --ignore-scripts --no-save linkedom@0.18.12
           mkdir -p firefox
           curl -fsSL --retry 3 https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/884ca901f8558657250d31ad486daad20e78e683/firefox/deliver.js -o firefox/deliver.js
@@ -37,6 +37,10 @@ jobs:
       - name: Browser integration against released Chromium extension
         run: |
           export HOME=$(mktemp -d)
+          # Firefox needs an output clock to advance a live AudioContext in CI.
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          pulseaudio --start --exit-idle-time=-1 -n --load=module-native-protocol-unix --load=module-null-sink
+          pactl get-default-sink
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
