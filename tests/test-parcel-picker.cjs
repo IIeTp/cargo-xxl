@@ -102,6 +102,22 @@ async function check(engine){
    purchases.set(width,shape)
   }
   console.log('GRID',engine.name(),[...purchases].map(([width,s])=>width+'='+s.columns).join(' '));
+  // More than four columns and four full rows must be reachable without scrolling.
+  await page.setViewportSize({width:1920,height:3200});
+  await el('rows').locator('.card').nth(34).waitFor();
+  const filled=await el('rows').evaluate(node=>{
+   const rects=Array.from(node.querySelectorAll('.card'),n=>n.getBoundingClientRect());
+   const visible=rects.filter(r=>r.top>=0&&r.bottom<=innerHeight);
+   return {
+    columns:visible.filter(r=>r.top===visible[0].top).length,rows:new Set(visible.map(r=>r.top)).size,
+    rightGap:node.getBoundingClientRect().right-rects[6].right,overflow:node.scrollWidth-node.clientWidth
+   }
+  });
+  assert.ok(filled.columns===7&&filled.rows>=5&&Math.abs(filled.rightGap)<1&&filled.overflow<=1,JSON.stringify(filled));
+  if(process.env.GITHUB_EVENT_NAME==='pull_request'){
+   await page.setViewportSize({width:1920,height:1080});
+   await page.screenshot({path:'/tmp/parcel-tour/wide-'+engine.name()+'.png'})
+  }
   await el('goFreight').click();
   await el('loadRow-1').waitFor();
   for(const width of widths){
