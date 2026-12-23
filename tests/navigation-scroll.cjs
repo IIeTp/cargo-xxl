@@ -5,6 +5,41 @@ const fs=require('node:fs'),path=require('node:path');
 const {firefox,chromium}=require('playwright');
 const origin='http://127.0.0.1:18770';
 
+async function toolbarInsets(p,out,label){
+ // Desktop automation has no native Android toolbar. Vary only the browser
+ // inset reported to the CSS, independently of the visible viewport height.
+ await p.locator('#goFreight').click();
+ await p.setViewportSize({width:480,height:889});
+ await p.evaluate(()=>{
+  const styles=[...document.querySelectorAll('style')].filter(s=>s.textContent.includes('env(safe-area-inset-bottom)'));
+  if(!styles.length)throw Error('Missing safe area rules');
+  for(const s of styles)s.textContent=s.textContent.replaceAll('env(safe-area-inset-bottom)','var(--test-inset,0px)')
+ });
+ const samples=[];
+ for(const [inset,height,y] of [[0,889,0],[56,889,200],[56,833,400],[0,833,180],[0,889,0]]){
+  await p.setViewportSize({width:480,height});
+  const sample=await p.evaluate(async({inset,y})=>{
+   document.documentElement.style.setProperty('--test-inset',inset+'px');
+   const root=document.getElementById('pageScroll');
+   root.scrollTop=y;
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   const rect=q=>document.querySelector(q).getBoundingClientRect();
+   const nav=rect('.shell nav');
+   return {inset,viewport:innerHeight,height:nav.height,bottom:innerHeight-nav.bottom,
+    gap:nav.top-root.getBoundingClientRect().bottom,icon:innerHeight-rect('#goFreight svg').bottom}
+  },{inset,y});
+  samples.push(sample);
+  if(inset===56&&height===889)await p.screenshot({path:path.join(out,label+'-inset.png')})
+ }
+ console.log(label,'browser insets',JSON.stringify(samples));
+ for(const s of samples){
+  assert.equal(s.height,65);
+  assert.equal(s.gap,0);
+  assert.equal(s.bottom,0);
+  assert.equal(s.icon,samples[0].icon)
+ }
+}
+
 async function measure(browser,width,out,state,art){
  const phone=width===390,engine=browser.browserType().name(),label='nav-'+engine+'-'+width;
  const viewport={width,height:phone?844:900};
@@ -71,6 +106,7 @@ async function measure(browser,width,out,state,art){
     assert.deepEqual([s.logo,s.top,s.icons],[first.logo,first.top,first.icons])
    }
   }
+  if(phone)await toolbarInsets(p,out,label);
   assert.deepEqual(errors,[]);
  }finally{
   fs.writeFileSync(path.join(out,label+'.json'),JSON.stringify(report));

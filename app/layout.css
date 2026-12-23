@@ -1,6 +1,7 @@
 :root {
   --gutter:32px; --card:24px; --space:20px; --corners:var(--radius-box);
   --header:76px;
+  --nav-inset:env(safe-area-inset-bottom);
   scrollbar-gutter:stable;
   scroll-padding-block-start:calc(var(--header) + 12px);
   color-scheme:light;
@@ -14,7 +15,7 @@ p,h1,h2,form{margin:0}
 main{display:flex;flex-direction:column;min-block-size:100svh}
 #pageScroll{display:contents}
 .shell-inner,.view{width:calc(100% - var(--gutter)*2);margin-inline:auto}
-.view{padding-bottom:calc(var(--space) + env(safe-area-inset-bottom))}
+.view{padding-bottom:calc(var(--space) + var(--nav-inset))}
 .shell{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--line)}
 .shell-inner{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:40px;align-items:center;min-height:var(--header)}
 header{display:contents}
@@ -144,8 +145,13 @@ main[data-opening] .topline p{min-height:20px}
 main[data-opening] :is(#accountTotal,#accountPaid,#accountDebt,#accountCredit):empty::before{content:"—"}
 
 .short-tab{display:none}
+/* In a regular tab the viewport already excludes the browser controls.
+   Firefox Android can also report their changing height as a bottom inset. */
+@media(max-width:600px) and (display-mode:browser){
+ :root{--nav-inset:0px}
+}
 @media(max-width:600px){
- :root{--barH:calc(65px + env(safe-area-inset-bottom));--header:58px;scrollbar-gutter:auto;scrollbar-width:none}
+ :root{--barH:calc(65px + var(--nav-inset));--header:58px;scrollbar-gutter:auto;scrollbar-width:none}
  /* Keep gestures inside the middle row. A fixed footer inside the sticky
     header otherwise follows the browser toolbar as the document scrolls. */
  :root:has(main:not([hidden])){overflow:hidden;overscroll-behavior-y:none}
@@ -174,7 +180,7 @@ main[data-opening] :is(#accountTotal,#accountPaid,#accountDebt,#accountCredit):e
  .shell nav{
   grid-area:3/1;z-index:5;background:var(--surface);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:0;
-  height:var(--barH);padding:0 3px env(safe-area-inset-bottom);
+  height:var(--barH);padding:0 3px var(--nav-inset);
   border-top:1px solid var(--line);box-shadow:0 -1px 5px #391c0807
  }
  .shell nav button{
