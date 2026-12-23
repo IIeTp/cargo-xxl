@@ -34,12 +34,17 @@ async function check(engine){
  try{
   const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
   p.setDefaultTimeout(4000);
-  const errors=[],edits=[];
+  const errors=[],edits=[],writes=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',r=>{
    const req=r.request(),url=new URL(req.url());
    if(req.method()==='POST'&&url.origin===origin&&url.pathname==='/api/translation'){
     edits.push(req.postDataJSON());return r.fulfill({json:{version:2}})
+   }
+   if(req.method()==='PUT'&&url.origin===origin&&url.pathname==='/api/state'){
+    writes.push(req.postDataJSON());
+    if(writes.length===1)return r.fulfill({status:422});
+    return r.fulfill({json:{version:3,delivery:{'240131-10000000000001':300}}})
    }
    if(req.method()==='GET'){
     if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
@@ -206,6 +211,61 @@ async function check(engine){
   await el('freightPage').waitFor();
   assert.equal(await p.evaluate(()=>location.hash),'#freight');
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
+  await el('goOrders').click();
+  await el('orderSearch').fill('кубик');
+  assert.equal(await cards.count(),2);
+  const a=cards.first(),b=cards.nth(1);
+  await el('toggleFilters').tap();await el('chinaFilterButton').waitFor();
+  await el('toggleFilters').tap();assert.ok(await el('chinaFilterButton').isHidden());
+  assert.ok(await a.locator('.delivery-icon').isHidden());
+  assert.ok(await b.locator('.delivery-icon').isVisible());
+  assert.match(await a.locator('.cardcost').innerText(),/4,51 BYN/);
+  assert.match(await b.locator('.cardcost').innerText(),/7,50 BYN/);
+  assert.doesNotMatch(await b.locator('.cardcost').innerText(),/4,50 BYN/);
+  assert.equal(await el('sumBYN').innerText(),'12,01 BYN');
+  const coverSize=async()=>a.locator('.photo').boundingBox();
+  await p.setViewportSize({width:320,height:760});
+  const compact=await coverSize();
+  assert.ok(Math.abs(compact.width*4/3-compact.height)<1);
+  assert.ok(compact.width>=150);
+  await a.locator('.check input').tap();
+  await b.tap({position:{x:65,y:85}});
+  assert.equal(await el('hint').innerText(),'Выбрано · 2');
+  await el('orderSearch').fill('зелёный');
+  await el('assignOwner').tap();
+  await el('ownerSheet').waitFor();
+  assert.match(await el('ownerLimit').innerText(),/Скрыто фильтром · 1/);
+  await el('ownerList').locator('label').first().tap();
+  assert.equal(await el('saveOwner').innerText(),'Назначить · 1');
+  await p.goBack();await el('ownerSheet').waitFor({state:'hidden'});
+  assert.equal(writes.length,0);
+  await el('assignOwner').tap();
+  await el('ownerList').locator('label').last().tap();
+  const owner='Получатель с очень длинным именем для проверки';
+  await el('ownerName').fill(owner);
+  assert.equal(await el('saveOwner').innerText(),'Назначить · 2');
+  await el('saveOwner').tap();await el('ownerError').waitFor();
+  assert.equal(await p.locator('#rows .marked').count(),2);
+  assert.equal(await p.locator('#rows .marked select').first().inputValue(),'Тест А');
+  await el('saveOwner').tap();
+  await el('ownerSheet').waitFor({state:'hidden'});
+  assert.ok(await el('orderBatch').isHidden());
+  assert.equal(writes.length,2);
+  assert.deepEqual(writes[1],writes[0]);
+  assert.equal(writes[1].version,2);
+  assert.deepEqual(Object.values(writes[1].changes),[
+   {cost:451,currency:'BYN',who:owner},{cost:450,currency:'BYN',who:owner,grams:300}
+  ]);
+  await el('orderSearch').fill('кубик');
+  for(const card of [a,b]){
+   assert.equal(await card.locator('.recipient-picker select').inputValue(),owner);
+   assert.equal(await card.locator('.recipient-picker').getAttribute('data-owner'),owner);
+   const name=await card.locator('.recipient-picker').boundingBox(),picture=await card.locator('.photo').boundingBox();
+   assert.ok(name.x>=picture.x&&name.x+name.width<=picture.x+picture.width&&name.y+name.height<=picture.y+picture.height)
+  }
+  assert.equal((await coverSize()).height,compact.height);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/owner-'+engine.name()+'.png'});
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'ledger photos, fallback, split, refund, search, dialog, zoom, keyboard, touch, scroll and gallery independence')
  }finally{await browser.close()}

@@ -271,6 +271,12 @@ try{
  assert.equal($('chinaFilter').value,'all');
  assert.equal(visible().length,2);
  assert.ok($('groupOrders').disabled);
+ const selectGroup=()=>{$('checkShown').checked=true;$('checkShown').onchange();$('assignOwner').onclick()};
+ selectGroup();
+ assert.equal($('ownerList').inert,true);
+ assert.match($('ownerLimit').textContent,/Без изменений · 2/);
+ assert.ok($('saveOwner').disabled);
+ $('ownerSheet').querySelector('.dismiss-owner').onclick();$('clearOrders').onclick();
  visible()[0].querySelector('.openParcel').onclick();
  assert.match($('result').textContent,/Повторная приёмка не нужна/);
  assert.equal($('result').querySelector('input'),null);
@@ -281,6 +287,29 @@ try{
  assert.equal($('scannedCount').textContent,'Взвешено 3 из 3');
  $('viewLoadOrders').onclick();
  assert.ok($('orderBatch').hidden);
+ // Run the same bulk operation against the real revision and SQLite transaction.
+ const beforeOwner=await read();
+ const assign=async name=>{
+  selectGroup();
+  const options=[...$('ownerList').querySelectorAll('input')];
+  const radio=options.find(node=>node.value===name)||options.at(-1);
+  radio.checked=true;radio.onchange();
+  if(!$('ownerName').hidden){$('ownerName').value=name;$('ownerName').oninput()}
+  assert.equal($('saveOwner').disabled,false);
+  await $('ownerForm').onsubmit(event);
+  assert.equal($('ownerError').textContent,'');
+  assert.equal($('orderBatch').hidden,true);
+  return read()
+ };
+ const changedOwner=await assign('Новый получатель 2');
+ assert.equal(changedOwner.version,beforeOwner.version+1);
+ for(const {id} of rows.slice(0,2))assert.deepEqual(changedOwner.saved[id],{...beforeOwner.saved[id],who:'Новый получатель 2'});
+ assert.deepEqual(changedOwner.saved[rows[2].id],beforeOwner.saved[rows[2].id]);
+ assert.deepEqual(changedOwner.delivery,beforeOwner.delivery);
+ assert.ok(changedOwner.recipients.includes('Новый получатель 2'));
+ const detached=await assign('');
+ for(const {id} of rows.slice(0,2))assert.equal(detached.saved[id].who,'');
+ assert.deepEqual((await assign('Анна')).saved,beforeOwner.saved);
  $('checkShown').checked=true;$('checkShown').onchange();
  assert.ok(!$('orderBatch').hidden);
  $('groupOrders').onclick();

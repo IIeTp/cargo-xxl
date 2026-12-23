@@ -8,6 +8,19 @@ function recipientAvatar(name,avatar=el('span','avatar')){
 const recipientNames=new Set(initialState.recipients||[]);
 for(const entry of Object.values(saved))if(entry.who?.trim())recipientNames.add(entry.who.trim());
 const newRecipient='\u0001'; // Control characters are not valid recipient names.
+function recipientName(value,names){
+ const text=value.trim().replace(/\s+/gu,' ');
+ if(!text||/[\x00-\x1f\x7f]/.test(text))return null;
+ const key=text.toLocaleLowerCase('ru');
+ return [...names].find(n=>n.toLocaleLowerCase('ru')===key)||text
+}
+function rememberRecipient(name,names){
+ if(!name||names.has(name))return;
+ names.add(name);
+ for(const node of document.querySelectorAll('.recipient-picker')){
+  if(node.names===names)node.fill()
+ }
+}
 function recipientPicker(label,current,onPick,names=recipientNames){
  const box=el('div','recipient-picker'),select=el('select'),line=el('div','recipient-entry'),input=el('input');
  const button=el('button','link','Добавить');
@@ -28,22 +41,16 @@ function recipientPicker(label,current,onPick,names=recipientNames){
   choose(previous)
  }
  function set(name){
+  if(current!==name){line.hidden=true;input.value=''}
   current=name;
   if(line.hidden&&select.value!==name)choose(name)
  }
  function accept(){
-  const text=input.value.trim().replace(/\s+/gu,' ');
-  if(!text||/[\x00-\x1f\x7f]/.test(text)){
+  const name=recipientName(input.value,names);
+  if(!name){
    input.setCustomValidity('Введи имя получателя');input.reportValidity();input.focus();return false
   }
-  const key=text.toLocaleLowerCase('ru');
-  const name=[...names].find(n=>n.toLocaleLowerCase('ru')===key)||text;
-  if(!names.has(name)){
-   names.add(name);
-   for(const node of document.querySelectorAll('.recipient-picker')){
-    if(node.names===names)node.fill()
-   }
-  }
+  rememberRecipient(name,names);
   line.hidden=true;input.value='';set(name);onPick(name);return true
  }
  box.names=names;box.fill=fill;fill();
@@ -59,4 +66,90 @@ function recipientPicker(label,current,onPick,names=recipientNames){
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();line.hidden=true;set(current);select.focus()}
  };
  return {box,set,finish:()=>line.hidden||accept()}
+}
+
+// A single versioned write covers every editable selection, even across filters.
+{
+ const dialog=$('ownerSheet'),change=$('assignOwner');
+ const form=$('ownerForm'), list=$('ownerList'), nameInput=$('ownerName'), accept=$('saveOwner'), error=$('ownerError');
+ let batch=[],choice=null,busy=false;
+ const target=()=>choice===newRecipient?recipientName(nameInput.value,recipientNames):choice;
+ const changed=name=>name===null?[]:batch.filter(o=>whoKey(o)!==name);
+ function previewOwner(){
+  const name=target(),count=changed(name).length;
+  accept.disabled=!count||busy;
+  accept.textContent=count?(name?'Назначить':'Снять назначение')+' · '+count:'Назначить';
+  error.textContent=name!==null&&!count?'У выбранных покупок уже такое назначение.':''
+ }
+ function option(value,title,amount){
+  const row=el('label','owner-row'),radio=el('input');
+  radio.type='radio';radio.name='owner';radio.value=value;
+  const avatar=value===newRecipient?el('span','avatar','+'):recipientAvatar(value);
+  if(!value)avatar.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a6 6 0 0 1 6-5h1a6 6 0 0 1 6 5v1M16 8h6"/></svg>';
+  const content=el('span','owner-text',title);
+  if(amount)content.append(el('small','','Из выбранных · '+amount));
+  row.append(avatar,content,radio);
+  radio.onchange=()=>{
+   choice=value;
+   nameInput.hidden=choice!==newRecipient;
+   if(!nameInput.hidden)nameInput.focus();
+   previewOwner()
+  };
+  list.append(row)
+ }
+ function openOwners(){
+  const all=orders.filter(o=>o.selected);
+  if(!all.length)return;
+  batch=all.filter(o=>o.amount!==null&&!delivered(o));
+  choice=null;
+  nameInput.value='';nameInput.hidden=true;
+  const counts=new Map();
+  for(const o of batch)counts.set(whoKey(o),(counts.get(whoKey(o))||0)+1);
+  list.replaceChildren();
+  for(const name of [...recipientNames].sort((a,b)=>a.localeCompare(b,'ru')))option(name,name,counts.get(name));
+  option('','Без получателя',counts.get(''));
+  option(newRecipient,'Новый получатель');
+  const photos=$('ownerPhotos');photos.replaceChildren();
+  for(const o of all.slice(0,3))photos.append(parcelImage(o));
+  const hidden=all.filter(o=>o.row.hidden).length,locked=all.length-batch.length;
+  $('ownerCount').textContent='Выбрано · '+all.length;
+  $('ownerPrices').textContent=selectedAmount(all);
+  $('ownerLimit').textContent=[hidden?'Скрыто фильтром · '+hidden+'.':'',locked?'Без изменений · '+locked+'. В доставленных грузах и у заказов без суммы получатель недоступен.':''].filter(Boolean).join(' ');
+  $('ownerPrices').hidden=!batch.length;
+  list.inert=!batch.length;
+  previewOwner();
+  openPanel(dialog);list.parentElement.scrollTop=0
+ }
+ nameInput.oninput=previewOwner;
+ dialog.querySelector('.dismiss-owner').onclick=()=>closePanel(dialog);
+ dialog.oncancel=e=>{e.preventDefault();if(!busy)closePanel(dialog)};
+ if(panelHistory)window.addEventListener('popstate',()=>{
+  if(!dialog.open)return;
+  if(busy)panelHistory.pushState({viewerId,panel:dialog.id},'');
+  else dialog.close()
+ });
+ change.onclick=openOwners;
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const who=target(),items=changed(who);
+  if(!items.length||busy)return;
+  if(conflict||pending){error.textContent=conflict?'Обнови страницу перед сохранением.':'Дождись сохранения изменений.';return}
+  pending=busy=form.inert=true;accept.textContent='Сохраняю…';error.textContent='';
+  const changes=Object.fromEntries(items.map(o=>[o.id,{...info(o),who}]));
+  try{
+   const result=await putStateChanges(changes);
+   rememberRecipient(who,recipientNames);
+   for(const o of items){
+    info(o).who=who;
+    confirmed[o.id]=changes[o.id]
+   }
+   recalculate();clearOrderSelection();refreshSavedState(result);
+   closePanel(dialog);
+   notify((who?'Получатель · '+who:'Без получателя')+' · '+items.length)
+  }catch(e){
+   error.textContent=conflict?'Данные изменились. Обнови страницу.':
+    e.message==='422'?'Проверь имя и доступность выбранных покупок.':'Нет подтверждения записи. Проверь подключение.';
+   accept.textContent='Повторить';accept.disabled=conflict
+  }finally{pending=busy=form.inert=false}
+ };
 }
