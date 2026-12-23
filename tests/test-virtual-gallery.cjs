@@ -11,7 +11,9 @@ function fixture(){
   const id='261105-'+String(10000000000000+i);
   state.orders.push(['2026-11-16 11:00:00',id,title(i),'Вариант '+i,'商品','',1,3990,'ZTO','TRACK'+i,'sample/'+i+'.png']);
   state.saved[id]={who:'Тест',cost:1816,currency:'BYN'};
-  if(i<600)state.membership[id]=1
+  if(i<600)state.membership[id]=1;
+  state.ledger.push({id:i+1,date:'2026-11-16',posted:'2026-11-17',cny:-3990,byn:-1816,pdd:true,retail:true});
+  state.bankLinks[id]={payment:i+1,kind:'exact',share:1816}
  }
  return state
 }
@@ -55,9 +57,14 @@ async function run(browser,width){
  await jump(.5);
  await measure('middle',cards);
  assert.equal(await card(0).count(),0);
- assert.ok(await cards.evaluateAll(nodes=>nodes.some(n=>{
+ const middle=await cards.evaluateAll(nodes=>nodes.find(n=>{
   const r=n.getBoundingClientRect();return r.top<=innerHeight/2&&r.bottom>=innerHeight/2
- })));
+ })?.querySelector('.card-name').textContent);
+ assert.ok(middle,'cards visible after jumping midway');
+ for(const size of [width===390?1440:390,width]){
+  await page.setViewportSize({width:size,height:844});await settle();
+  await cards.filter({hasText:middle}).waitFor()
+ }
  await jump(1);await card(1199).waitFor();
  await measure('bottom',cards);
  await card(1199).click({position:{x:60,y:80}});
@@ -85,6 +92,7 @@ async function run(browser,width){
  const list=el('loadParcels'),boxes=list.locator('.load-parcel');
  await boxes.first().waitFor();
  await measure('load',boxes);
+ await check(boxes.first()).click();
  await el('allLoadParcels').click();
  assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 600');
  await list.evaluate(n=>n.scrollTop=n.scrollHeight);
@@ -93,6 +101,33 @@ async function run(browser,width){
  await last.click({position:{x:60,y:80}});
  assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 599');
  await el('clearLoadPicks').click();
+ await el('goBank').click();
+ const ledger=el('statementRows').locator('.ledger-item');
+ await ledger.first().waitFor();await measure('statement',ledger);
+ await el('ledgerSearch').fill(title(1199));
+ assert.equal(await ledger.count(),1);
+ assert.ok((await ledger.textContent()).includes(title(1199)));
+ await el('showManual').click();
+ const choices=el('picks').locator('.choice');
+ await choices.first().waitFor();await measure('manual',choices);
+ await el('goScan').click();await el('flowMode').click();
+ const arrivals=el('arrivalList').locator('.arrival-card');
+ await arrivals.first().waitFor();await measure('arrivals',arrivals);
+ await jump(1);await arrivals.filter({hasText:title(1199)}).waitFor();
+ await el('goOrders').click();await el('pddOpen').click();
+ const rows=Array.from({length:100},(_,i)=>({id:'260403-'+String(10000000000000+i),original:'Product '+i,sku:'Blue',qty:1,cny:1500,
+  tracking:'JT0000000000'+i,carrier:'ZTO',date:'2026-04-03 14:29:00',path:'products/'+i+'.png',paid:true}));
+ await el('pddFile').setInputFiles({name:'orders.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'cargoxxl/pdd-1',rows}))});
+ const imports=el('pddRows').locator('.pdd-row');
+ await imports.first().waitFor();await measure('import',imports);
+ const input=i=>el('pddRows').getByLabel('Название товара '+rows[i].id);
+ await input(0).fill('Ручная правка');
+ const panel=width===390?el('pddDialog'):el('pddRows');
+ await panel.evaluate(n=>n.scrollTop=n.scrollHeight);
+ await input(99).waitFor();assert.equal(await input(0).count(),0);
+ await panel.evaluate(n=>n.scrollTop=0);await input(0).waitFor();
+ assert.equal(await input(0).inputValue(),'Ручная правка');
+ await el('pddClose').click();
  assert.deepEqual(errors,[]);
  console.log('VIRTUAL',browser.browserType().name(),JSON.stringify(counts));
  await page.close()

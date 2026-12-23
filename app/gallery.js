@@ -1,9 +1,9 @@
 // The records, not the mounted cards, own selection, filters and form values.
 // Short lists and browsers without layout observers use the same renderer in full.
 function createGallery(grid,render,{release,wide,cell=node=>node}={}){
- const mounted=new Map();
+ const mounted=new Map(),heading=grid.lastElementChild;
  let items=[],observer,frame,root,columns=0,width=0,gap=0,estimate=380;
- let measure=true,starts=[],offsets=[],heights=[],first=0,last=0;
+ let measure=true,padding=0,starts=[],offsets=[],heights=[],first=0,last=0;
  const space=()=>{
   const block=el('div','gallery-space');
   block.setAttribute('aria-hidden','true');
@@ -32,6 +32,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    next=node
   }
  }
+ function invalidate(){measure=true;schedule()}
  function onScroll(event){
   if(event.target===root||event.target===document&&root===document.scrollingElement)schedule()
  }
@@ -42,7 +43,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   if(!observer)return;
   observer.disconnect();observer=null;
   document.removeEventListener('scroll',onScroll,true);
-  window.removeEventListener('resize',schedule);
+  window.removeEventListener('resize',invalidate);
   if(frame)cancelAnimationFrame(frame);
   frame=0;before.remove();after.remove();
   grid.classList.remove('windowed')
@@ -63,12 +64,12 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    return
   }
   if(!observer){
-   observer=new ResizeObserver(()=>{measure=true;schedule()});
+   observer=new ResizeObserver(invalidate);
    grid.classList.add('windowed');
    grid.append(before,after);
    observer.observe(grid);
    document.addEventListener('scroll',onScroll,{capture:true,passive:true});
-   window.addEventListener('resize',schedule)
+   window.addEventListener('resize',invalidate)
   }
   columns=0;
   layout()
@@ -85,11 +86,11 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  function sumHeights(){
   for(let i=0;i<starts.length-1;i++)offsets[i+1]=offsets[i]+(heights[i]??estimate)+gap
  }
- function rowAt(y){
-  let lo=0,hi=starts.length-1;
+ function lookup(values,y){
+  let lo=0,hi=values.length-1;
   while(lo+1<hi){
    const mid=(lo+hi)>>1;
-   if(offsets[mid]<=y)lo=mid;else hi=mid
+   if(values[mid]<=y)lo=mid;else hi=mid
   }
   return lo
  }
@@ -103,21 +104,32 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  }
  function layout(){
   if(!observer||!grid.isConnected||!grid.clientWidth)return;
-  const css=getComputedStyle(grid),count=css.gridTemplateColumns.split(' ').length;
-  const rowGap=parseFloat(css.rowGap)||0;
-  const reset=columns!==count||width!==grid.clientWidth||gap!==rowGap;
-  if(reset){
-   width=grid.clientWidth;gap=rowGap;
+  let count=columns,reset=false;
+  if(measure||!columns||width!==grid.clientWidth){
+   const css=getComputedStyle(grid),rowGap=parseFloat(css.rowGap)||0;
+   count=css.gridTemplateColumns.split(' ').length;
+   reset=columns!==count||width!==grid.clientWidth||gap!==rowGap;
+   width=grid.clientWidth;gap=rowGap;padding=parseFloat(css.paddingTop)||0;
    root=grid;
    while(root!==document.body&&!/auto|scroll/.test(getComputedStyle(root).overflowY))root=root.parentElement;
-   if(root===document.body)root=document.scrollingElement;
-   indexRows(count)
+   if(root===document.body)root=document.scrollingElement
   }
-  const origin=grid.getBoundingClientRect().top+grid.clientTop+parseFloat(css.paddingTop)-grid.scrollTop;
   const page=root===document.scrollingElement;
   const top=page?0:root.getBoundingClientRect().top+root.clientTop;
-  const bottom=top+(page?window.innerHeight:root.clientHeight);
-  const anchor=rowAt(top-origin),start=Math.max(0,anchor-2),end=Math.min(starts.length-1,rowAt(bottom-origin)+3);
+  const origin=heading?heading.getBoundingClientRect().bottom+gap:
+   grid.getBoundingClientRect().top+grid.clientTop+padding-grid.scrollTop;
+  const scroll=root.scrollTop,previous=top-origin;
+  let y=previous;
+  if(reset){
+   // Track a product across column changes, including rotation midway through a list.
+   const preserve=columns&&y>0,old=preserve?lookup(offsets,y):0;
+   const item=starts[old],inside=y-(offsets[old]||0);
+   indexRows(count);
+   if(preserve)y=offsets[lookup(starts,item)]+inside
+  }
+  const anchor=lookup(offsets,y),start=Math.max(0,anchor-2);
+  const bottom=y+(page?window.innerHeight:root.clientHeight);
+  const end=Math.min(starts.length-1,lookup(offsets,bottom)+3);
   const moved=start!==first||end!==last;
   if(moved){
    first=start;last=end;
@@ -137,17 +149,17 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   if(dirty){
    if(reset&&heights[first])estimate=heights[first];
    sumHeights();spacers();
-   const delta=offsets[anchor]-prior;
-   if(delta&&top>=origin)root.scrollTop+=delta;
    schedule()
   }
+  const delta=y-previous+offsets[anchor]-prior;
+  if(delta&&previous>=0)root.scrollTop=scroll+delta
  }
  function reveal(item){
   if(observer&&!mounted.has(item)){
    layout();
    const index=items.indexOf(item);
    if(index<0||!columns)return;
-   const row=starts.findIndex(start=>start>index)-1;
+   const row=lookup(starts,index);
    const y=grid.getBoundingClientRect().top-grid.scrollTop+offsets[row];
    const top=root===document.scrollingElement?0:root.getBoundingClientRect().top;
    root.scrollTop+=y-top;

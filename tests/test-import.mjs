@@ -168,6 +168,8 @@ assert.equal(posted.rows[3].translation,undefined);
 assert.equal(previews.length,3);
 posted=null;
 await send(Array.from({length:101},(_,i)=>({...first,id:row(200+i).id})));
+// A title seen on another page must still receive its translation off screen.
+$('pddNext').onclick();$('pddPrev').onclick();
 await $('pddSave').onclick();assert.equal(posted,null);
 assert.equal(previews.length,4);
 await $('pddSave').onclick();
