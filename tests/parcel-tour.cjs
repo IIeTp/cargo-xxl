@@ -151,5 +151,8 @@ async function capture(browser,width){
  fs.cpSync(path.resolve(__dirname,'../build/design'),path.join(out,'design'),{recursive:true});
  await require('./design-gallery.cjs')(out);
  const b=await chromium.launch();
- try{for(const w of [390,1440])await capture(b,w)}finally{await b.close()}
+ try{
+  for(const w of [390,1440])await require("./owner-shift.cjs")(b,out,w);
+  for(const w of [390,1440])await capture(b,w)
+ }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
