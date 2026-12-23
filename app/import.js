@@ -90,7 +90,7 @@ function openImport(){
 function pddReset(){
  pddTask=null;pddTranslations.clear();$('pddAi').checked=true;
  pddItems=[];pddVisible=[];pddNames=new Set(recipientNames);
- $('pddRows').replaceChildren();$('pddIntro').hidden=false;
+ importGallery.clear();$('pddIntro').hidden=false;
  $('pddSummary').hidden=$('pddCommit').hidden=true;
  importStatus.textContent='Подходят оплаченные заказы с одной товарной позицией. Можно выбрать заказы сразу на всех страницах.'
 }
@@ -126,6 +126,13 @@ function showDraft(item){
  source.append(el('summary','','Оригинал Pinduoduo'),el('div','',[row.original,row.sku].filter(Boolean).join(' · ')));
  item.title.after(fields,source)
 }
+// Preserve drafts independently of the current page and the mounted window.
+const importGallery=createGallery($('pddRows'),renderImportItem,{release:item=>{
+ if(item.title)item.editedTitle=item.title.value;
+ item.pendingName=item.picker?.draft();
+ item.picker=item.title=item.fields=item.units=item.check=null
+}});
+const importTitle=item=>(item.title?.value??item.editedTitle??'').trim();
 function renderImportItem(item){
  const {row,kind,old}=item,side=el('div','pdd-side');
  const {card:box,body:details,check}=parcelCard([{path:row.path}],{
@@ -136,10 +143,11 @@ function renderImportItem(item){
  });
  item.check=check;
  if(kind==='add'){
-  const title=el('input');title.value=incomingTitle(row);
+  const title=el('input');title.value=item.editedTitle??incomingTitle(row);
   title.maxLength=512;title.setAttribute('aria-label','Название товара '+row.id);
-  item.title=title;item.who='';
-  item.picker=recipientPicker('Получатель '+row.id,'',name=>{item.who=name},pddNames);
+  item.title=title;
+  item.picker=recipientPicker('Получатель '+row.id,item.who||'',name=>{item.who=name},pddNames);
+  item.picker.restore(item.pendingName);item.pendingName=null;
   details.append(title);
   side.append(el('small','','Получатель'),item.picker.box)
  }else{
@@ -160,7 +168,7 @@ function renderImportItem(item){
   showDraft(item)
  }
  side.append(el('small','pdd-amount',yuan(row.cny)));
- details.append(side);item.box=box;$('pddRows').append(box)
+ details.append(side);return box
 }
 function showImportGroup(group,page=0){
  pddGroup=group;pddPage=page;
@@ -171,13 +179,9 @@ function showImportGroup(group,page=0){
   button.setAttribute('aria-pressed',String(key===group))
  }
  const from=page*pddPageSize;
- for(const item of pddVisible)item.box.hidden=true;
  pddVisible=list.slice(from,from+pddPageSize);
- for(const item of pddVisible){
-  if(!item.box)renderImportItem(item);
-  item.box.hidden=false
- }
  $('pddRows').scrollTop=0;importDialog.scrollTop=0;
+ importGallery.set(pddVisible);
  $('pddPages').hidden=list.length<=pddPageSize;
  $('pddPrev').disabled=!page;$('pddNext').disabled=from+pddPageSize>=list.length;
  $('pddPage').textContent=(from+1)+'–'+(from+pddVisible.length)+' из '+list.length;
@@ -235,7 +239,7 @@ $('pddFile').onchange=async()=>{
 function reviewNewOrder(item){
  const index=pddItems.filter(x=>x.kind==='add').indexOf(item);
  showImportGroup('add',Math.floor(index/pddPageSize));
- item.box?.scrollIntoView?.({block:'nearest'})
+ importGallery.reveal(item)
 }
 async function translateNewOrders(items){
  const task={current:0,count:items.length,size:0};
@@ -244,11 +248,12 @@ async function translateNewOrders(items){
  try{
   await translateRows('preview',[...byRow.keys()],pddTranslations,row=>task===pddTask&&(!row||byRow.get(row).selected),(row,result)=>{
    const item=byRow.get(row),{original,sku}=row;
-   const name=item.title?.value.trim()||incomingTitle(row);
+   const name=importTitle(item)||incomingTitle(row);
    item.translation={
     title:name!==original||/[А-Яа-яЁё]/.test(name)?name:result.title,
     variant:/[А-Яа-яЁё]/.test(sku)?sku:result.variant
    };
+   item.editedTitle=item.translation.title;
    showDraft(item);
    task.current++
   },size=>{task.size=size;importTotals()});
@@ -287,11 +292,16 @@ $('pddSave').onclick=async()=>{
  const rows=[];
  for(const item of chosen){
   const {id,date,original,sku,qty,cny,tracking,carrier,path,paid}=item.row;
+  if(item.pendingName!=null){
+   const name=recipientName(item.pendingName,pddNames);
+   if(!name){reviewNewOrder(item);item.picker?.finish();return}
+   rememberRecipient(name,pddNames);item.who=name;item.pendingName=null
+  }
   if(item.picker&&!item.picker.finish()){
    reviewNewOrder(item);
    item.picker.finish();return
   }
-  const title=item.title?.value.trim()||item.translation?.title||incomingTitle(item.row),who=item.who||'';
+  const title=importTitle(item)||item.translation?.title||incomingTitle(item.row),who=item.who||'';
   const {stage,goodsId,skuId}=item.row;
   const row={id,date,original,sku,qty,cny,tracking,carrier,path,paid,title,who,stage,goodsId,skuId,action:item.kind};
   if(item.translation)row.translation={variant:item.translation.variant.trim()};

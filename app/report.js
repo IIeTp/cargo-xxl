@@ -2,21 +2,24 @@
 // Keep this independent of the authenticated order list, including in the viewer.
 const recipientStatuses={waiting:'Ждёт отправки',transit:'В пути',signed:'Вручено в Китае',completed:'Сделка закрыта',
   delivered:'Доставлена',arrived:'Прибыла',returned:'Возврат',lost:'Утеряна',cancelled:'Отменена'};
+let purchaseGallery;
 function renderPurchases(result){
+ purchaseGallery?.clear();
  const panel=$('myBalance'),list=$('myItems');
  panel.replaceChildren();list.replaceChildren();
  $('myName').textContent=result.name+' · Мои покупки';
  let goods=0,shipping=0,priced=0,rated=0,billableItems=0;
  list.append(el('h2','','Покупки · '+result.items.length));
  const cards=result.items.map(recipientItem);
- for(const [index,item] of cards.entries()){
+ for(const item of cards){
   if(item.charged){
    billableItems++;
    if(item.cost!==null){goods+=item.cost;priced++}
    if(item.shipping!==null){shipping+=item.shipping;rated++}
   }
-  list.append(recipientCard(cards,index,'my-item'))
  }
+ purchaseGallery=createGallery(list,(_,index)=>recipientCard(cards,index,'my-item'));
+ purchaseGallery.set(cards);
  const due=goods+shipping-result.paid,totals=el('div','account-totals');
  for(const [label,n] of [['Товары',billableItems&&!priced?null:goods],['Доставка',billableItems&&!rated?null:shipping],['Внесено',result.paid],[due<0?'Аванс':'К доплате',Math.abs(due)]]){
   const block=el('div');block.append(el('small','',label),el('strong',label==='К доплате'?'outstanding':'',byn(n)));totals.append(block)

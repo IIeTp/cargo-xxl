@@ -65,7 +65,10 @@ function recipientPicker(label,current,onPick,names=recipientNames){
   if(e.key==='Enter'){e.preventDefault();accept()}
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();line.hidden=true;set(current);select.focus()}
  };
- return {box,set,finish:()=>line.hidden||accept()}
+ return {box,set,finish:()=>line.hidden||accept(),
+  draft:()=>line.hidden?null:input.value,
+  restore:text=>{if(text!=null){choose(newRecipient);line.hidden=false;input.value=text}}
+ }
 }
 
 // A single versioned write covers every editable selection, even across filters.
@@ -111,7 +114,7 @@ function recipientPicker(label,current,onPick,names=recipientNames){
   option(newRecipient,'Новый получатель');
   const photos=$('ownerPhotos');photos.replaceChildren();
   for(const o of all.slice(0,3))photos.append(parcelImage(o));
-  const hidden=all.filter(o=>o.row.hidden).length,locked=all.length-batch.length;
+  const hidden=all.filter(o=>!shownSet.has(o)).length,locked=all.length-batch.length;
   $('ownerCount').textContent='Выбрано · '+all.length;
   $('ownerPrices').textContent=selectedAmount(all);
   $('ownerLimit').textContent=[hidden?'Скрыто фильтром · '+hidden+'.':'',locked?'Без изменений · '+locked+'. В доставленных грузах и у заказов без суммы получатель недоступен.':''].filter(Boolean).join(' ');

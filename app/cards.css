@@ -61,3 +61,6 @@
 .parcel-info small,.load-row small{display:block;font-weight:450;margin-top:4px}
 .parcel-card .load-cost b{color:var(--accent)}
 .parcel-card .load-progress{margin-block:8px 0}
+/* Offscreen rows contribute height without retaining cards or images. */
+.windowed{overflow-anchor:none;align-content:start}
+.gallery-space{grid-column:1/-1;min-width:0;pointer-events:none}

@@ -146,45 +146,50 @@ function renderArrivals(){
   const b=$('show'+name);b.setAttribute('aria-pressed',String(receiptTab===name));
   b.textContent=['Ожидаются','Прибыли','Не найдены'][i]+' · '+[waiting.length,got,unknownTracks.size][i]
  }
- const list=$('arrivalList');list.replaceChildren();
+ const list=$('arrivalList');
  const rows=receiptTab==='Waiting'?waiting:receiptTab==='Unknown'?[...unknownTracks].reverse():
   received.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
+ if(!rows.length||receiptTab==='Unknown'){arrivalGallery.clear();list.replaceChildren()}
+ else if(list.querySelector('.arrival-item,.empty'))list.replaceChildren();
  if(!rows.length){
   const text=receiptTab==='Unknown'?'Неизвестных треков нет':!total?'Нет посылок для проверки':
    receiptTab==='Waiting'?'Все посылки прибыли':'Пока нет отметок о прибытии';
   list.append(el('div','empty',text));return
  }
- const visible=rows.slice(0,listLimit),items=visible.flat();
- for(const group of visible){
-  if(receiptTab==='Unknown'){
+ if(receiptTab==='Unknown'){
+  for(const [code,count] of rows.slice(0,listLimit)){
    const row=el('div','arrival-item');
-   row.append(el('b','',group[0]),el('small','','Попыток · '+group[1]));list.append(row)
-  }else{
-   const o=group[0],receipt=receiptOf(o);
-   const {card:row,desc,body}=shipmentCard(group,{kind:'arrival-card',list:items,ignore:'.undo-arrival'});
-   if(!o.tracking)desc.prepend(el('small','no-track','Без трека'));
-   if(receipt){
-    desc.append(el('small','','Прибыла · '+receiptTime(receipt)));
-    if(parcelState(o)==='delivered'||!normal(o.tracking)){
-     body.append(el('small','',parcelState(o)==='delivered'?'Доставлена':'Изменить в покупках'));list.append(row);continue
-    }
-    const undo=el('button','undo-arrival','Снять отметку');
-    undo.type='button';
-    undo.onclick=async()=>{
-     if(scanningReceipt)return;
-     if(!undo.dataset.confirm){undo.dataset.confirm='1';undo.textContent='Подтвердить';return}
-     stop();undo.disabled=true;
-     await recordScan(o.tracking,receipt.id);undo.disabled=false
-    };
-    body.append(undo)
-   }
-   list.append(row)
+   row.append(el('b','',code),el('small','','Попыток · '+count));list.append(row)
   }
+  if(rows.length>listLimit){
+   const more=el('button','link wide','Показать ещё');more.onclick=()=>{listLimit+=40;renderArrivals()};list.append(more)
+  }
+  return
  }
- if(rows.length>listLimit){
-  const more=el('button','link wide','Показать ещё');more.onclick=()=>{listLimit+=40;renderArrivals()};list.append(more)
- }
+ const items=rows.flat();
+ arrivalGallery.set(rows.map(group=>({group,items})))
 }
+const arrivalGallery=createGallery($('arrivalList'),({group,items})=>{
+ const o=group[0],receipt=receiptOf(o);
+ const {card:row,desc,body}=shipmentCard(group,{kind:'arrival-card',list:items,ignore:'.undo-arrival'});
+ if(!o.tracking)desc.prepend(el('small','no-track','Без трека'));
+ if(receipt){
+  desc.append(el('small','','Прибыла · '+receiptTime(receipt)));
+  if(parcelState(o)==='delivered'||!normal(o.tracking)){
+   body.append(el('small','',parcelState(o)==='delivered'?'Доставлена':'Изменить в покупках'));return row
+  }
+  const undo=el('button','undo-arrival','Снять отметку');
+  undo.type='button';
+  undo.onclick=async()=>{
+   if(scanningReceipt)return;
+   if(!undo.dataset.confirm){undo.dataset.confirm='1';undo.textContent='Подтвердить';return}
+   stop();undo.disabled=true;
+   await recordScan(o.tracking,receipt.id);undo.disabled=false
+  };
+  body.append(undo)
+ }
+ return row
+});
 function scanFeedback(kind,title,code,detail=''){
  const e=$('scanEvent');e.hidden=false;e.dataset.kind=kind;
  $('eventKind').textContent=title;$('eventCode').textContent=code;
@@ -200,10 +205,11 @@ function rememberArrival(key,r){
  renderArrivals()
 }
 function showReceipt(o){
+ if(!o.ui)return;
  const r=receiptOf(o);
- labelParcel(o.badge,o);
- o.arrival.hidden=!r||delivered(o)||!billable(o);
- o.arrival.textContent=r?'Прибыла · '+receiptTime(r):''
+ labelParcel(o.ui.badge,o);
+ o.ui.arrival.hidden=!r||delivered(o)||!billable(o);
+ o.ui.arrival.textContent=r?'Прибыла · '+receiptTime(r):''
 }
 async function recordScan(raw,undoId=0){
  const key=normal(raw),items=matches(key);
