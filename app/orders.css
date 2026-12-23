@@ -10,7 +10,7 @@
 .amount strong{display:block;font-size:21px;white-space:nowrap}
 .amount small{display:block;white-space:nowrap}
 /* The filter row follows the gallery columns on desktop. */
-#ordersPage{--order-gap:18px}
+:root{--order-gap:18px}
 .order-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--order-gap)}
 .order-field,.order-search{position:relative;min-width:0;height:44px}
 .order-filters svg,.order-sort svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
@@ -66,7 +66,6 @@
 #orderOptions .option-group{font-size:12px;font-weight:600;color:var(--muted);margin:5px 6px 0;border-top:1px solid var(--line);padding:10px 6px 4px}
 #noOrders{border-radius:18px;background:var(--surface);border:1px solid var(--line);padding-block:52px}
 #noOrders button{margin-top:8px}
-#rows{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--order-gap)}
 #rows .card.marked{border-color:var(--accent);background:color-mix(in srgb,var(--tint) 48%,var(--surface))}
 #rows .card:not(.marked):hover{border-color:var(--border-hover)}
 #rows :is(.photo,.card-name,.more),#detailZoom{padding:0;min-height:0;border:0;background:none}
@@ -82,8 +81,8 @@
 button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-1px) rotate(45deg);margin:0 2px}
 #rows button.tag::before{content:'';position:absolute;inset:-8px 0;height:auto;width:auto;background:none;border-radius:0}
 .card-content{padding:17px 18px 9px;display:flex;flex-direction:column;flex:1}
-#rows .card-name,.card-meta{width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;height:2lh}
-#rows .card-name{font-size:18px;font-weight:640;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0;align-items:start}
+.caption-text,.card-meta{width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.product-gallery .card-name{font-size:18px;font-weight:640;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0}
 #rows:not(.selecting) .card-name:hover{color:var(--accent)}
 .card-meta{margin-top:4px;color:var(--muted);font-size:13px;line-height:1.4;-webkit-line-clamp:1;height:1lh}
 .card-china{display:flex;align-items:baseline;gap:6px;margin-top:8px;font-size:13px;line-height:18px;color:var(--muted)}
@@ -94,15 +93,15 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
 :is(.card-china,#shopStatus)[data-stage=signed]{color:var(--ok)}
 .card-china span{color:var(--muted)}
 .cardcost{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:12px 0 13px}
-.cardcost>div{min-width:0;white-space:nowrap}
-.cardcost>div:has(+[hidden]){grid-column:1/-1}
-.cardcost>div+div{text-align:right}
+.cardcost>*{min-width:0;white-space:nowrap}
+.cardcost>*:has(+[hidden]){grid-column:1/-1}
+.cardcost>.total-price{text-align:right}
 .cardcost strong,.cardcost small{display:block;overflow:hidden;text-overflow:ellipsis}
 .cardcost .large-price{font-size:clamp(12px,4.6cqw,14px)}
 .cardcost strong{line-height:24px;font-size:clamp(14px,6cqw,17px);font-weight:655;letter-spacing:-.025em}
 .cardcost .unknown{font-size:clamp(12px,4.6cqw,13px);color:var(--alert);font-weight:555}
 .cardcost small{font-size:12px;line-height:19px}
-.cardcost>div+div strong{color:var(--accent)}
+.cardcost>.total-price strong{color:var(--accent)}
 .card-end{position:relative;display:flex;gap:5px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);height:54px;padding-top:5px;margin-top:auto}
 #rows .more{flex:none;color:var(--ink);font:22px/1 var(--font-ui);width:38px;height:38px;background:var(--soft);border-radius:50%}
 .card-end .recipient-picker{display:flex;align-items:center;width:auto;height:44px}
@@ -314,8 +313,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .edit-actions button{min-height:49px;flex:1;border-radius:13px;font-size:17px;letter-spacing:-.005em}
 .edit-actions .main{flex:1.5}
 @media(max-width:1130px){
- #ordersPage{--order-gap:14px}
- #rows{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--order-gap)}
+ :root{--order-gap:14px}
  #ordersPage .topline{gap:16px}
  .amount{width:276px}
  #orderStatus button{font-size:13px;padding:0 9px;gap:5px}
@@ -339,7 +337,6 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #ordersPage .topline .group button{flex:1}
 }
 @media(max-width:800px){
- #rows{grid-template-columns:repeat(2,minmax(0,1fr))}
  .order-tools{flex-direction:column;align-items:stretch;gap:6px;margin:8px 0}
  #orderStatus{justify-content:space-between}
  #orderStatus button{font-size:14px;padding-inline:14px}
@@ -348,14 +345,14 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 @container (max-width:259px){
  .card-content{padding:13px 13px 7px}
- #rows .card-name{font-size:16px}
+ .product-gallery .card-name{font-size:16px}
  .card-china{font-size:12px;gap:4px}
  .card-meta{height:2lh;-webkit-line-clamp:2}
  .cardcost{grid-template-columns:1fr;margin:10px 0}
- .cardcost>div+div{text-align:left}
+ .cardcost>.total-price{text-align:left}
  .cardcost strong{font-size:16px;line-height:21px}
  .cardcost small{line-height:16px}
- .cardcost>div+div strong{font-size:14px}
+ .cardcost>:where(.total-price) strong{font-size:14px}
  #rows .more{background:none;width:28px;height:42px}
  .card-end select{font-size:13px;padding-left:31px}
  .card-end .avatar{width:25px;height:25px;font-size:11px}
@@ -366,13 +363,13 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .card-china span::after{content:none}
 }
 @container (max-width:202px){
- #rows .card>.tag{font-size:10px;gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
+ .product-gallery .parcel-card .tag{font-size:10px;gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
  .card-content{padding:11px 10px 5px}
- #rows .card-name{font-size:14px;line-height:1.25}
+ .product-gallery .card-name{font-size:14px;line-height:1.25}
  .card-meta{font-size:11px}
  .cardcost{margin:8px 0 10px}
  .cardcost strong{font-size:15px}
- .cardcost>div+div strong{font-size:13px}
+ .cardcost>:where(.total-price) strong{font-size:13px}
  .card-end{gap:2px;height:47px;padding-top:3px}
  #rows .more{width:18px}
  .card-end select{font-size:12px;padding:0 0 0 26px}

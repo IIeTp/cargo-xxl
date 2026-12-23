@@ -59,15 +59,13 @@ function recipientPrice(item){
 function recipientCard(items,index,kind){
  const item=items[index];
  const {card,cover,body}=parcelCard([item],{
-  kind:kind+' recipient-card',bodyClass:'recipient-body',open:source=>openRecipientItem(items,index,source)
+  kind:kind+' recipient-card',open:source=>openRecipientItem(items,index,source)
  });
  card.setAttribute('aria-label','Открыть карточку · '+item.title);
  cover.append(el('span','tag '+item.status,item.statusLabel));
- const caption=el('span','recipient-caption');
- caption.append(el('span','recipient-title',item.title));
  const variant=[item.variant,item.qty>1||!item.variant?item.qty+' шт.':''].filter(Boolean).join(' · ');
- caption.append(el('span','recipient-variant',variant));
- body.append(recipientPrice(item),caption);
+ body.append(productCaption(item.title,variant,{titleClass:'recipient-title'}));
+ const prices=productPrices(item.cny,{cost:item.cost,total:item.total,unknown:'Цена уточняется'});
  if(!item.charged)body.append(el('span','recipient-note','Не входит в долг'));
  if(item.charged||item.grams){
   const weight=el('span','recipient-weight');
@@ -75,6 +73,7 @@ function recipientCard(items,index,kind){
   else weight.textContent=recipientWeight(item.grams);
   body.append(weight)
  }
+ body.append(prices);
  if(item.charged&&item.grams)body.append(el('span','recipient-charge',recipientDelivery(item.shipping)));
  return card
 }

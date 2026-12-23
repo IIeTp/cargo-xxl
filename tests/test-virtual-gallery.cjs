@@ -103,7 +103,7 @@ async function run(browser,width){
  await check(boxes.first()).click();
  await el('allLoadParcels').click();
  assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 600');
- await list.evaluate(n=>n.scrollTop=n.scrollHeight);
+ await jump(1);
  const last=boxes.filter({hasText:title(599)});
  await last.waitFor();assert.ok(await check(last).isChecked());
  await last.click({position:{x:60,y:80}});

@@ -34,7 +34,7 @@
 #personView{margin-bottom:12px;overflow-wrap:anywhere}
 .personalItem p{font-size:14px;margin:0}
 .personalItem b{color:var(--accent)}
-#personal{width:min(920px,96%)}
+#personal{width:min(calc(var(--page) + 2 * var(--card) + 2px),96%)}
 #personView .parcel-grid{margin-top:16px}
 .personTotal{border:1px solid var(--line);padding:14px;margin-top:14px;background:var(--soft);border-radius:var(--radius-sm)}
 .personTotal small{display:block;margin-top:6px}

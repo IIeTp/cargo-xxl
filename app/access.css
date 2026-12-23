@@ -42,7 +42,7 @@ button.brand:enabled:hover{color:var(--accent)}
 #myBalance .account-totals strong{font-size:18px}
 #myBalance p{margin-top:14px}
 #myName,#myPurchases strong,#translationItem{overflow-wrap:anywhere}
-#myItems small,#myItems strong,#settingsDialog small{display:block}
+#settingsDialog small{display:block}
 #settingsDialog,#translateDialog{padding:var(--card);width:min(560px,96vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}
 #settingsDialog .receipt-title,#translateDialog .receipt-title{margin:0}
 .account-ident,#grants label,.key-state{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}

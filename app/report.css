@@ -5,7 +5,6 @@
  .recipient-card:enabled:hover{border-color:var(--border-hover);background:var(--surface)}
 }
 .recipient-card{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.recipient-body{display:flex;flex-direction:column;flex:1;gap:6px;padding:14px 16px;min-width:0}
 .recipient-price{
  display:flex;align-items:center;gap:2px 5px;flex-wrap:wrap;line-height:1.28;
  font-size:19px;color:var(--accent);font-variant-numeric:proportional-nums
@@ -18,16 +17,11 @@
  display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;
  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
 }
-.recipient-caption{font:560 18px/1.28 var(--font-ui);height:3lh;overflow:hidden}
-.recipient-title{
- display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;
- letter-spacing:-.014em;text-wrap:pretty;overflow-wrap:anywhere
-}
-.recipient-variant,.recipient-weight,.recipient-note,.recipient-charge{
+.recipient-weight,.recipient-note,.recipient-charge{
  display:block;font-size:15px;line-height:1.38;color:var(--muted);font-weight:450
 }
-.recipient-variant{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.recipient-weight{margin-top:auto}
+.recipient-weight{margin-top:8px}
+.recipient-charge{margin-top:auto;padding:10px 0;border-top:1px solid var(--line)}
 .recipient-note{color:var(--warning)}
 #reportItem,#reportMagnified{padding:0;border:0;overflow:auto;overscroll-behavior:contain}
 #reportItem{
@@ -95,9 +89,7 @@
   border-radius:0;border:0;background:var(--paper);scrollbar-width:none
  }
  #myItems>h2,#myItems>p{margin-inline:var(--gutter)}
- .recipient-body{gap:0;padding:10px 11px 3px}
- .recipient-caption{font-size:17px;font-weight:545;height:2lh;margin-top:5px}
- .recipient-weight,.recipient-note{display:flex;align-items:center;min-height:42px}
+ .recipient-weight,.recipient-note{margin-top:0;display:flex;align-items:center;min-height:42px}
  .recipient-charge,.recipient-weight .weight-prefix,.recipient-note+.recipient-weight{display:none}
  .recipient-weight:has(.weight-prefix)::before{content:"Вес · ";white-space:pre}
  #reportItem{width:100%;height:100dvh;max-width:none;max-height:none;position:fixed;inset:0;margin:0;border-radius:0}
@@ -115,14 +107,12 @@
  #reportPrice .recipient-price{font-size:33px}
 }
 @media(max-width:385px){
- .recipient-body{padding-inline:9px}
  #reportItem .report-facts svg{display:none}
  #reportPrice .recipient-price{font-size:29px;gap:2px 8px}
  #reportStatus{font-size:14px;padding:7px 10px}
  #reportBreakdown{font-size:15px}
 }
 @media(max-width:371px){
- .recipient-body{padding-inline:8px}
  .recipient-price{font-size:17px;gap:2px 3px}
  .recipient-price .byn-unit{font-size:13px}
  .recipient-price svg{width:16px;height:16px}

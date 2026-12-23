@@ -1,4 +1,4 @@
-#pddDialog{width:min(1030px,95vw);padding-block:0;overscroll-behavior:contain}
+#pddDialog{width:min(calc(var(--page) + 2 * var(--card) + 2px),95vw);padding-block:0;overscroll-behavior:contain}
 #pddDialog[open]{display:flex;flex-direction:column;max-height:90dvh}
 #pddDialog>.pdd-bar{padding:18px 0}
 .pdd-bar,#pddCommit,.pdd-bar label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
@@ -39,7 +39,7 @@
 .pdd-row .pdd-source{font-size:13px;overflow-wrap:anywhere;color:var(--muted);margin:8px 0}
 .pdd-row .pdd-source summary{color:var(--accent);font-weight:550}
 .pdd-diff small{grid-column:1/-1}
-#pddRows{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));padding:6px 3px 12px}
+#pddRows{padding:6px 0 12px}
 .pdd-row .photo{cursor:pointer}
 .pdd-side{margin-top:auto}
 .pdd-side .pdd-amount{margin-top:12px}
@@ -59,4 +59,9 @@
  .pdd-diff>:last-child:before{content:'→ '}
  .pdd-bar,#pddCommit{gap:6px}
  #pddRows{overflow:visible}
+}
+@media(max-width:600px){
+ #pddDialog{width:100%;max-width:none;border-inline:0}
+ #pddRows{--gallery-inset:14px}
+ .pdd-row :is(input,select,.recipient-picker,.pdd-side){min-width:0;max-width:100%}
 }

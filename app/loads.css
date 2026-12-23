@@ -109,12 +109,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  #loadBatch{gap:6px}
  #moveLoadParcels{padding-inline:9px;font-size:15px}
 }
-#loadParcels.scrolling{
- max-height:clamp(440px,65svh,840px);overflow:auto;padding:4px;scrollbar-width:thin
-}
 .parcel-info{min-width:0;overflow-wrap:anywhere;line-height:1.35}
-.parcel-caption{display:contents}
-.parcel-variant{display:none}
 #loadForm{display:grid;gap:14px}
 #loadPrompt{font-size:14px;overflow-wrap:anywhere}
 #loadError{color:var(--alert);font-size:13px}
@@ -123,7 +118,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 .load-intro #loadPrompt{grid-column:1/-1}
 #loadDialog.collecting{
  --pad:var(--card);--picker-height:min(824px,calc(100dvh - 48px));
- width:min(1090px,calc(100% - 24px));max-height:calc(100dvh - 16px);padding:0
+ width:min(calc(var(--page) + 2 * var(--pad) + 2px),calc(100% - 24px));max-height:calc(100dvh - 16px);padding:0
 }
 .collecting #loadForm{display:flex;flex-direction:column;max-height:var(--picker-height);padding:var(--pad);gap:16px}
 .collecting.many-parcels #loadForm{height:var(--picker-height)}
@@ -182,33 +177,9 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 
 /* Phone shipment galleries. Keep the controls inset and give the photos the full viewport. */
 @media(max-width:600px){
- .load-board,#loadDetail .load-content:has(#loadParcels){
-  background:none;box-shadow:none;padding:0;border:none
- }
  #loadStats{margin-top:8px;line-height:1.45;text-wrap:pretty}
  #loadParcels>.explain{grid-column:1/-1;margin-inline:var(--gutter)}
- #loadParcels.scrolling{padding:0;scrollbar-width:none}
- :is(#loadParcels,#pickParcels) .card-body{position:relative;padding:10px clamp(8px,2.8vw,11px) 12px;gap:8px}
- :is(#loadParcels,#pickParcels) .parcel-caption{
-  display:block;font:545 17px/1.28 var(--font-ui);height:2lh;overflow:hidden
- }
- :is(#loadParcels,#pickParcels) .parcel-info .item-name{
-  font:inherit;letter-spacing:-.014em;text-wrap:pretty;min-height:0;margin:0
- }
- :is(#loadParcels,#pickParcels) .parcel-variant{
-  display:block;font:450 15px/1.38 var(--font-ui);color:var(--muted);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
- }
- :is(#loadParcels,#pickParcels) .parcel-info small{
-  font-size:clamp(14px,4vw,15px);line-height:1.38;color:var(--muted);font-variant-numeric:proportional-nums
- }
- #loadParcels .parcel-info .arrival-mark{color:var(--ok)}
- #loadParcels .item-foot{gap:9px;padding-top:9px;font-size:17px}
  #loadParcels .photo:focus-visible{outline-offset:-3px}
-
- /* Two images share a track vertically. With three, the first spans both columns. */
- :is(#loadParcels,#pickParcels) .group-cover:not(:has(>:nth-child(4 of img,.image-missing)))>:first-child,
- :is(#loadParcels,#pickParcels) .group-cover:not(:has(>:nth-child(3 of img,.image-missing)))>:nth-child(2){grid-column:1/-1}
 
  #loadDialog.collecting{
   --picker-height:100dvh;--pad:var(--gutter);
@@ -223,20 +194,4 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  #pickParcels .check input:focus-visible{outline-offset:-4px}
  #loadDialog .pick-tools :is(label,button){font-size:clamp(13px,3.8vw,15px)}
  #loadDialog #parcelQuery{font-size:17px}
-
- /* A load is a single destination, with a wide preview of its contents. */
- #loadRows .load-list{grid-template-columns:minmax(0,1fr);gap:14px}
- #loadRows .load-photos{display:flex;height:clamp(135px,44vw,230px);aspect-ratio:auto;gap:2px}
- #loadRows .load-photos>:is(img,.image-missing){flex:1 1 0;object-fit:cover}
- #loadRows .load-photos:has(>:nth-child(4 of img,.image-missing)){
-  display:grid;grid-template-columns:1.35fr 1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))
- }
- #loadRows .load-photos>:nth-child(-n+2 of img,.image-missing){grid-row:span 2}
- #loadRows .stage{font-size:14px;padding:5px 10px}
- #loadRows .card-body{padding:14px 16px;gap:9px}
- #loadRows :is(.load-name,.load-count){display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
- #loadRows .item-name{font-size:20px;min-height:0}
- #loadRows .load-progress{margin-top:4px}
- #loadRows .load-cost b{font-size:19px}
- #loadRows small{font-size:15px}
 }

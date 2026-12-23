@@ -136,7 +136,7 @@ const importTitle=item=>(item.title?.value??item.editedTitle??'').trim();
 function renderImportItem(item){
  const {row,kind,old}=item,side=el('div','pdd-side');
  const {card:box,body:details,check}=parcelCard([{path:row.path}],{
-  kind:'pdd-row',interactive:true,select:{
+  kind:'pdd-row',bodyClass:'card-body',interactive:true,select:{
    checked:item.selected,label:(kind==='add'?'Добавить ':kind==='update'?'Обновить ':'Принудительно обновить ')+row.id,
    change:checked=>{item.selected=checked;importTotals()}
   }
