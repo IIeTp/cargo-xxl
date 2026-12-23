@@ -99,6 +99,12 @@ const openRecipients=(()=>{
  const search=$('ownerSearch');
  let batch=[],choice=null,busy=false,single=false;
  const viewport=window.visualViewport;
+ // The editor is the last option. Only scroll its own list, never the product
+ // or the page behind the dialog, and leave the full focus ring visible.
+ function revealNewOwner(){
+  const choices=list.parentElement;
+  choices.scrollTop=choices.scrollHeight
+ }
  function fitOwners(){
   if(!dialog.open||!viewport)return;
   // Keep the action and current input above the phone keyboard, even when
@@ -106,7 +112,7 @@ const openRecipients=(()=>{
   const keyboard=viewport.scale===1?Math.max(0,innerHeight-viewport.height):0;
   dialog.style.setProperty('--owner-keyboard',keyboard+'px');
   dialog.style.setProperty('--owner-bottom',Math.max(0,keyboard-viewport.offsetTop)+'px');
-  if(document.activeElement===nameInput)nameInput.scrollIntoView({block:'nearest'})
+  if(document.activeElement===nameInput)revealNewOwner()
  }
  viewport?.addEventListener('resize',fitOwners);
  viewport?.addEventListener('scroll',fitOwners);
@@ -146,7 +152,7 @@ const openRecipients=(()=>{
    nameInput.hidden=choice!==newRecipient;
    if(!nameInput.hidden){
     nameInput.focus({preventScroll:true});
-    nameInput.scrollIntoView?.({block:'nearest'})
+    revealNewOwner()
    }
    previewOwner()
   };

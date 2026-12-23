@@ -64,11 +64,12 @@ module.exports=async function ownerShift(browser,out,width){
    assert.equal(await field.inputValue(),'Екатерина');
    await page.setViewportSize({width,height:460});
    await page.waitForFunction(()=>{
-    const field=document.querySelector('#ownerName'),box=field.getBoundingClientRect();
+    const field=document.querySelector('#ownerName'),box=field.closest('.owner-new').getBoundingClientRect();
     const list=field.closest('.owner-choices').getBoundingClientRect();
     return document.activeElement===field&&box.top>=list.top-1&&box.bottom<=list.bottom+1&&
      document.querySelector('#saveOwner').getBoundingClientRect().bottom<=innerHeight
    });
+   await page.waitForTimeout(350);
    await page.screenshot({path:file+'-short.png'})
   }
  }finally{
