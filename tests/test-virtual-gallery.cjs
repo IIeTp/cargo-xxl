@@ -7,6 +7,7 @@ const title=i=>'Товар '+String(i).padStart(4,'0');
 function fixture(){
  const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'Тест',status:'open',created:'2026-11-16 11:00:00'}},
   membership:{},recipients:['Тест'],payments:[],delivery:{},ledger:[],bankLinks:{}};
+ for(let id=2;id<=72;id++)state.loads[id]={...state.loads[1],id,name:'Груз '+id};
  for(let i=0;i<1200;i++){
   const id='261105-'+String(10000000000000+i);
   state.orders.push(['2026-11-16 11:00:00',id,title(i),'Вариант '+i,'商品','',1,3990,'ZTO','TRACK'+i,'sample/'+i+'.png']);
@@ -24,6 +25,10 @@ async function run(browser,width){
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const req=r.request(),url=new URL(req.url());
+  if(req.method()==='POST'&&url.origin===origin&&url.pathname==='/api/report'){
+   const items=Array.from({length:1200},(_,i)=>({title:title(i),qty:1,photo:'sample/'+i+'.png',status:'transit',cost:1816,cny:3990}));
+   return r.fulfill({json:{name:'Тест',paid:0,items}})
+  }
   if(req.method()==='GET'){
    if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
    if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:fixture()});
@@ -88,7 +93,10 @@ async function run(browser,width){
  assert.equal(await el('detailTitle').textContent(),title(0));
  await page.goBack();await el('orderView').waitFor({state:'hidden'});await settle();
  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<3,'return to list position');
- await el('goFreight').click();await el('loadRow-1').click();
+ await el('goFreight').click();
+ const overview=el('currentList').locator('.load-row');
+ await overview.first().waitFor();await measure('overview',overview);
+ await jump(1);await el('loadRow-1').click();
  const list=el('loadParcels'),boxes=list.locator('.load-parcel');
  await boxes.first().waitFor();
  await measure('load',boxes);
@@ -100,7 +108,16 @@ async function run(browser,width){
  await last.waitFor();assert.ok(await check(last).isChecked());
  await last.click({position:{x:60,y:80}});
  assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 599');
+ await el('moveLoadParcels').click();
+ const transfers=el('moveSummary').locator('.parcel-info');
+ await transfers.first().waitFor();await measure('transfer',transfers);
+ await el('moveSummary').evaluate(n=>n.scrollTop=n.scrollHeight);
+ await transfers.filter({hasText:title(598)}).waitFor();
+ assert.equal(await transfers.filter({hasText:title(599)}).count(),0);
+ await el('cancelLoad').click();
  await el('clearLoadPicks').click();
+ await el('backLoads').click();await el('loadRow-1').waitFor();
+ assert.ok(await el('loadRow-1').evaluate(n=>n.getBoundingClientRect().top<innerHeight));
  await el('goBank').click();
  const ledger=el('statementRows').locator('.ledger-item');
  await ledger.first().waitFor();await measure('statement',ledger);
@@ -128,6 +145,13 @@ async function run(browser,width){
  await panel.evaluate(n=>n.scrollTop=0);await input(0).waitFor();
  assert.equal(await input(0).inputValue(),'Ручная правка');
  await el('pddClose').click();
+ await page.goto(origin+'/?view=customer#recipient-demo');
+ const purchases=el('myItems').locator('.my-item');
+ await purchases.first().waitFor();await measure('recipient',purchases);
+ await jump(1);await purchases.filter({hasText:title(1199)}).click();
+ assert.equal(await el('reportStep').textContent(),'1200 из 1200');
+ await el('reportNext').click();
+ assert.equal(await el('reportTitle').textContent(),title(0));
  assert.deepEqual(errors,[]);
  console.log('VIRTUAL',browser.browserType().name(),JSON.stringify(counts));
  await page.close()
