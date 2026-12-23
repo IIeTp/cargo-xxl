@@ -188,7 +188,8 @@ async function check(engine){
    assert.equal((await card.boundingBox()).y,y);
    assert.equal(await picks.count(),1);
    assert.ok(await batch.evaluate(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().bottom<=innerHeight));
-   assert.equal(await el('goFreight').isVisible(),width>600);
+   assert.ok(await el('goFreight').isVisible());
+   if(width<=600)assert.ok(await batch.evaluate(b=>b.getBoundingClientRect().bottom<=document.querySelector('.shell nav').getBoundingClientRect().top));
    assert.ok(await el('allLoadParcels').evaluate(e=>e.indeterminate));
    await second.tap({position:{x:70,y:80}});
    assert.equal(await move.textContent(),'Перенести · 2');

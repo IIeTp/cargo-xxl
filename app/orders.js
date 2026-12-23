@@ -130,7 +130,7 @@ function restoreFields(){
  currentOrder.ui.fields.prepend(currentOrder.ui.meta);
  currentOrder.ui.fields.hidden=true;currentOrder.ui.row.append(currentOrder.ui.fields);
  if(!orderGallery.mounted.has(currentOrder))releaseOrderCard(currentOrder);
- $('detailOwner').replaceChildren();currentOrder=null
+ currentOrder=null
 }
 function detailPrice(o){
  const price=$('detailPrice'),hint=$('detailHint'),weight=$('detailWeight');
@@ -147,7 +147,7 @@ function detailPrice(o){
  price.classList.toggle('unknown',sum===null);
  weight.textContent=g?grams(g):'Нет данных';
  weight.classList.toggle('absent',!g);
- recipientAvatar(whoKey(o),$('detailAvatar'));
+ setOrderRecipient($('detailOwner'),o);
  if(!billable(o))return;
  hint.hidden=false;
  hint.classList.toggle('final',total!==null);
@@ -188,10 +188,7 @@ function updateOrderText(o,title,variant){
  o.ui.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);
  o.ui.input.setAttribute('aria-label','Выбрать · '+title);
  o.ui.costInput.setAttribute('aria-label','Цена BYN · '+title);
- for(const box of [o.ui.recipient.box,$('detailOwner')]){
-  box.querySelector('select').setAttribute('aria-label','Получатель · '+title);
-  box.querySelector('input').setAttribute('aria-label','Новое имя · Получатель · '+title)
- }
+ setOrderRecipient(o.ui.recipient,o);
  $('detailTitle').textContent=title;
  $('detailVariant').textContent=o.caption;
  $('detailZoom').querySelector('img').alt=title;
@@ -222,12 +219,8 @@ function showOrder(o,list=null,restoring=false){
  refreshDetailStatus(o);
  detailPrice(o);previewPhoto(o);
  $('detailZoom').onclick=()=>zoomOrder(o);
- if(o.ui.recipient){
-  renderWeightDetails(o);
-  const picker=recipientPicker('Получатель · '+o.title,whoKey(o),o.ui.changeOwner);
-  picker.box.querySelector('select').disabled=delivered(o);
-  $('detailOwner').append(picker.box)
- }
+ $('detailOwner').parentElement.hidden=!o.ui.recipient;
+ if(o.ui.recipient)renderWeightDetails(o);
  $('detailFields').append(o.ui.fields);o.ui.fields.hidden=false;
  orderView.scrollTop=$('detailContent').scrollTop=0;
  openPanel(orderView,restoring)
@@ -263,14 +256,13 @@ const orderGallery=createGallery(grid,orderCard,{release:o=>{
  if(o!==currentOrder)releaseOrderCard(o)
 }});
 function releaseOrderCard(o){
- o.pendingName=o.ui.recipient?.draft();
  o.ui=null
 }
 function orderCard(o){
  if(o.ui)return o.ui.row;
  o.ui={};
  const {card:r,body,check}=parcelCard([o],{
-  kind:'card',open:()=>showOrder(o),ignore:'.recipient-picker,button.tag',
+  kind:'card',open:()=>showOrder(o),ignore:'.order-recipient,button.tag',
   select:{change:checked=>{o.selected=checked;updateOrderSelection()}}
  });
  o.ui.row=r;o.ui.input=check;

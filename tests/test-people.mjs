@@ -120,7 +120,7 @@ $('personName').value='Алла';await submit();
 assert.equal(last.display,'Аня');
 assert.match(row().textContent,/Алла/);assert.match(row().textContent,/Всё оплачено/);
 row().querySelector('.account-orders').onclick();
-assert.equal($('rows').querySelector('select').value,'Алла');
+assert.equal($('rows').querySelector('.order-recipient .owner-name').textContent,'Алла');
 assert.equal([...$('rows').children].filter(e=>!e.hidden).length,1);
 $('orderSearch').value='ABC0000001';$('orderSearch').oninput();assert.equal($('noOrders').hidden,false);
 $('resetOrders').onclick();assert.equal($('noOrders').hidden,true);

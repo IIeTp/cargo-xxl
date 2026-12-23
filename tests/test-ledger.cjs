@@ -337,7 +337,7 @@ async function check(engine){
   assert.equal(await el('saveOwner').innerText(),'Назначить · 2');
   await el('saveOwner').tap();await el('ownerError').waitFor();
   assert.equal(await p.locator('#rows .marked').count(),2);
-  assert.equal(await p.locator('#rows .marked select').first().inputValue(),'Тест А');
+  assert.equal(await p.locator('#rows .marked .order-recipient .owner-name').first().textContent(),'Тест А');
   await el('saveOwner').tap();
   await el('ownerSheet').waitFor({state:'hidden'});
   assert.ok(await el('orderBatch').isHidden());
@@ -349,9 +349,9 @@ async function check(engine){
   ]);
   await el('orderSearch').fill('кубик');
   for(const card of [a,b]){
-   assert.equal(await card.locator('.recipient-picker select').inputValue(),owner);
-   assert.equal(await card.locator('.recipient-picker').getAttribute('data-owner'),owner);
-   const name=await card.locator('.recipient-picker').boundingBox(),picture=await card.locator('.photo').boundingBox();
+   assert.equal(await card.locator('.order-recipient .owner-name').textContent(),owner);
+   assert.equal(await card.locator('.order-recipient').getAttribute('title'),owner);
+   const name=await card.locator('.order-recipient').boundingBox(),picture=await card.locator('.photo').boundingBox();
    assert.ok(name.x>=picture.x&&name.x+name.width<=picture.x+picture.width&&name.y+name.height<=picture.y+picture.height)
   }
   assert.equal((await coverSize()).height,compact.height);

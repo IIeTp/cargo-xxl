@@ -91,6 +91,7 @@
    <div><strong id="ownerCount"></strong><small id="ownerPrices"></small></div>
   </div>
   <p id="ownerLimit"></p>
+  <input type="search" id="ownerSearch" placeholder="Поиск по имени" aria-label="Поиск получателя" autocomplete="off" hidden>
   <div class="owner-choices">
    <div id="ownerList" role="radiogroup" aria-label="Получатель для выбранных покупок"></div>
    <input id="ownerName" autocomplete="off" placeholder="Имя получателя" aria-label="Имя нового получателя" maxlength="64" hidden>
@@ -132,10 +133,10 @@
      </div>
     </div>
     <div class="detail-actions">
-     <div class="detail-recipient">
+     <button type="button" class="detail-recipient" id="detailOwner" aria-haspopup="dialog" aria-controls="ownerSheet">
       <span class="avatar" id="detailAvatar"></span>
-      <div><small>Получатель</small><div id="detailOwner"></div></div>
-     </div>
+      <span><small>Получатель</small><strong class="owner-name"></strong></span>
+     </button>
      <div class="detail-weight">
       <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20a1.6 1.6 0 0 1-1.6-2L5 6.4A3 3 0 0 1 8 4h8a3 3 0 0 1 3 2.4L21.6 18a1.6 1.6 0 0 1-1.6 2Zm3.2-10.5a6.1 6.1 0 0 1 9.6 0M12 13l2.2-4.1"/></svg></span>
       <div><small>Вес посылки</small><strong id="detailWeight"></strong></div>
