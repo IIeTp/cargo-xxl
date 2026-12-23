@@ -10,8 +10,7 @@ function returnResult(){
  sheet.close();
  $('weighPanel').append($('result'))
 }
-// Leave the preview running, but keep pixel readback and barcode decoding
-// out of the short playback window. A suspended audio clock must not block scans.
+// A manual lookup or sound preview may still be playing when the camera opens.
 function scheduleFrame(interval=150){
  const remaining=currentCue&&audioContext.state==='running'?currentCue.end-audioContext.currentTime:0;
  if(remaining>0)interval=Math.max(interval,Math.ceil(remaining*1000)+5);
@@ -56,6 +55,7 @@ function stop(){
  }
  if(feed)feed.getTracks().forEach(t=>t.stop());
  feed=null;frame=null;$('video').srcObject=null;$('lens').hidden=true;$('liveText').textContent=flowMode?'Начать сканирование':'Сканировать камерой';
+ flushScanLists()
 }
 function switchPage(page){
  if(!$(page.toLowerCase()+'Page').hidden)return;
@@ -150,7 +150,8 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  if(flowMode)setScanMode(false);
  const live=scanned&&!!feed&&camera.open;
  if(!live)stop();
- $('scanEvent').hidden=true;const result=matches(raw);$('track').value=normal(raw).slice(0,64);
+ if(!live)$('scanEvent').hidden=true;
+ const result=matches(raw);$('track').value=normal(raw).slice(0,64);
  $('scanHint').textContent=scanned?'Штрихкод прочитан · '+normal(raw):helpText;
  if(!result.length){
   message(scanned?'Штрихкод прочитан':'Трек не найден',
@@ -195,12 +196,16 @@ function findCode(src,live){
  const cropH=live?Math.min(h,guide.offsetHeight/scaleToScreen):h;
  if(!cropW||!cropH)return '';
  const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
- const width=Math.max(1,Math.round(cropW*scale)),height=Math.max(1,Math.round(cropH*scale));
+ const width=Math.max(1,Math.round(cropW*scale));
+ // Live linear codes are read horizontally. Keep every bar across the
+ // guide, sampling fewer rows over its full height. Photos can be rotated.
+ const rows=Math.max(1,Math.round(cropH*scale));
+ const height=live?Math.min(rows,128):rows;
  const canvas=frame||(frame=document.createElement('canvas'));
  if(canvas.width!==width)canvas.width=width;
  if(canvas.height!==height)canvas.height=height;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
- ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+ if(!live){ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height)}
  ctx.drawImage(src,(w-cropW)/2,(h-cropH)/2,cropW,cropH,0,0,width,height);
  const pixels=ctx.getImageData(0,0,width,height);
  if(!live)frame=null;
@@ -228,7 +233,16 @@ $('live').onclick=async()=>{
  cameraTitle();$('cameraHint').textContent='Разреши доступ к камере';
  $('cameraHint').before($('scanEvent'));camera.showModal();
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1000}},audio:false});
+  // The decoder samples at most once per 150 ms. Avoid streaming a
+  // high-resolution 30/60 fps preview just to discard most frames.
+  const video={facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}};
+  let stream;
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({video:{...video,frameRate:{ideal:12,max:15}},audio:false})
+  }catch(error){
+   if(token!==epoch||error.name!=='OverconstrainedError')throw error;
+   stream=await navigator.mediaDevices.getUserMedia({video,audio:false})
+  }
   if(token!==epoch){stream.getTracks().forEach(t=>t.stop());return}
   feed=stream;const vid=$('video');vid.srcObject=feed;await vid.play();
   if(token!==epoch)return;
@@ -247,7 +261,12 @@ $('live').onclick=async()=>{
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
      held=key;
-     await recordScan(key)
+     const cue=await recordScan(key);
+     if(cue&&token===epoch){
+      // Keep video visible, but do not copy pixels while the cue plays.
+      tick=afterCue(cue,step);
+      return
+     }
     }
    }else{
     consecutive=0;candidate='';

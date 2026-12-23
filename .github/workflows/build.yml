@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm
+          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm pulseaudio pulseaudio-utils
           npm install --ignore-scripts --no-save linkedom@0.18.12
           mkdir -p firefox
           curl -fsSL --retry 3 https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/884ca901f8558657250d31ad486daad20e78e683/firefox/deliver.js -o firefox/deliver.js
@@ -27,14 +27,30 @@ jobs:
           export PATH="/usr/lib/llvm-19/bin:$PATH"
           make CC=clang test
           for test in tests/test-*.mjs; do node "$test"; done
+      - name: Fetch comparison source for scanner profiles
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: profile-base
+          persist-credentials: false
       - name: Browser integration against released Chromium extension
         run: |
           export HOME=$(mktemp -d)
+          # Firefox needs an output clock to advance a live AudioContext in CI.
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          # Limit the virtual sink's buffer to 50 ms instead of its 2 s default.
+          pulseaudio --start --exit-idle-time=-1 -n --load=module-native-protocol-unix --load="module-null-sink norewinds=1"
+          pactl get-default-sink
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon
+          if [ -d profile-base ] && { ! cmp -s profile-base/app/scan.js app/scan.js || ! cmp -s profile-base/app/arrivals.js app/arrivals.js || ! cmp -s profile-base/app/reader.min.js app/reader.min.js; }; then
+            PATH="/usr/lib/llvm-19/bin:$PATH" make -C profile-base public/index.html
+            node tests/profile-scanner.cjs profile-base/public/index.html public/index.html
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then PARCEL_TOUR=/tmp/parcel-tour node tests/parcel-tour.cjs; fi
           node tests/test-weight-pad.cjs
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SETTINGS_VIDEOS=/tmp/settings-videos; fi
