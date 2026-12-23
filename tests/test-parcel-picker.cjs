@@ -61,7 +61,7 @@ async function geometry(grid){
    inset:box.left,width:box.width,photoWidth:photo.width,photoHeight:photo.height
   };
   if(card.querySelector('.cardcost'))Object.assign(shape,{
-   title:top('.card-name'),price:top('.cardcost'),china:top('.card-china'),
+   title:top('.card-name'),variant:top('.card-meta'),price:top('.cardcost'),china:top('.card-china'),
    font:parseFloat(getComputedStyle(card.querySelector('.card-name')).fontSize)
   });
   return shape
@@ -112,6 +112,12 @@ async function check(engine){
    purchases.set(width,shape)
   }
   console.log('GRID',engine.name(),[...purchases].map(([width,s])=>width+'='+s.columns).join(' '));
+  // The same navigation switches sides at the phone breakpoint, including on resize.
+  for(const width of [600,601,390,1440]){
+   await page.setViewportSize({width,height:844});
+   const nav=await page.locator('.shell nav').boundingBox();
+   assert.ok(width<=600?Math.abs(nav.y+nav.height-844)<1:nav.y>=0&&nav.y+nav.height<=110,JSON.stringify({width,nav}))
+  }
   // More than four columns and four full rows must be reachable without scrolling.
   await page.setViewportSize({width:1920,height:3200});
   await el('rows').locator('.card').nth(34).waitFor();
