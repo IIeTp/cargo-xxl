@@ -363,7 +363,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .card-china span::after{content:none}
 }
 @container (max-width:202px){
- #rows .card>.tag{font-size:10px;gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
+ .product-gallery .parcel-card .tag{font-size:10px;gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
  .card-content{padding:11px 10px 5px}
  .product-gallery .card-name{font-size:14px;line-height:1.25}
  .card-meta{font-size:11px}

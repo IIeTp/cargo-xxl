@@ -41,11 +41,8 @@
 .product-gallery .delivery-icon svg{
  width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round
 }
-.product-gallery .card-content{min-width:0}
-.product-gallery .card-meta{min-width:0}
+.product-gallery :is(.card-content,.card-meta){min-width:0}
 .product-gallery .card-name{min-height:0}
-.product-gallery .card-name,.product-gallery .card-meta{display:-webkit-box}
-.product-gallery .cardcost>.total-price strong{color:var(--accent)}
 .product-gallery .cardcost strong,.product-gallery .cardcost small{max-width:100%}
 
 /* The phone toolbar and gallery share a single set of live controls with desktop. */

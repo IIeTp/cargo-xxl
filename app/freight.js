@@ -54,8 +54,7 @@ function priceRow(o){
  const shipping=freight(o),total=totalOf(o,shipping);
  const credit=r&&refunds.get(r.id);
  const refund=refunded(o)?(credit?'+'+byn(credit.byn):'—'):'';
- const prices=productPrices(o.amount,{cost,total,charged:billable(o),refund,block:true});
- o.ui.prices.replaceWith(prices);o.ui.prices=prices;
+ updateProductPrices(o.ui.prices,{cost,total,charged:billable(o),refund});
  if(currentOrder===o)detailPrice(o);
  o.ui.finalPrice.hidden=shipping===null&&!refunded(o);
  o.ui.ex.replaceChildren();

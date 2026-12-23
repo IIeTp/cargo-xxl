@@ -281,8 +281,7 @@ function orderCard(o){
   o.ui.badge.onclick=()=>openParcelStatus(o)
  }
  const caption=productCaption(o.title,galleryCaption(o),{action:true});
- o.ui.prices=el('div','cardcost');
- if(o.amount===null)o.ui.prices=productPrices(null,{block:true});
+ o.ui.prices=productPrices(o.amount,{block:true,unknown:'—'});
  const more=el('button','more','›');
  more.setAttribute('aria-label','Открыть · '+o.title);
  o.ui.end=el('div','card-end');o.ui.end.append(more);
