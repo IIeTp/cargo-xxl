@@ -53,7 +53,7 @@ async function check(engine){
   });
   const el=id=>page.locator('#'+id),dialog=el('loadDialog'),rows=dialog.locator('.pick-parcel');
   const first=rows.first(),all=el('pickAllParcels'),save=el('saveLoad'),query=el('parcelQuery');
-  const count=()=>rows.locator('input:checked').count();
+  const count=async()=>Number((await save.textContent()).split(' · ')[1]||0);
   const shot=async label=>{
    if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
   };
@@ -134,8 +134,10 @@ async function check(engine){
   await el('reportItem').waitFor({state:'hidden'});await el('personal').locator('.dismiss').click();
   await page.setViewportSize({width:1440,height:940});
   await el('collectParcels').click();
-  assert.equal(await rows.count(),89);
-  assert.equal(await rows.locator('img').count(),95);
+  await first.waitFor();
+  assert.match(await el('pickAllLabel').textContent(),/89$/);
+  assert.ok(await rows.count()<40);
+  assert.ok(await rows.locator('img').count()<50);
   assert.ok(await save.isDisabled());
   await page.waitForFunction(()=>document.querySelector('.pick-parcel img')?.naturalWidth>0);
   await first.locator('img').click();assert.equal(await count(),1);
@@ -147,6 +149,7 @@ async function check(engine){
   await first.locator('input').focus();await page.keyboard.press('Space');assert.equal(await count(),1);
   await all.click();assert.equal(await count(),89);assert.ok(await all.isChecked());
   await all.click();assert.equal(await count(),0);
+  assert.equal(await rows.nth(9).locator('img').count(),2);
   await rows.nth(9).locator('img').last().click();assert.equal(await count(),1);
   await query.fill('TEST70000022');await query.press('Enter');
   assert.equal(await rows.filter({visible:true}).count(),1);
@@ -171,10 +174,14 @@ async function check(engine){
    assert.ok(await el('pickEmpty').isVisible());assert.ok(await all.isDisabled());
    assert.equal((await layout()).top,size.top);assert.equal((await layout()).bottom,size.bottom);
    await el('resetParcelQuery').click();assert.equal(await count(),1);
-   await rows.last().tap();assert.equal(await count(),2);
+   await el('pickParcels').evaluate(e=>e.scrollTop=e.scrollHeight);
+   const last=rows.filter({hasText:'TEST70000088'});
+   await last.tap();assert.equal(await count(),2);
+   assert.ok(await last.locator('input').isChecked());
    assert.equal((await layout()).bottom,size.bottom);
    await el('clearParcelPicks').click();assert.ok(await save.isDisabled());
-   await el('pickParcels').evaluate(e=>e.scrollTop=0)
+   await el('pickParcels').evaluate(e=>e.scrollTop=0);
+   await rows.filter({hasText:'TEST7000000'}).first().waitFor()
   }
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await el('collectParcels').click();assert.equal(await count(),0);

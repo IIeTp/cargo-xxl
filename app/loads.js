@@ -213,45 +213,49 @@ function renderDetail(l){
  renderRates(l,group);
  renderParticipants(group)
 }
+const loadPicks=new Set();
+const loadCards=createGallery($('loadParcels'),({items,group,canMove,sync})=>{
+ const parcel=items[0],state=parcelState(parcel);
+ const select=canMove?{
+  checked:loadPicks.has(parcel.id),
+  change:checked=>{if(checked)loadPicks.add(parcel.id);else loadPicks.delete(parcel.id);sync()}
+ }:null;
+ const {card,desc,body}=shipmentCard(items,{kind:'load-parcel',list:group,select});
+ if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
+ if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
+ const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
+ return card
+});
 function renderLoadParcels(l,group,boxes){
  const list=$('loadParcels'),bar=$('loadBatch'),all=$('allLoadParcels'),move=$('moveLoadParcels');
- // Keep a choice across a refresh of this load only. A shared track gets one checkbox.
- const keep=new Set();
- if(!bar.hidden&&list.dataset.source===String(l.id)){
-  for(const input of list.querySelectorAll('input'))if(input.checked)keep.add(input.value)
- }
- list.dataset.source=l.id;list.classList.remove('selecting');
- list.replaceChildren();
- const rows=[];
- const picked=()=>rows.filter(r=>r.check.checked);
+ if(bar.hidden||list.dataset.source!==String(l.id))loadPicks.clear();
+ list.dataset.source=l.id;
+ const rows=boxes.map(items=>({items,group,canMove:items.every(movable),sync}));
+ const allowed=new Set(rows.filter(r=>r.canMove).map(r=>r.items[0].id));
+ for(const id of loadPicks)if(!allowed.has(id))loadPicks.delete(id);
  function sync(){
-  const n=picked().length;
+  const n=loadPicks.size;
   bar.hidden=!n;
-  syncSelectAll(all,n,rows.length);
+  syncSelectAll(all,n,allowed.size);
   move.textContent='Перенести · '+n;
   setGallerySelection(list,!!n)
  }
  function selectAll(checked){
-  for(const {check} of rows)check.checked=checked;
+  loadPicks.clear();
+  if(checked)for(const id of allowed)loadPicks.add(id);
+  for(const input of list.querySelectorAll('input'))input.checked=checked;
   sync()
  }
  all.onchange=()=>selectAll(all.checked);
  $('clearLoadPicks').onclick=()=>selectAll(false);
  move.onclick=()=>{
-  const selected=picked();
-  if(selected.length)loadDialog('assign',selected.flatMap(r=>r.items))
+  const selected=boxes.filter(items=>loadPicks.has(items[0].id));
+  if(selected.length)loadDialog('assign',selected.flat())
  };
+ list.classList.toggle('scrolling',rows.length>=5);
+ list.querySelector('.explain')?.remove();
+ loadCards.set(rows);
  if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
- for(const items of boxes){
-  const parcel=items[0],state=parcelState(parcel);
-  const select=items.every(movable)?{checked:keep.has(parcel.id),change:sync}:null;
-  const {card:row,desc,body,check}=shipmentCard(items,{kind:'load-parcel',list:group,select});
-  if(check)rows.push({check,items});
-  if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
-  if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
-  const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
-  list.append(row)
- }
  sync()
 }
 function renderRates(l,group,draft=false){
@@ -293,65 +297,56 @@ function loadNameField(){
 $('loadTarget').onchange=loadNameField;
 $('cancelLoad').onclick=()=>loadModal.close();
 loadModal.oncancel=e=>{if(loadBusy)e.preventDefault()};
-// One checkbox per physical parcel. Keep the same inputs while filtering
-// so a search never discards a selection or starts new image downloads.
+// Hidden and offscreen parcels remain part of the selection.
 function createParcelPicker(){
  const pickList=$('pickParcels'),pickAll=$('pickAllParcels'),pickQuery=$('parcelQuery');
- let rows=[];
+ const marked=new Set();
+ let rows=[],visible=[];
+ const gallery=createGallery(pickList,({group,id})=>shipmentCard(group,{kind:'pick-parcel',select:{
+  checked:marked.has(id),change:checked=>{if(checked)marked.add(id);else marked.delete(id);sync()}
+ }}).card);
  function sync(){
-  let total=0,visible=0,marked=0;
-  for(const {label,check} of rows){
-   if(check.checked)total++;
-   if(label.hidden)continue;
-   visible++;
-   if(check.checked)marked++
-  }
-  syncSelectAll(pickAll,marked,visible);
-  $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+visible;
+  const total=marked.size,count=visible.length;
+  syncSelectAll(pickAll,visible.filter(r=>marked.has(r.id)).length,count);
+  $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+count;
   $('clearParcelPicks').hidden=!total;
-  $('pickEmpty').hidden=!!visible;
-  pickList.hidden=!visible;
+  $('pickEmpty').hidden=!!count;
+  pickList.hidden=!count;
   $('saveLoad').disabled=!total;
   $('saveLoad').textContent=total?'Добавить в груз · '+total:'Добавить в груз'
  }
  function filter(){
   const q=pickQuery.value.trim().toLocaleLowerCase('ru');
-  for(const {label,search} of rows)label.hidden=!search.includes(q);
+  visible=q?rows.filter(r=>r.search.includes(q)):rows;
   pickList.scrollTop=0;
-  sync()
+  sync();gallery.set(rows,visible)
  }
  function render(groups){
-  pickQuery.value='';
-  rows=groups.map(group=>{
-   const {card:label,check}=shipmentCard(group,{kind:'pick-parcel',select:{}});
-   const search=group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ');
-   return {label,check,search}
-  });
-  pickList.replaceChildren(...rows.map(row=>row.label));
-  pickList.scrollTop=0;
-  sync()
+  marked.clear();pickQuery.value='';
+  rows=groups.map(group=>({
+   id:group[0].id,group,
+   search:group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ')
+  }));
+  filter()
  }
  pickQuery.oninput=filter;
  pickQuery.onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();pickQuery.blur()}
  };
  $('resetParcelQuery').onclick=()=>{pickQuery.value='';filter();pickQuery.focus()};
- pickList.onchange=sync;
- pickAll.onchange=()=>{
-  for(const {label,check} of rows)if(!label.hidden)check.checked=pickAll.checked;
+ function refreshChecks(){
+  for(const input of pickList.querySelectorAll('input'))input.checked=marked.has(input.value);
   sync()
- };
- $('clearParcelPicks').onclick=()=>{
-  for(const {check} of rows)check.checked=false;
-  sync()
- };
- function selected(){
-  return rows.filter(row=>row.check.checked).map(row=>row.check.value)
  }
- loadModal.onclose=()=>{
-  if(!loadModal.open){rows=[];pickList.replaceChildren()}
+ pickAll.onchange=()=>{
+  for(const {id} of visible)if(pickAll.checked)marked.add(id);else marked.delete(id);
+  refreshChecks()
  };
- return {render,selected}
+ $('clearParcelPicks').onclick=()=>{marked.clear();refreshChecks()};
+ loadModal.onclose=()=>{
+  if(!loadModal.open){rows=[];visible=[];marked.clear();gallery.clear()}
+ };
+ return {render,selected:()=>rows.filter(r=>marked.has(r.id)).map(r=>r.id)}
 }
 const parcelPicker=createParcelPicker();
 function loadDialog(action,items=[]){
@@ -393,6 +388,7 @@ function loadDialog(action,items=[]){
  }
  const free=collect?parcels(members(0)):[];
  loadModal.classList.toggle('collecting',free.length>0);
+ loadModal.classList.toggle('many-parcels',free.length>=6);
  $('loadChoices').hidden=!free.length;
  if(free.length)parcelPicker.render(free);
  else if(collect){

@@ -123,14 +123,28 @@ function statementRow(r){
 }
 // Search whole operations, keeping all shares and the original total together.
 let statementEntries=[];
+const ledgerGallery=createGallery($('statementRows'),entry=>statementRow(entry.r),{
+ wide:entry=>ledgerItems(entry.r).length!==1,
+ cell:node=>node.classList.contains('ledger-group')||node.classList.contains('ledger-unlinked')?node:node.firstElementChild
+});
+function statementSearch(r){
+ const values=[r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),yuan(Math.abs(r.cny))];
+ for(const o of ledgerItems(r)){
+  values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),o.caption);
+  const link=linkFor(o);
+  if(link?.kind==='split')values.push(byn(link.share),yuan(o.amount));
+  values.push(paymentLabels[link?.kind])
+ }
+ const other=transactions.get(r.refundOf)||refunds.get(r.id);
+ if(other)values.push(pdfDate(other.date),byn(Math.abs(other.byn)),yuan(Math.abs(other.cny)));
+ return values.join(' ').toLocaleLowerCase('ru')
+}
 function filterStatement(){
  const query=$('ledgerSearch').value.toLocaleLowerCase('ru').trim();
  const amount=query.replace(/^(\d+)\.(\d{1,2})$/,'$1,$2');
- const rows=[];
- for(const {r,row,search} of statementEntries){
-  row.hidden=!!query&&!search.includes(query)&&!search.includes(amount);
-  if(!row.hidden)rows.push(r)
- }
+ const matches=query?statementEntries.filter(({search})=>search.includes(query)||search.includes(amount)):statementEntries;
+ ledgerGallery.set(statementEntries,matches);
+ const rows=matches.map(entry=>entry.r);
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
@@ -150,12 +164,9 @@ function refreshStatement(){
   btn.textContent=title+' · '+(id==='All'?ledger.length:ledger.filter(r=>r.group===id).length)
  }
  statementEntries=ledger.filter(r=>pdfFilter==='All'||r.group===pdfFilter).map(r=>{
-  const row=statementRow(r);
-  const search=[r.date,r.posted,row.textContent,...ledgerItems(r).map(orderSearchText)].join(' ').toLocaleLowerCase('ru');
-  return {r,row,search}
+  return {r,search:statementSearch(r)}
  });
- filterStatement();
- $('statementRows').replaceChildren(...statementEntries.map(entry=>entry.row))
+ filterStatement()
 }
 for(const id of Object.keys(pdfTabs))$('filter'+id).onclick=()=>{
  pdfFilter=id;refreshStatement();

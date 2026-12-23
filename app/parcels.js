@@ -105,7 +105,7 @@ parcelForm.onsubmit=async e=>{
   if(detailList)refreshStatement();
   parcelDialog.close();
   status('ok','Сохранено на сервере');
-  if(!orderView.open)notify(parcelLabels[next]+(o.row.hidden?' · Открой «Все покупки» для просмотра':''))
+  if(!orderView.open)notify(parcelLabels[next]+(!shownSet.has(o)?' · Открой «Все покупки» для просмотра':''))
  }catch{
   error.textContent='Сервер не подтвердил смену статуса. Проверь подключение и обнови страницу.'
  }finally{parcelBusy=parcelForm.inert=false}

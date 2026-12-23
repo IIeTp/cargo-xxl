@@ -24,7 +24,7 @@ function paymentPlan(){
 function preview(){
  const {batch,total,parts,valid}=paymentPlan();
  $('clearPicks').disabled=!batch.length;
- const hidden=pickRows.filter(({row,check})=>row.hidden&&check.checked).length;
+ const hidden=pickRows.filter(entry=>!entry.visible&&chosen.has(entry.o.id)).length;
  $('sums').textContent=batch.length?'Выбрано заказов · '+batch.length+(hidden?' (скрыто фильтром · '+hidden+')':''):'Выбери заказы в платеже.';
  if(batch.length){
   const sum=batch.reduce((n,o)=>n+o.amount,0);
@@ -51,11 +51,13 @@ function filterChoices(){
  const query=$('pickSearch').value.trim().toLocaleLowerCase('ru');
  const amount=cents(query.replace(/^[¥￥]|[¥￥]$/gu,''));
  const counts={pickAll:0,pickMissing:0,pickPaid:0};
- for(const {row,search,status,cny} of pickRows){
+ for(const entry of pickRows){
+  const {search,status,cny}=entry;
   const found=amount===cny||search.includes(query);
   if(found){counts.pickAll++;counts[status]++}
-  row.hidden=!found||(pickFilter!=='pickAll'&&pickFilter!==status)
+  entry.visible=found&&(pickFilter==='pickAll'||pickFilter===status)
  }
+ paymentGallery.set(pickRows,pickRows.filter(entry=>entry.visible));
  for(const [id,n] of Object.entries(counts)){
   $(id).setAttribute('aria-pressed',String(id===pickFilter));
   $(id).querySelector('span').textContent=n
@@ -68,21 +70,24 @@ function filterChoices(){
  }
  preview()
 }
+const paymentGallery=createGallery($('picks'),({o})=>{
+ const {card:row,body:desc,check}=parcelCard([o],{kind:'choice',select:{
+  checked:chosen.has(o.id),change:checked=>{if(checked)chosen.add(o.id);else chosen.delete(o.id);preview()}
+ }});
+ const cost=valueOfOrder(o),who=info(o).who||'';
+ const subtitle=[formatDay(o.date.slice(0,10)),who||o.tracking].filter(Boolean).join(' · ');
+ desc.append(el('b','item-name',o.title),el('small','item-details',o.caption),el('small','',subtitle));
+ const price=el('strong','',byn(cost));
+ if(cost===null)price.setAttribute('aria-label','Не списано');
+ const prices=el('span','choice-prices item-foot');
+ prices.append(price,el('small','choice-cny',yuan(o.amount)));
+ desc.append(prices);return row
+});
 function drawChoices(){
- const wrap=$('picks');wrap.replaceChildren();pickRows.length=0;
+ pickRows.length=0;
  for(const o of paymentOrders){
-  const {card:row,body:desc,check}=parcelCard([o],{kind:'choice',select:{
-   checked:chosen.has(o.id),change:checked=>{if(checked)chosen.add(o.id);else chosen.delete(o.id);preview()}
-  }});
   const cost=valueOfOrder(o),who=info(o).who||'';
-  const subtitle=[formatDay(o.date.slice(0,10)),who||o.tracking].filter(Boolean).join(' · ');
-  desc.append(el('b','item-name',o.title),el('small','item-details',o.caption),el('small','',subtitle));
-  const price=el('strong','',byn(cost));
-  if(cost===null)price.setAttribute('aria-label','Не списано');
-  const prices=el('span','choice-prices item-foot');
-  prices.append(price,el('small','choice-cny',yuan(o.amount)));
-  desc.append(prices);wrap.append(row);
-  pickRows.push({row,check,cny:o.amount,search:orderSearchText(o)+' '+who.toLocaleLowerCase('ru'),status:cost===null?'pickMissing':'pickPaid'})
+  pickRows.push({o,cny:o.amount,search:orderSearchText(o)+' '+who.toLocaleLowerCase('ru'),status:cost===null?'pickMissing':'pickPaid'})
  }
  $('pickSearch').disabled=!pickRows.length;
  filterChoices()
@@ -115,7 +120,7 @@ $('pickReset').onclick=()=>{
 };
 $('charged').oninput=preview;
 $('clearPicks').onclick=()=>{
- chosen.clear();for(const {check} of pickRows)check.checked=false;
+ chosen.clear();for(const check of $('picks').querySelectorAll('input'))check.checked=false;
  preview()
 };
 $('commit').onclick=()=>{

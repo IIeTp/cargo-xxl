@@ -109,7 +109,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  #loadBatch{gap:6px}
  #moveLoadParcels{padding-inline:9px;font-size:15px}
 }
-#loadParcels:has(.load-parcel:nth-child(5)){
+#loadParcels.scrolling{
  max-height:clamp(440px,65svh,840px);overflow:auto;padding:4px;scrollbar-width:thin
 }
 .parcel-info{min-width:0;overflow-wrap:anywhere;line-height:1.35}
@@ -126,7 +126,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  width:min(1090px,calc(100% - 24px));max-height:calc(100dvh - 16px);padding:0
 }
 .collecting #loadForm{display:flex;flex-direction:column;max-height:var(--picker-height);padding:var(--pad);gap:16px}
-.collecting:has(.pick-parcel:nth-child(6)) #loadForm{height:var(--picker-height)}
+.collecting.many-parcels #loadForm{height:var(--picker-height)}
 .collecting .load-intro{row-gap:2px}
 .collecting #cancelLoad{grid-area:1/2/3/3}
 .collecting #loadPrompt{grid-column:1}
@@ -187,7 +187,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  }
  #loadStats{margin-top:8px;line-height:1.45;text-wrap:pretty}
  #loadParcels>.explain{grid-column:1/-1;margin-inline:var(--gutter)}
- #loadParcels:has(.load-parcel:nth-child(5)){padding:0;scrollbar-width:none}
+ #loadParcels.scrolling{padding:0;scrollbar-width:none}
  :is(#loadParcels,#pickParcels) .card-body{position:relative;padding:10px clamp(8px,2.8vw,11px) 12px;gap:8px}
  :is(#loadParcels,#pickParcels) .parcel-caption{
   display:block;font:545 17px/1.28 var(--font-ui);height:2lh;overflow:hidden

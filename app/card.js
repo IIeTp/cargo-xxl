@@ -65,5 +65,8 @@ function syncSelectAll(input,selected,total){
 function setGallerySelection(grid,active){
  if(grid.classList.contains('selecting')===active)return;
  grid.classList.toggle('selecting',active);
+ setCardInert(grid,active)
+}
+function setCardInert(grid,active){
  for(const part of grid.querySelectorAll('.photo,.card-content,.card-body,button.tag'))part.inert=active
 }
