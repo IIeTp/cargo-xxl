@@ -29,9 +29,69 @@ function example(){
  }
  return state
 }
+async function checkRecipient(browser,engine){
+ const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ const errors=[],requests=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ p.setDefaultTimeout(5000);
+ const items=[
+  {title:'Лампа',variant:'Латунь',photo:'demo/0.png',qty:1,grams:420,cost:1000,delivery:250,cny:2200,status:'arrived'},
+  {title:'Чашки',variant:'Белые',photo:'demo/1.png',qty:2,grams:null,cost:550,delivery:390,cny:1200,status:'transit'},
+  {title:'Плед',qty:1,grams:400,delivery:null,cost:450,cny:990,status:'returned'}
+ ];
+ await p.route('**/*',r=>{
+  const req=r.request(),url=new URL(req.url());
+  if(url.hostname==='img.pddpic.com')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'});
+  if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
+  requests.push(url.pathname);
+  if(url.origin===origin&&url.pathname==='/api/report')return r.fulfill({json:{name:'Тест',items,paid:500}});
+  return r.abort()
+ });
+ try{
+  await p.goto(origin+'/#recipient-example');
+  const cards=p.locator('#myItems .my-item'),dialog=p.locator('#reportItem'),zoom=p.locator('#reportMagnified');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),3);
+  assert.match(await p.locator('#myBalance').innerText(),/13,00 BYN/);
+  assert.match(await cards.first().innerText(),/12,50 BYN/);
+  assert.ok(await cards.first().locator('.delivery-truck').isVisible());
+  assert.equal(await cards.nth(1).locator('.delivery-truck').count(),0);
+  const a=await cards.first().locator('.photo').boundingBox(),b=await cards.nth(1).locator('.photo').boundingBox();
+  assert.ok(Math.abs(a.width*4/3-a.height)<1&&a.y===b.y&&b.x-a.width<5);
+  await cards.first().locator('.recipient-title').tap();await dialog.waitFor();
+  assert.equal(await dialog.locator('input,select,textarea').count(),0);
+  assert.equal(await p.locator('#reportTitle').innerText(),'Лампа');
+  assert.equal(await p.locator('#reportWeight').innerText(),'420 г');
+  assert.match(await p.locator('#reportBreakdown').textContent(),/Товар 10,00 BYN.*Доставка 2,50 BYN/);
+  assert.equal((await p.locator('#reportPicture').boundingBox()).height,422);
+  await p.locator('#reportPicture').tap();await zoom.waitFor();
+  await p.goBack();await zoom.waitFor({state:'hidden'});assert.ok(await dialog.isVisible());
+  await p.locator('#reportNext').tap();
+  assert.equal(await p.locator('#reportTitle').innerText(),'Чашки');
+  assert.equal(await p.locator('#reportQty').innerText(),'2 шт.');
+  assert.equal(await p.locator('#reportWeight').innerText(),'Нет данных');
+  assert.equal(await p.locator('#reportBreakdown').innerText(),'Цена не окончательная');
+  assert.doesNotMatch(await dialog.innerText(),/9,40 BYN|3,90 BYN/);
+  await p.goBack();await dialog.waitFor({state:'hidden'});
+  await p.setViewportSize({width:320,height:710});
+  await cards.last().locator('.photo').tap();await dialog.waitFor();
+  assert.equal(await p.locator('#reportBreakdown').innerText(),'Не входит в долг');
+  assert.ok(await p.locator('#reportPicture').isDisabled());
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await p.locator('#leaveReportItem').tap();await dialog.waitFor({state:'hidden'});
+  await cards.first().press('Enter');await dialog.waitFor();
+  await p.locator('#reportPicture').tap();await zoom.waitFor();
+  await p.locator('#closeReportPhoto').tap();await zoom.waitFor({state:'hidden'});
+  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(requests,['/api/report']);
+  assert.deepEqual(errors,[]);
+  console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
+ }finally{await p.close()}
+}
 async function check(engine){
  const browser=await engine.launch();
  try{
+  await checkRecipient(browser,engine);
   const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
   p.setDefaultTimeout(4000);
   const errors=[],edits=[],writes=[];

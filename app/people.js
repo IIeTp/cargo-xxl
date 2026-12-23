@@ -123,7 +123,11 @@ function renderPeople(){
   if(canShare){
    const page=el('button','account-page','Личная страница');
    page.type='button';page.setAttribute('aria-label','Личная страница · '+a.name);
-   page.onclick=()=>previewPersonal(a.name);actions.append(page)
+   page.onclick=()=>previewPersonal(a.name);actions.append(page);
+   row.classList.add('can-preview');
+   row.onclick=event=>{
+    if(!event.target.closest('button,a,input,select')&&!window.getSelection?.()?.toString())page.click()
+   }
   }
   row.append(balance,actions);rows.append(row)
  }

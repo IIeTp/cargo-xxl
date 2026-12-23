@@ -164,7 +164,13 @@ try{
  assert.match(report,/Итого за груз · 11,25 BYN/);
  const parts=[...$('personView').querySelectorAll('.personalItem')];
  assert.doesNotMatch(parts.find(p=>p.textContent.includes('Ещё не взвешено')).textContent,/доставк/i);
- assert.match(parts.find(p=>p.textContent.includes('Фактический вес')).textContent,/С доставкой 6,25 BYN/);
+ const weighedPart=parts.find(p=>p.textContent.includes('Фактический вес'));
+ assert.match(weighedPart.querySelector('.recipient-price').textContent,/6,25 BYN/);
+ weighedPart.click();
+ assert.ok($('reportItem').open);
+ assert.match($('reportBreakdown').textContent,/Товар 5,00 BYN.*Доставка 1,25 BYN/);
+ $('leaveReportItem').click();
+ assert.ok(!$('reportItem').open&&$('personal').open);
  $('personal').close();
  assert.equal($('accountTotal').textContent,'16,25 BYN');
  assert.equal($('accountDebt').textContent,'16,25 BYN');

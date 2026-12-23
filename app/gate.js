@@ -97,45 +97,6 @@ async function myPage(token){
   renderPurchases(result)
  }catch(err){$('myName').textContent=err.message==='404'?'Ссылка недействительна или заменена.':'Не удалось загрузить покупки. Обнови страницу.'}
 }
-function renderPurchases(result){
- const panel=$('myBalance'),list=$('myItems');
- panel.replaceChildren();list.replaceChildren();
- const labels={waiting:'Ожидает отправки',transit:'В пути',signed:'Вручено в Китае',completed:'Заказ завершён в Pinduoduo',
-  delivered:'Доставлена',arrived:'Прибыла',returned:'Возврат',lost:'Утеряна',cancelled:'Отменена'};
- $('myName').textContent=result.name+' · Мои покупки';
- let goods=0,shipping=0,priced=0,rated=0,billableItems=0;
- list.append(el('h2','','Покупки · '+result.items.length));
- for(const item of result.items){
-  const charged=!['cancelled','returned','lost'].includes(item.status);
-  const delivery=measuredCharge(item.grams,item.delivery);
-  if(charged){
-   billableItems++;
-   if(item.cost!==null){goods+=item.cost;priced++}
-   if(delivery!==null){shipping+=delivery;rated++}
-  }
-  const row=el('article','my-item parcel-card'),cover=parcelCover(item),price=el('div','item-foot');
-  const product=parcelText(item.title,[item.variant,item.qty+' шт.'].filter(Boolean).join(' · '));
-  const tag=el('span','tag '+item.status,labels[item.status]||'В пути');
-  cover.append(tag);
-  if(charged||item.grams)product.append(el('small','',recipientWeight(item.grams)));
-  price.append(el('strong','',item.cost===null?'Цена уточняется':byn(item.cost)),
-   el('small','',currencyText(item.cny,'¥')));
-  if(!charged)price.append(el('small','','Не входит в долг'));
-  else if(item.grams)price.append(el('small','',recipientDelivery(delivery)));
-  product.append(price);row.append(cover,product);list.append(row)
- }
- const due=goods+shipping-result.paid,totals=el('div','account-totals');
- for(const [label,n] of [['Товары',billableItems&&!priced?null:goods],['Доставка',billableItems&&!rated?null:shipping],['Внесено',result.paid],[due<0?'Аванс':'К доплате',Math.abs(due)]]){
-  const block=el('div');block.append(el('small','',label),el('strong',label==='К доплате'?'outstanding':'',byn(n)));totals.append(block)
- }
- panel.append(totals);
- if(priced<billableItems||rated<billableItems){
-  const note=rated<billableItems?'Доставка учитывается только после взвешивания и расчёта тарифа.':'';
-  panel.append(el('p','dim',['Предварительный баланс.',priced<billableItems?'Часть цен ещё уточняется.':'',note].filter(Boolean).join(' ')))
- }
- if(!result.items.length)list.append(el('p','dim','Покупки появятся здесь после назначения.'));
- list.hidden=panel.hidden=false
-}
 const personalPrefix='#recipient-';
 if(typeof location!=='undefined'){
  const personalView=location.hash.startsWith(personalPrefix);

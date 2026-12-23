@@ -19,7 +19,7 @@ state.membership={0:1,1:1,2:1};
 state.pdd={0:{stage:'transit'},1:{stage:'signed'},2:{stage:'completed'}};
 state.account={space:'a'.repeat(24),login:'owner',super:true};
 Object.defineProperty(document,'baseURI',{value:'http://127.0.0.1:8777/#people'});
-for(const dialog of [$('personDialog'),$('reportDialog'),$('orderView'),$('photoView')]){
+for(const dialog of [$('personDialog'),$('reportDialog'),$('orderView'),$('photoView'),$('reportItem'),$('reportMagnified')]){
  dialog.showModal=function(){this.open=true};
  dialog.close=function(){this.open=false;this.onclose?.()}
 }
@@ -61,6 +61,19 @@ assert.match($('myItems').textContent,/Лампа/);
 const [lamp,cup,scarf]=$('myItems').querySelectorAll('.my-item');
 assert.match(lamp.textContent,/Фактический вес · 420 г/);
 assert.match(lamp.textContent,/Доставка 0,50 BYN/);
+lamp.click();
+assert.ok($('reportItem').open);
+assert.equal($('reportTitle').textContent,'Лампа');
+assert.match($('reportPrice').textContent,/12,50 BYN/);
+assert.equal($('reportWeight').textContent,'420 г');
+$('reportNext').click();
+assert.equal($('reportTitle').textContent,'Кружка');
+assert.equal($('reportBreakdown').textContent,'Цена не окончательная');
+assert.doesNotMatch($('reportPrice').textContent,/4,90 BYN/);
+$('reportNext').click();
+assert.equal($('reportBreakdown').textContent,'Доставка ещё не рассчитана');
+$('leaveReportItem').click();
+assert.ok(!$('reportItem').open&&$('reportDialog').open);
 assert.match(cup.textContent,/Ещё не взвешено/);
 assert.doesNotMatch(cup.textContent,/вес|\d г/i);
 // Even a stale server response with a forecast must not add it to the bill.

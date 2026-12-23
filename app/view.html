@@ -34,8 +34,10 @@ document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
 {{cards.css}}
 {{gallery.css}}
 {{access.css}}
+{{report.css}}
 </style>
 {{access.html}}
+{{report.html}}
 <main inert>
 <div class="shell"><div class="shell-inner"><header><button class="brand" id="accountMenu" aria-label="Аккаунт и настройки" title="Аккаунт и настройки">{{brand.svg}}Cargo XXL</button><small id="storeStatus" role="status">Открываю заказы…</small></header>
 <nav aria-label="Разделы">
@@ -81,6 +83,7 @@ Custom one-dimensional reader bundle for Cargo XXL. Minified, uses native Error.
 <script>
 'use strict';
 (async function start(){
+{{report.js}}
 {{gate.js}}
 {{order-filters.js}}
 {{bridge}}

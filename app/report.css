@@ -1,0 +1,130 @@
+/* Personal links, their previews and the per-person report share the same item tiles. */
+.account-row.can-preview{cursor:pointer}
+@media(hover:hover){
+ .account-row.can-preview:hover{background:var(--soft)}
+ .recipient-card:enabled:hover{border-color:var(--border-hover);background:var(--surface)}
+}
+.recipient-card{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.recipient-body{display:flex;flex-direction:column;flex:1;gap:6px;padding:14px 16px;min-width:0}
+.recipient-price{
+ display:flex;align-items:center;gap:2px 5px;flex-wrap:wrap;line-height:1.28;
+ font-size:19px;color:var(--accent);font-variant-numeric:proportional-nums
+}
+.recipient-price strong{font-weight:675;letter-spacing:0;white-space:nowrap}
+.recipient-price .byn-unit{font-size:15px;font-weight:650}
+.recipient-price .unknown{font-size:15px;color:var(--muted);font-weight:540}
+.recipient-yuan{font-size:15px;font-weight:500;white-space:nowrap;color:var(--muted);margin-left:auto}
+.recipient-price svg,#reportItem svg{
+ display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;
+ stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+}
+.recipient-caption{font:560 18px/1.28 var(--font-ui);height:3lh;overflow:hidden}
+.recipient-title{
+ display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+ letter-spacing:-.014em;text-wrap:pretty;overflow-wrap:anywhere
+}
+.recipient-variant,.recipient-weight,.recipient-note,.recipient-charge{
+ display:block;font-size:15px;line-height:1.38;color:var(--muted);font-weight:450
+}
+.recipient-variant{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recipient-weight{margin-top:auto}
+.recipient-note{color:var(--warning)}
+#reportItem,#reportMagnified{padding:0;border:0;overflow:auto;overscroll-behavior:contain}
+#reportItem{
+ width:min(840px,94vw);max-height:calc(100dvh - 26px);font:450 17px/1.38 var(--font-ui);
+ overflow-wrap:anywhere;font-variant-numeric:proportional-nums;scrollbar-width:none
+}
+#reportItem::-webkit-scrollbar{display:none}
+#reportItem[open]{display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center}
+.report-nav,.report-pager,.report-nav button,.report-pricing,.report-facts>div{display:flex;align-items:center}
+.report-nav{position:sticky;top:0;z-index:1;justify-content:space-between;grid-column:1/-1;background:var(--surface);padding:10px 18px;border-bottom:1px solid var(--line)}
+.report-nav button{padding:0;justify-content:center;min-height:44px;width:44px;border-radius:50%;border:0;background:transparent}
+.report-nav button:enabled:hover{background:var(--soft)}
+.report-nav button svg{width:21px;height:21px}
+#reportStep{min-width:6ch;text-align:center;font-size:14px;font-weight:600}
+#reportPicture{
+ position:relative;display:block;margin:18px;padding:0;aspect-ratio:1;border:0;overflow:hidden;
+ background:var(--soft);border-radius:16px;cursor:zoom-in
+}
+#reportPicture:disabled{opacity:1;color:var(--muted);cursor:default}
+#reportImage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#reportItem #reportPicture svg{
+ position:absolute;bottom:14px;right:14px;width:38px;height:38px;padding:9px;
+ border-radius:50%;background:#211c186e;color:white
+}
+#reportPicture:disabled svg{display:none}
+.report-description{padding:22px 24px 24px 4px;min-width:0}
+.report-pricing{gap:8px;justify-content:space-between;flex-wrap:wrap}
+#reportPrice .recipient-price{font-size:32px;gap:2px 12px}
+#reportPrice .byn-unit{font-size:21px}
+#reportPrice .recipient-yuan{font-size:18px;margin:0}
+#reportPrice .unknown{font-size:18px}
+#reportPrice svg{display:none}
+#reportStatus{padding:8px 12px;border-radius:var(--radius-pill);background:var(--tone,var(--ok-soft));font-size:15px}
+#reportBreakdown{margin-top:5px;font-size:16px;color:var(--warning);font-weight:510}
+#reportBreakdown.final{display:flex;flex-wrap:wrap;gap:3px 9px;color:var(--muted);font-weight:450}
+#reportBreakdown b{color:var(--ink);font-weight:590;white-space:nowrap}
+#reportItem #reportTitle{margin:19px 0 0;font-size:24px;line-height:1.24;letter-spacing:-.02em;font-weight:675;text-wrap:pretty}
+#reportVariant{color:var(--muted);margin-top:5px}
+.report-facts{margin-top:18px;padding-top:17px;border-top:1px solid var(--line);display:grid;grid-template-columns:1.15fr 1fr;gap:10px}
+.report-facts>div{gap:10px}
+#reportItem .report-facts svg{width:38px;height:38px;padding:9px;color:var(--accent);border-radius:50%;background:var(--tint)}
+.report-facts small,.report-facts strong{display:block;line-height:1.38}
+.report-facts small{font-size:15px}
+.report-facts strong{font-weight:610}
+#reportMagnified{width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;background:#161514;border-radius:0}
+#closeReportPhoto{position:relative;display:block;padding:0;width:100%;height:100%;border:0;background:none;cursor:zoom-out}
+#closeReportPhoto img{display:block;width:100%;height:100%;object-fit:contain}
+#closeReportPhoto::after{content:"×";position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;width:44px;height:44px;font:450 27px/44px var(--font-ui);color:white;background:#211c1899;border-radius:50%}
+@media(max-width:600px){
+ #gate:has(#myPurchases:not([hidden])){padding:16px var(--gutter) calc(16px + env(safe-area-inset-bottom))}
+ #gate #myPurchases .brand{margin-bottom:20px;font-size:18px}
+ #myName{font-size:24px;line-height:1.25}
+ #myBalance{padding:15px}
+ #myBalance p,#myBalance .account-totals small{font-size:15px;line-height:1.4}
+ #myItems h2{font-size:20px}
+ #reportDialog,#personal{
+  width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px var(--gutter);
+  border-radius:0;border:0;background:var(--paper);scrollbar-width:none
+ }
+ #myItems,#personView .parcel-grid{
+  margin-inline:calc(-1 * var(--gutter));grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px
+ }
+ #myItems>h2,#myItems>p{margin-inline:var(--gutter)}
+ .recipient-card.parcel-card{--corners:16px;border:0;box-shadow:0 1px 3px #442a1209}
+ .recipient-card.parcel-card>.photo{aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0}
+ .recipient-card .photo>img{object-fit:cover}
+ .recipient-card .photo>.tag{font-size:13px;top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2}
+ .recipient-body{gap:0;padding:10px 11px 3px}
+ .recipient-caption{font-size:17px;font-weight:545;height:2lh;margin-top:5px}
+ .recipient-weight,.recipient-note{display:flex;align-items:center;min-height:42px}
+ .recipient-charge,.recipient-weight .weight-prefix,.recipient-note+.recipient-weight{display:none}
+ .recipient-weight:has(.weight-prefix)::before{content:"Вес · ";white-space:pre}
+ #reportItem{width:100%;height:100dvh;max-width:none;max-height:none;position:fixed;inset:0;margin:0;border-radius:0}
+ #reportItem[open]{display:block}
+ .report-nav{
+  height:calc(68px + env(safe-area-inset-top));margin-bottom:calc(-68px - env(safe-area-inset-top));
+  padding:env(safe-area-inset-top) 14px 0;pointer-events:none;background:transparent;border:none
+ }
+ #reportItem.past-photo .report-nav{background:var(--surface);border-bottom:1px solid var(--line)}
+ #leaveReportItem,.report-pager{background:#fffffff2;pointer-events:auto;border-radius:30px;box-shadow:0 1px 5px #36231618}
+ #reportPicture{margin:0;width:100%;height:50dvh;aspect-ratio:auto;border-radius:0;outline-offset:-3px}
+ #reportPicture:disabled{height:clamp(136px,23dvh,188px);padding-top:38px}
+ #reportImage img{object-fit:cover}
+ .report-description{padding:18px clamp(14px,4.6vw,22px) calc(24px + env(safe-area-inset-bottom))}
+ #reportPrice .recipient-price{font-size:33px}
+}
+@media(max-width:385px){
+ .recipient-body{padding-inline:9px}
+ #reportItem .report-facts svg{display:none}
+ #reportPrice .recipient-price{font-size:29px;gap:2px 8px}
+ #reportStatus{font-size:14px;padding:7px 10px}
+ #reportBreakdown{font-size:15px}
+}
+@media(max-width:371px){
+ .recipient-body{padding-inline:8px}
+ .recipient-price{font-size:17px;gap:2px 3px}
+ .recipient-price .byn-unit{font-size:13px}
+ .recipient-price svg{width:16px;height:16px}
+ .recipient-yuan,.recipient-weight,.recipient-variant{font-size:14px}
+}
