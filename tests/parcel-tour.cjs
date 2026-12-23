@@ -118,6 +118,13 @@ async function capture(browser,width){
     await p.locator('#editShipment').click();
     await shot('load-delivery');
     await p.locator('#dismissDelivery').click();
+    await p.locator('#loadParcels .check input').first().check();
+    await p.locator('#allLoadParcels').check();
+    await shot('load-selected');
+    await p.locator('#moveLoadParcels').click();
+    await shot('load-move');
+    await p.locator('#cancelLoad').click();
+    await p.locator('#clearLoadPicks').click();
     continue
    }
    await shot(key)

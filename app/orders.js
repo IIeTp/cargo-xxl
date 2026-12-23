@@ -23,26 +23,21 @@ function previewPhoto(o){
  img.onerror=()=>{img.onerror=unavailable;img.src=full?o.thumb:o.url};
  img.src=full?o.url:o.thumb
 }
-function checkCorner(input){
- const corner=el('span','check');corner.append(input);return corner
-}
-function parcelGalleryCover(group,list){
- const cover=parcelCover(group[0],()=>showOrder(group[0],list));
- if(group.length>1){
-  cover.classList.add('group-cover');
-  for(const item of group.slice(1,4))cover.append(parcelImage(item));
-  cover.setAttribute('aria-label','Открыть посылку · позиций '+group.length)
+function shipmentCard(group,{kind,list,select}){
+ const item=group[0];
+ const parts=parcelCard(group,{
+  kind,interactive:!!list,open:list?()=>showOrder(item,list):null,
+  select:select&&{label:'Выбрать посылку · '+(item.tracking||item.title),...select}
+ });
+ if(list){
+  const state=parcelState(item);
+  parts.cover.append(el('span','tag '+state,parcelLabel(state)))
  }
- return cover
-}
-function shipmentCard(group,list,cls){
- const o=group[0],card=el('article','parcel-card '+cls),cover=parcelGalleryCover(group,list);
- const state=parcelState(o);cover.append(el('span','tag '+state,parcelLabel(state)));
- const body=el('div','card-body'),desc=parcelDescription(group);
- const title=desc.querySelector('b');title.className='item-name';title.title=title.textContent;
+ const desc=parcelDescription(group),title=desc.querySelector('b');
+ title.className='item-name';title.title=title.textContent;
  if(group.length>1)desc.append(el('small','','Позиций · '+group.length));
- body.append(desc);card.append(cover,body);
- return {card,desc,body}
+ parts.body.append(desc);
+ return {...parts,desc}
 }
 const orderView=$('orderView'),photoView=$('photoView'),grid=$('rows');
 let currentOrder=null,shownOrders=[],orderStatus='allOrders',filterWho='',namesKey;
@@ -234,17 +229,18 @@ orderView.onkeydown=e=>{
 };
 const deliveryTruck=document.querySelector('.delivery-truck');
 for(const o of orders){
- const r=el('article','card parcel-card');o.row=r;
- const photo=parcelCover(o,true);
- const pick=el('label','check'),ch=el('input');ch.type='checkbox';ch.setAttribute('aria-label','Выбрать · '+o.title);o.input=ch;
- ch.onchange=()=>{o.selected=ch.checked;updateOrderSelection()};pick.append(ch);
+ const {card:r,body,check}=parcelCard([o],{
+  kind:'card',bodyClass:'card-content',open:()=>showOrder(o),
+  select:{change:checked=>{o.selected=checked;updateOrderSelection()}}
+ });
+ o.row=r;o.input=check;
  const editable=o.amount!==null&&!refunded(o);
  o.badge=el(editable?'button':'span','tag cancel','Отменён');
  if(editable){
   o.badge.setAttribute('aria-haspopup','dialog');
   o.badge.onclick=()=>openParcelStatus(o)
  }
- const body=el('div','card-content'),title=el('button','card-name',o.title);
+ const title=el('button','card-name',o.title);
  title.title=o.title;
  o.caption=orderCaption(o);
  const prices=el('div','cardcost'),goods=el('div'),total=el('div');
@@ -282,14 +278,7 @@ for(const o of orders){
  o.price=el('span','payment-value');o.ex=el('div');
  if(o.amount===null){o.price.textContent='—';o.ex.textContent='—';breakdown.hidden=true}
  cost.append(o.price);final.append(o.ex);breakdown.append(cost,final);fields.append(meta,breakdown);
- r.append(photo,pick,o.badge,body,fields);
- r.onclick=e=>{
-  if(pick.contains(e.target))return;
-  if(grid.classList.contains('selecting')){
-   e.preventDefault();ch.click();return
-  }
-  if(!e.target.closest('.recipient-picker,button.tag'))showOrder(o)
- };
+ body.before(o.badge);r.append(fields);
  grid.append(r)
 }
 let orderedItems=orders;
@@ -358,10 +347,7 @@ function updateOrderSelection(){
  }
  $('syncSelected').disabled=!selected.some(o=>o.amount!==null);
  $('groupOrders').disabled=!selected.some(movable);
- if(grid.classList.contains('selecting')!==mode){
-  grid.classList.toggle('selecting',mode);
-  for(const part of grid.querySelectorAll('.photo,.card-content,button.tag'))part.inert=mode
- }
+ setGallerySelection(grid,mode);
  for(const o of orders){
   o.input.checked=o.selected;o.row.classList.toggle('marked',o.selected)
  }

@@ -127,12 +127,14 @@ function showDraft(item){
  item.title.after(fields,source)
 }
 function renderImportItem(item){
- const {row,kind,old}=item,box=el('div','pdd-row parcel-card'),details=el('div','card-body'),side=el('div','pdd-side');
- const check=el('input');check.type='checkbox';check.checked=item.selected;
- check.setAttribute('aria-label',(kind==='add'?'Добавить ':kind==='update'?'Обновить ':'Принудительно обновить ')+row.id);
- check.onchange=()=>{item.selected=check.checked;importTotals()};item.check=check;
- const cover=parcelCover({path:row.path});
- cover.onclick=()=>{if(!check.disabled)check.click()};
+ const {row,kind,old}=item,side=el('div','pdd-side');
+ const {card:box,body:details,check}=parcelCard([{path:row.path}],{
+  kind:'pdd-row',interactive:true,select:{
+   checked:item.selected,label:(kind==='add'?'Добавить ':kind==='update'?'Обновить ':'Принудительно обновить ')+row.id,
+   change:checked=>{item.selected=checked;importTotals()}
+  }
+ });
+ item.check=check;
  if(kind==='add'){
   const title=el('input');title.value=incomingTitle(row);
   title.maxLength=512;title.setAttribute('aria-label','Название товара '+row.id);
@@ -158,7 +160,7 @@ function renderImportItem(item){
   showDraft(item)
  }
  side.append(el('small','pdd-amount',yuan(row.cny)));
- details.append(side);box.append(cover,checkCorner(check),details);item.box=box;$('pddRows').append(box)
+ details.append(side);item.box=box;$('pddRows').append(box)
 }
 function showImportGroup(group,page=0){
  pddGroup=group;pddPage=page;

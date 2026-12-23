@@ -54,10 +54,11 @@ function recipientPrice(item){
  return price
 }
 function recipientCard(items,index,kind){
- const item=items[index],card=el('button',kind+' recipient-card parcel-card');
- card.type='button';card.setAttribute('aria-haspopup','dialog');
+ const item=items[index];
+ const {card,cover,body}=parcelCard([item],{
+  kind:kind+' recipient-card',bodyClass:'recipient-body',open:source=>openRecipientItem(items,index,source)
+ });
  card.setAttribute('aria-label','Открыть карточку · '+item.title);
- const cover=parcelCover(item),body=el('span','recipient-body');
  cover.append(el('span','tag '+item.status,item.statusLabel));
  const caption=el('span','recipient-caption');
  caption.append(el('span','recipient-title',item.title));
@@ -72,8 +73,6 @@ function recipientCard(items,index,kind){
   body.append(weight)
  }
  if(item.charged&&item.grams)body.append(el('span','recipient-charge',recipientDelivery(item.shipping)));
- card.append(cover,body);
- card.onclick=()=>openRecipientItem(items,index,card);
  return card
 }
 let recipientViewer;

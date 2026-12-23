@@ -1,27 +1,5 @@
 const $=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a};
-// Recipient links run before the administrator data is loaded. Keep media rendering independent of it.
-function parcelImage(item,onMissing){
- const img=el('img','thumbnail'),path=item.path||item.photo;
- img.width=375;img.height=375;img.alt='';img.draggable=false;
- img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
- const url=item.url||'https://img.pddpic.com/'+path;
- const fallback=()=>img.replaceWith(el('span','image-missing','Нет фото'));
- if(!path&&!item.url)return el('span','image-missing','Нет фото');
- img.onerror=()=>{img.onerror=onMissing||fallback;img.src=url};
- img.src=item.thumb||url+'?imageMogr2/format/webp/quality/90/thumbnail/512x9999%3E';
- return img
-}
-function parcelCover(item,open,onMissing){
- const photo=el(open?'button':'span','photo parcel-cover');
- if(open){
-  photo.type='button';photo.setAttribute('aria-haspopup','dialog');
-  photo.setAttribute('aria-label','Открыть карточку · '+item.title);
-  if(typeof open==='function')photo.onclick=open
- }
- photo.append(parcelImage(item,onMissing));
- return photo
-}
 // The public product URL is independent of the order and the recipient link.
 function setProductLink(link,goodsId){
  const available=typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
