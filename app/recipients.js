@@ -79,14 +79,15 @@ function setOrderRecipient(button,o){
  button.title=label;
  button.setAttribute('aria-label','Получатель · '+label+' · '+o.title);
  button.querySelector('.owner-name').textContent=label;
- recipientAvatar(name,button.querySelector('.avatar'))
+ const avatar=button.querySelector('.avatar');
+ if(avatar)recipientAvatar(name,avatar)
 }
 function orderRecipient(o){
  const button=el('button','order-recipient');
  button.type='button';
  button.setAttribute('aria-haspopup','dialog');
  button.setAttribute('aria-controls','ownerSheet');
- button.append(el('span','avatar'),el('span','owner-name'));
+ button.append(el('span','owner-name'));
  button.onclick=()=>openRecipients(o);
  return button
 }

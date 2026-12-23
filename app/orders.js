@@ -33,7 +33,7 @@ function chinaLine(item){
 function ownerLine(name){
  const owner=el('span','parcel-owner');
  owner.title=name;
- owner.append(recipientAvatar(name),el('span','owner-name',name||'Без получателя'));
+ owner.append(el('span','owner-name',name||'Без получателя'));
  return owner
 }
 function parcelAmounts(group){
@@ -185,7 +185,6 @@ function updateOrderText(o,title,variant){
  name.title=name.firstElementChild.textContent=title;
  o.ui.row.querySelector('.card-meta').textContent=galleryCaption(o);
  o.ui.row.querySelector('.photo').setAttribute('aria-label','Открыть карточку · '+title);
- o.ui.row.querySelector('.more').setAttribute('aria-label','Открыть · '+title);
  o.ui.input.setAttribute('aria-label','Выбрать · '+title);
  o.ui.costInput.setAttribute('aria-label','Цена BYN · '+title);
  setOrderRecipient(o.ui.recipient,o);
@@ -274,10 +273,7 @@ function orderCard(o){
  }
  const caption=productCaption(o.title,galleryCaption(o),{action:true});
  o.ui.prices=productPrices(o.amount,{block:true,unknown:'—'});
- const more=el('button','more','›');
- more.setAttribute('aria-label','Открыть · '+o.title);
- o.ui.end=el('div','card-end');o.ui.end.append(more);
- if(o.amount===null)o.ui.end.prepend(el('small','','Отменён'));
+ o.ui.end=el('div','card-end');
  body.append(caption,chinaLine(o),o.ui.prices,o.ui.end);
  const fields=el('div','order-fields');o.ui.fields=fields;fields.hidden=true;
  if((!initialState.account||o.amount===null)&&(o.title!==o.original||o.variant!==o.sku)){

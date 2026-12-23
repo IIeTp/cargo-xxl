@@ -104,6 +104,11 @@ async function check(engine){
    assert.equal(shape.columns,columns.get(width),JSON.stringify({width,shape}));
    await checkType(el('rows').locator('.card').first(),productType);
    if(width>600)assert.ok(shape.width>=246);
+   assert.ok(Math.abs(shape.photoHeight-shape.photoWidth*4/3)<1,JSON.stringify({width,shape}));
+   assert.ok(shape.price<shape.title&&shape.title<shape.china,JSON.stringify({width,shape}));
+   const card=el('rows').locator('.card').first();
+   const photo=await card.locator('.photo').boundingBox(),owner=await card.locator('.order-recipient').boundingBox();
+   assert.ok(owner.y>photo.y&&owner.y+owner.height<=photo.y+photo.height,JSON.stringify({width,photo,owner}));
    purchases.set(width,shape)
   }
   console.log('GRID',engine.name(),[...purchases].map(([width,s])=>width+'='+s.columns).join(' '));
