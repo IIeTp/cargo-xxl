@@ -4,11 +4,11 @@ const path=require('node:path');
 const origin='http://127.0.0.1:18770';
 const html=path.resolve(__dirname,'../public/index.html');
 const title=i=>'Товар '+String(i).padStart(4,'0');
-function fixture(){
+function fixture(count=1200){
  const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'Тест',status:'open',created:'2026-11-16 11:00:00'}},
   membership:{},recipients:['Тест','Илья','Анна','Мария','Ирина','Вера'],profiles:{'Ирина':'Ира'},payments:[],delivery:{},ledger:[],bankLinks:{}};
  for(let id=2;id<=72;id++)state.loads[id]={...state.loads[1],id,name:'Груз '+id};
- for(let i=0;i<1200;i++){
+ for(let i=0;i<count;i++){
   const id='261105-'+String(10000000000000+i);
   state.orders.push(['2026-11-16 11:00:00',id,title(i),'Вариант '+i,'商品','',1,3990,'ZTO','TRACK'+i,'sample/'+i+'.png']);
   state.saved[id]={who:'Тест',cost:1816,currency:'BYN'};
@@ -220,3 +220,4 @@ async function run(browser,width){
 module.exports=async browser=>{
  for(const width of [390,1440])await run(browser,width)
 };
+module.exports.fixture=fixture;

@@ -147,6 +147,7 @@ async function capture(browser,width){
 }
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
+ await require('./navigation-scroll.cjs')(out,art);
  execFileSync('python3',[path.resolve(__dirname,'../design/build.py')]);
  fs.cpSync(path.resolve(__dirname,'../build/design'),path.join(out,'design'),{recursive:true});
  await require('./design-gallery.cjs')(out);
