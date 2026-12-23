@@ -29,6 +29,10 @@ function example(){
  }
  return state
 }
+async function checkDetailType(dialog,selectors){
+ const sizes=await dialog.evaluate((node,fields)=>fields.map(selector=>parseFloat(getComputedStyle(node.querySelector(selector)).fontSize)),selectors);
+ assert.deepEqual(sizes,[24,33,17,17])
+}
 async function checkRecipient(browser,engine){
  const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
  const errors=[],requests=[];
@@ -64,6 +68,7 @@ async function checkRecipient(browser,engine){
   await cards.first().locator('.recipient-title').tap();await dialog.waitFor();
   assert.equal(await dialog.locator('input,select,textarea').count(),0);
   assert.equal(await p.locator('#reportTitle').innerText(),'Лампа');
+  await checkDetailType(dialog,['#reportTitle','#reportPrice strong','#reportVariant','#reportWeight']);
   assert.equal(await p.locator('#reportWeight').innerText(),'420 г');
   const product=dialog.locator('#reportProductLink');
   assert.ok(await product.isVisible());
@@ -129,7 +134,14 @@ async function check(engine){
    errors.push(req.method()+' '+url.pathname);return r.abort()
   });
   const el=id=>p.locator('#'+id),rows=p.locator('.ledger-item:visible'),query=el('ledgerSearch');
-  const dialog=el('orderView'),close=async()=>{await el('closeOrder').click();await dialog.waitFor({state:'hidden'})};
+  const dialog=el('orderView');
+  // Firefox hides the dialog before dispatching close, which restores the fields and list position.
+  async function closed(){
+   await dialog.waitFor({state:'hidden'});
+   await p.waitForFunction(()=>!document.querySelector('#detailFields .order-fields'))
+  }
+  const close=async()=>{await el('closeOrder').click();await closed()};
+  const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY)))));
   const title=async text=>{await dialog.waitFor();assert.equal(await el('detailTitle').textContent(),text)};
   await p.goto(origin+'/#statement');
   await rows.first().waitFor();
@@ -167,10 +179,10 @@ async function check(engine){
   await p.keyboard.press('ArrowLeft');await title('Кубик синий');
   await close();assert.equal(await query.inputValue(),'20.00');
   await rows.nth(1).focus();await p.keyboard.press('Enter');await title('Кубик зелёный');
-  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await p.keyboard.press('Escape');await closed();
   assert.equal(await rows.nth(1).evaluate(e=>e===document.activeElement),true);
   await query.fill('');await rows.nth(12).evaluate(e=>e.scrollIntoView({block:'center'}));
-  const before=await p.evaluate(()=>scrollY);
+  const before=await settledScroll();
   await rows.nth(12).locator('.ledger-amount').click();await title('Товар 13');
   assert.ok(await product.isHidden());
   assert.equal(await product.getAttribute('href'),null);
@@ -178,7 +190,8 @@ async function check(engine){
   assert.equal(await el('detailWeight').innerText(),'215 г');
   assert.equal(await el('detailHint').innerText(),'Доставка ещё не рассчитана');
   assert.equal(await el('detailPrice').locator('span').innerText(),'15,00 ¥');
-  await close();assert.ok(Math.abs((await p.evaluate(()=>scrollY))-before)<2);
+  await close();const after=await settledScroll();
+  assert.ok(Math.abs(after-before)<2,JSON.stringify({engine:engine.name(),before,after}));
   await el('filterRefund').click();
   assert.equal(await rows.count(),1);
   await rows.first().locator('img').tap();await title('Пирамидки');
@@ -200,6 +213,7 @@ async function check(engine){
    if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
    await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);
+   if(width===390)await checkDetailType(dialog,['#detailTitle','#detailPrice strong','#detailVariant','#detailWeight']);
    assert.equal(await el('detailPrice').locator('strong').textContent(),'7,50 BYN');
    assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
    assert.ok(await el('detailPrice').isVisible());
@@ -231,11 +245,7 @@ async function check(engine){
   await p.setViewportSize({width:390,height:844});
   await el('orderSearch').fill('товар');
   const cover=cards.nth(8).locator('.photo'),photo=el('photoView'),url=p.url();
-  // Firefox dispatches close (and the previous viewer's scroll restoration)
-  // after hiding the dialog. Let that finish before positioning the new card.
-  await p.waitForFunction(()=>!document.querySelector('#detailFields .order-fields'));
   await cover.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
-  const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY)))));
   const listY=await settledScroll();
   assert.ok(listY>0);
   await cover.tap();await dialog.waitFor();

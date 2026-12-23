@@ -36,7 +36,7 @@ button.brand:enabled:hover{color:var(--accent)}
 #aiPrompt{margin-bottom:8px}
 #loginForm button,#translationForm button,#aiForm button.main{margin-top:12px}
 #gateError:not(:empty),#settingsNote:not(:empty){margin:12px 0 0}
-#myPurchases{width:min(100%,var(--page));align-self:start;min-width:0}
+#myPurchases{width:100%;align-self:start;min-width:0}
 #myBalance,#myItems{margin-top:18px}
 #myBalance .account-totals{margin:0}
 #myBalance .account-totals strong{font-size:18px}

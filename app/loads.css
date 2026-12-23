@@ -118,7 +118,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 .load-intro #loadPrompt{grid-column:1/-1}
 #loadDialog.collecting{
  --pad:var(--card);--picker-height:min(824px,calc(100dvh - 48px));
- width:min(calc(var(--page) + 2 * var(--pad) + 2px),calc(100% - 24px));max-height:calc(100dvh - 16px);padding:0
+ width:calc(100% - 24px);max-height:calc(100dvh - 16px);padding:0
 }
 .collecting #loadForm{display:flex;flex-direction:column;max-height:var(--picker-height);padding:var(--pad);gap:16px}
 .collecting.many-parcels #loadForm{height:var(--picker-height)}

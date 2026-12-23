@@ -91,7 +91,6 @@ function productPrices(cny,{block=false,...values}={}){
 function updateProductPrices(box,{cost=null,total=null,charged=true,refund='',unknown='Нет цены в BYN'}){
  function money(value,amount){
   value.classList.toggle('unknown',amount===null);
-  value.classList.toggle('large-price',amount>=100000);
   value.textContent=amount===null?unknown:(amount/100).toFixed(2).replace('.',',');
   if(amount!==null)value.append(el('span','byn-unit',' BYN'))
  }

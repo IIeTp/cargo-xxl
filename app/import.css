@@ -1,4 +1,4 @@
-#pddDialog{width:min(calc(var(--page) + 2 * var(--card) + 2px),95vw);padding-block:0;overscroll-behavior:contain}
+#pddDialog{width:95vw;padding-block:0;overscroll-behavior:contain}
 #pddDialog[open]{display:flex;flex-direction:column;max-height:90dvh}
 #pddDialog>.pdd-bar{padding:18px 0}
 .pdd-bar,#pddCommit,.pdd-bar label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
@@ -24,7 +24,7 @@
 #pddRows{overflow-y:auto;min-height:0;overscroll-behavior:contain}
 #pddCommit{border-top:1px solid var(--line)}
 .pdd-row small{display:block;margin-top:4px;line-height:1.4}
-.pdd-row .pdd-amount{font-weight:650;font-size:15px;color:var(--accent-strong)}
+.pdd-row .pdd-amount{font-weight:650;font-size:var(--card-note);color:var(--accent-strong)}
 #pddCommit{padding:14px 0}
 #pddCommit>div{flex:1;min-width:160px}
 #pddCommit p{font-size:13px}
@@ -41,6 +41,8 @@
 .pdd-diff small{grid-column:1/-1}
 #pddRows{padding:6px 0 12px}
 .pdd-row .photo{cursor:pointer}
+.pdd-row .card-body>input{font-size:var(--card-title)}
+.pdd-row .pdd-side>strong{font-size:var(--card-price)}
 .pdd-side{margin-top:auto}
 .pdd-side .pdd-amount{margin-top:12px}
 @media(max-width:670px){
