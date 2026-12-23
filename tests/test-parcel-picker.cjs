@@ -35,6 +35,28 @@ async function checkGallery(grid){
  assert.ok(result.edges<2&&Math.abs(result.gap-3)<1&&result.overflow<2,JSON.stringify(result));
  assert.ok(Math.abs(result.height-result.width*4/3)<1&&result.fit==='cover'&&result.ownerInside,JSON.stringify(result))
 }
+// Compare the measured layout, not just class names. Scrollbars can change viewport width.
+async function geometry(grid){
+ return grid.locator('.parcel-card:visible').first().evaluate(card=>{
+  const style=getComputedStyle(card.closest('.product-gallery'));
+  const box=card.getBoundingClientRect(),photo=card.querySelector('.photo').getBoundingClientRect();
+  const top=selector=>card.querySelector(selector).getBoundingClientRect().top-box.top;
+  const shape={
+   columns:style.gridTemplateColumns.split(' ').length,gap:parseFloat(style.columnGap),
+   inset:box.left,width:box.width,photoWidth:photo.width,photoHeight:photo.height
+  };
+  if(card.querySelector('.cardcost'))Object.assign(shape,{
+   title:top('.card-name'),price:top('.cardcost'),china:top('.card-china'),
+   font:parseFloat(getComputedStyle(card.querySelector('.card-name')).fontSize)
+  });
+  return shape
+ })
+}
+function compareLayout(actual,expected,width){
+ for(const [key,value] of Object.entries(actual)){
+  assert.ok(Math.abs(value-expected[key])<1.1,JSON.stringify({width,key,actual,expected}))
+ }
+}
 async function check(engine){
  const browser=await engine.launch();
  try{
@@ -57,10 +79,30 @@ async function check(engine){
   const shot=async label=>{
    if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
   };
-  await page.goto(origin+'/#freight');
+  const widths=[320,390,800,1024,1440],purchases=new Map();
+  await page.goto(origin+'/#orders');
+  await el('rows').locator('.card').first().waitFor();
+  for(const width of widths){
+   await page.setViewportSize({width,height:844});
+   const shape=await geometry(el('rows'));
+   assert.equal(shape.columns,width<=800?2:width<=1130?3:4);
+   purchases.set(width,shape)
+  }
+  await el('goFreight').click();
+  await el('loadRow-1').waitFor();
+  for(const width of widths){
+   await page.setViewportSize({width,height:844});
+   compareLayout(await geometry(el('currentList')),purchases.get(width),width)
+  }
   await el('loadRow-1').click();
   const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
   assert.equal(await contents.locator('.load-parcel').count(),6);
+  for(const width of widths){
+   await page.setViewportSize({width,height:844});
+   compareLayout(await geometry(contents),purchases.get(width),width)
+  }
+  assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
+  assert.match(await contents.locator('.group-cover').locator('..').locator('.cardcost').textContent(),/36,32 BYN.*79,80 ¥/);
   const menu=el('loadMenu'),editor=el('deliveryDialog');
   const positions=()=>page.evaluate(()=>['manageLoad','editShipment','collectParcels','loadParcels'].map(id=>{
    const {x,y,width}=document.getElementById(id).getBoundingClientRect();
@@ -142,8 +184,8 @@ async function check(engine){
   await page.waitForFunction(()=>document.querySelector('.pick-parcel img')?.naturalWidth>0);
   await first.locator('img').click();assert.equal(await count(),1);
   assert.ok(await all.evaluate(e=>e.indeterminate));
-  await first.locator('b').click();assert.equal(await count(),0);
-  await first.locator('small').click();assert.equal(await count(),1);
+  await first.locator('.card-name').click();assert.equal(await count(),0);
+  await first.locator('.parcel-track').click();assert.equal(await count(),1);
   await first.click({position:{x:(await first.boundingBox()).width-5,y:7}});
   assert.equal(await count(),0);
   await first.locator('input').focus();await page.keyboard.press('Space');assert.equal(await count(),1);

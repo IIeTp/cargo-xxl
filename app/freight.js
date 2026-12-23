@@ -3,10 +3,6 @@ const actualById=new Map(actual.map(o=>[o.id,o]));
 const valueOfOrder=o=>info(o).currency==='BYN'&&Number.isSafeInteger(info(o).cost)?info(o).cost:null;
 const totalOf=(o,r=freight(o))=>r===null||valueOfOrder(o)===null?null:valueOfOrder(o)+r;
 const chargedTotal=(o,shipping=freight(o))=>billable(o)?totalOf(o,shipping):null;
-function galleryPrice(node,amount){
- node.textContent=amount===null?'Нет цены в BYN':(amount/100).toFixed(2).replace('.',',');
- if(amount!==null)node.append(el('span','byn-unit',' BYN'))
-}
 const transactions=new Map((initialState.ledger||[]).map(r=>[r.id,r]));
 const refunds=new Map();
 for(const r of transactions.values())if(r.refundOf!=null)refunds.set(r.refundOf,r);
@@ -56,29 +52,22 @@ function priceRow(o){
   if(!matchesBank(o))o.ui.priceInfo.append(el('p','','Цена изменена вручную'))
  }else if(!bankCost(o))o.ui.priceInfo.append(el('p','','Нет подходящего списания в выписке.'));
  const shipping=freight(o),total=totalOf(o,shipping);
- galleryPrice(o.ui.cardPrice,cost);
- o.ui.cardSummary.classList.toggle('shipped-price',chargedTotal(o,shipping)!==null);
- o.ui.cardPrice.classList.toggle('unknown',cost===null);
+ const credit=r&&refunds.get(r.id);
+ const refund=refunded(o)?(credit?'+'+byn(credit.byn):'—'):'';
+ const prices=productPrices(o.amount,{cost,total,charged:billable(o),refund,block:true});
+ o.ui.prices.replaceWith(prices);o.ui.prices=prices;
  if(currentOrder===o)detailPrice(o);
- o.ui.cardSummary.hidden=total===null&&!refunded(o);
  o.ui.finalPrice.hidden=shipping===null&&!refunded(o);
- if(total===null)o.ui.cardTotal.textContent='';else galleryPrice(o.ui.cardTotal,total);
- o.ui.cardPrice.classList.toggle('large-price',cost>=100000);
- o.ui.cardTotal.classList.toggle('large-price',total>=100000);
- o.ui.priceNote.textContent=total===null?'':billable(o)?'С доставкой':'Вне долга';
  o.ui.ex.replaceChildren();
  if(refunded(o)){
-  const credit=r&&refunds.get(r.id);
-  o.ui.cardTotal.textContent=credit?'+'+byn(credit.byn):'—';
-  o.ui.priceNote.textContent='Возврат';
-  if(credit)o.ui.ex.append(el('strong','',o.ui.cardTotal.textContent),el('small','',formatDay(credit.date)),
+  if(credit)o.ui.ex.append(el('strong','',refund),el('small','',formatDay(credit.date)),
    el('small','',refundBalance(r,credit)));
   else o.ui.ex.append(el('small','','Нет однозначного зачисления'));
   return
  }
  if(currentOrder===o)renderWeightDetails(o);
  if(shipping===null)return;
- if(total!==null)o.ui.ex.append(el('strong','',o.ui.cardTotal.textContent));
+ if(total!==null)o.ui.ex.append(el('strong','',byn(total)));
  else o.ui.ex.append(el('strong','unknown','Нужна цена'));
  o.ui.ex.append(el('b','shipping','+ '+byn(shipping)));
  if(total!==null&&o.qty>1)o.ui.ex.append(el('small','',unitValue(total,o.qty,'BYN')))

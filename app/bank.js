@@ -71,17 +71,17 @@ function filterChoices(){
  preview()
 }
 const paymentGallery=createGallery($('picks'),({o})=>{
- const {card:row,body:desc,check}=parcelCard([o],{kind:'choice',select:{
+ const {card,body}=parcelCard([o],{kind:'choice',select:{
   checked:chosen.has(o.id),change:checked=>{if(checked)chosen.add(o.id);else chosen.delete(o.id);preview()}
  }});
- const cost=valueOfOrder(o),who=info(o).who||'';
- const subtitle=[formatDay(o.date.slice(0,10)),who||o.tracking].filter(Boolean).join(' · ');
- desc.append(el('b','item-name',o.title),el('small','item-details',o.caption),el('small','',subtitle));
- const price=el('strong','',byn(cost));
- if(cost===null)price.setAttribute('aria-label','Не списано');
- const prices=el('span','choice-prices item-foot');
- prices.append(price,el('small','choice-cny',yuan(o.amount)));
- desc.append(prices);return row
+ const cost=valueOfOrder(o),prices=productPrices(o.amount,{cost,unknown:'—'});
+ if(cost===null)prices.querySelector('strong').setAttribute('aria-label','Не списано');
+ prices.querySelector('.goods-yuan').classList.add('choice-cny');
+ const end=el('span','card-end shipment-end'),desc=el('span','parcel-info');
+ desc.append(el('small','',[formatDay(o.date.slice(0,10)),o.tracking].filter(Boolean).join(' · ')));
+ end.append(ownerLine(whoKey(o)),desc);
+ body.append(productCaption(o.title,galleryCaption(o)),chinaLine(o),prices,end);
+ return card
 });
 function drawChoices(){
  pickRows.length=0;

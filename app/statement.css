@@ -24,29 +24,29 @@
 .ledger-group,.ledger-unlinked,.ledger-batch{grid-column:1/-1}
 .ledger-group{grid-template-columns:subgrid}
 .ledger-unlinked{border-top:1px solid var(--line)}
-.ledger-item .ledger-amount{margin-left:auto;color:var(--accent)}
+.ledger-item .ledger-amount{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;color:var(--accent);margin:12px 0}
+.ledger-product .parcel-owner{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:550;margin:4px 0}
+.ledger-product .avatar{display:none}
+.ledger-item .ledger-product,.ledger-item .ledger-parcel,.ledger-item .ledger-counterpart{padding-bottom:8px}
+.ledger-item .item-foot{padding-bottom:5px}
 .ledger-item .item-foot>*{max-width:100%}
 .ledger-item .tag{white-space:normal}
-.ledger-row .item-name{display:-webkit-box}
 .ledger-row small,.ledger-row strong:not(.item-name){display:block;overflow-wrap:anywhere}
 .ledger-row small{font-weight:450;line-height:1.4}
 .ledger-day{font-size:14px;font-weight:550;line-height:1.45}
-.ledger-amount,.choice-prices{text-align:right;font-variant-numeric:tabular-nums}
+.ledger-amount{text-align:right;font-variant-numeric:tabular-nums}
 .ledger-amount b{font-size:17px;font-weight:650;letter-spacing:-.02em}
 .ledger-row .ledger-cny{font-size:14px;margin-top:3px}
-.ledger-row.credit b{color:var(--ok)}
+.ledger-row.credit .ledger-amount b{color:var(--ok)}
 .ledger-unlinked{display:grid;grid-template-columns:158px minmax(0,1fr) minmax(120px,auto);align-items:center;gap:16px;padding:16px 0}
 .ledger-row button.link{min-height:40px;margin-top:6px;padding:6px 10px;font-size:13px}
 .ledger-batch{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;background:var(--soft);border-radius:var(--radius-sm);padding:9px 14px;margin-block:8px 2px;font-size:14px;font-weight:550}
-.ledger-product .ledger-variant{font-size:14px;margin-top:3px}
 .ledger-product .ledger-number{margin-top:5px}
-.ledger-product .ledger-owner{color:var(--ink);font-weight:550}
 .ledger-day small{font-size:13px;margin-top:3px}
 .ledger-day :is(.tag,.ledger-match){display:block;font-size:13px;font-weight:550;margin-top:5px}
 .ledger-day .tag::before{display:none}
 .ledger-match{color:var(--ok)}
 .ledger-parcel,.ledger-counterpart{display:grid;justify-items:start;gap:3px}
-.ledger-parcel .ledger-china{font-size:13px}
 .ledger-parcel .ledger-track{font-size:14px;color:var(--ink)}
 .ledger-counterpart .ledger-difference{color:var(--ink);font-weight:600}
 @media(max-width:920px){
@@ -71,7 +71,6 @@
  .ledger-item .ledger-day,.ledger-day small{font-size:13px}
  .ledger-day small,.ledger-day :is(.tag,.ledger-match){margin-top:1px}
  .ledger-product .ledger-number{margin-top:3px;font-size:12px}
- .ledger-product .ledger-variant{font-size:13px}
  .ledger-batch{font-size:13px}
 }
 @media(max-width:420px){

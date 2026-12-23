@@ -22,7 +22,7 @@ function parcelCover(item,open,onMissing){
 }
 // The caller supplies the visible items and actions. No account data is read here.
 // Use a native button for details, a label for pickers, and an article for mixed controls.
-function parcelCard(items,{kind,open,select,interactive=false,bodyClass='card-body',onMissing,ignore}){
+function parcelCard(items,{kind,open,select,interactive=false,bodyClass='card-content',onMissing,ignore}){
  const item=items[0],mixed=interactive||!!(open&&select);
  const card=el(mixed?'article':open?'button':'label','parcel-card '+kind);
  const cover=parcelCover(item,mixed&&!!open,onMissing);
@@ -69,4 +69,44 @@ function setGallerySelection(grid,active){
 }
 function setCardInert(grid,active){
  for(const part of grid.querySelectorAll('.photo,.card-content,.card-body,button.tag'))part.inert=active
+}
+
+// These slots are shared with read-only reports, which run without the admin workspace.
+function productCaption(title,variant,{action=false,titleClass='',variantClass=''}={}){
+ const caption=el('span','gallery-name');
+ const name=el(action?'button':'span','card-name '+titleClass,title);
+ name.title=title;
+ caption.append(name,el('span','card-meta '+variantClass,variant));
+ return caption
+}
+function productPrices(cny,{cost=null,total=null,charged=true,refund='',block=false,unknown='Нет цены в BYN'}={}){
+ const tag=block?'div':'span',box=el(tag,'cardcost');
+ function money(amount){
+  const value=el('strong');
+  if(amount===null){value.textContent=unknown;value.className='unknown'}
+  else{
+   value.textContent=(amount/100).toFixed(2).replace('.',',');
+   value.append(el('span','byn-unit',' BYN'));
+   value.classList.toggle('large-price',amount>=100000)
+  }
+  return value
+ }
+ const goods=el(tag,'goods-price');
+ goods.append(money(cost),el('small','goods-yuan',cny==null?'—':currencyText(cny,'¥')));
+ const summary=el(tag,'total-price');
+ summary.hidden=total===null&&!refund;
+ if(refund)summary.append(el('strong','',refund),el('small','','Возврат'));
+ else if(total!==null){
+  summary.append(money(total));
+  if(charged){
+   summary.classList.add('shipped-price');
+   const icon=el('span','delivery-icon');
+   icon.setAttribute('role','img');icon.setAttribute('aria-label','С доставкой');icon.title='С доставкой';
+   icon.append(document.querySelector('.delivery-truck').cloneNode(true));
+   summary.append(icon)
+  }
+  summary.append(el('small','',charged?'С доставкой':'Вне долга'))
+ }
+ box.append(goods,summary);
+ return box
 }

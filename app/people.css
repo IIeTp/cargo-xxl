@@ -35,7 +35,7 @@
 .account-number small{font-weight:400}
 .account-number .account-caption{display:none}
 .account-due strong{font-size:15px}
-#reportDialog{width:min(870px,96%);max-height:94svh;background:var(--paper);overscroll-behavior:contain}
+#reportDialog{width:min(calc(var(--page) + 2 * var(--card) + 2px),96%);max-height:94svh;background:var(--paper);overscroll-behavior:contain}
 .report-tools{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
 .report-tools button,.report-tools a{font-size:14px;min-height:44px}
 .report-tools a{color:var(--accent);font-weight:550;display:flex;align-items:center;text-underline-offset:3px}

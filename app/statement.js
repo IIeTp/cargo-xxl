@@ -47,7 +47,6 @@ function ledgerParcel(o){
  const parcel=el('span','ledger-parcel'),load=loadFor(o);
  const state=parcelState(o);
  parcel.append(el('span','tag '+state,parcelLabel(state)));
- if(o.stage)parcel.append(el('small','ledger-china','Китай · '+chinaStatus(o,true)));
  if(o.tracking)parcel.append(el('small','ledger-track',[o.carrier||'Трек',o.tracking].join(' ')));
  if(load)parcel.append(el('small','','Груз '+load.name));
  return parcel
@@ -60,9 +59,9 @@ function ledgerItem(r,o){
   kind:'ledger-item',open:()=>showOrder(o,visiblePurchases),
   onMissing:()=>photo.querySelector('img')?.replaceWith(el('span','image-missing ledger-placeholder','Нет фото'))
  });
- product.append(el('strong','item-name',o.title),el('small','ledger-variant',o.caption.replace(/ шт\.$/,'\u00a0шт.')),
-  el('small','ledger-number','№\u00a0'+o.id));
- if(whoKey(o))product.append(el('small','ledger-owner','Кому · '+whoKey(o)));
+ const caption=productCaption(o.title,galleryCaption(o));
+ product.append(el('small','ledger-number','№\u00a0'+o.id));
+ if(whoKey(o))product.append(ownerLine(whoKey(o)));
  let parcel;
  if(original||credit){
   const debit=original||r,refund=credit||r;
@@ -85,7 +84,7 @@ function ledgerItem(r,o){
  const badge=parcel.querySelector('.tag')||day.querySelector('.tag');
  if(badge)photo.append(badge);
  const foot=el('span','item-foot');
- foot.append(day,amount);body.append(product,parcel,foot);
+ foot.append(day);body.append(caption,chinaLine(o),amount,product,parcel,foot);
  return button
 }
 function statementRow(r){

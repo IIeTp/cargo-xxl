@@ -179,7 +179,7 @@ try{
  const parts=[...$('personView').querySelectorAll('.personalItem')];
  assert.doesNotMatch(parts.find(p=>p.textContent.includes('Ещё не взвешено')).textContent,/доставк/i);
  const weighedPart=parts.find(p=>p.textContent.includes('Фактический вес'));
- assert.match(weighedPart.querySelector('.recipient-price').textContent,/6,25 BYN/);
+ assert.match(weighedPart.querySelector('.cardcost .shipped-price').textContent,/6,25 BYN/);
  weighedPart.click();
  assert.ok($('reportItem').open);
  assert.equal($('reportProductLink').getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=12345678901234567');
