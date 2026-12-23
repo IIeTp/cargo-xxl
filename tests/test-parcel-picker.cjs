@@ -200,7 +200,7 @@ async function check(engine){
    assert.deepEqual(await positions(),before);
    const actions=await el('loadActions').locator('button:visible').allTextContents();
    assert.equal(new Set(actions).size,actions.length);
-   assert.ok(actions.includes('Покупки груза')&&actions.includes('Проверить прибытие'));
+   assert.ok(actions.includes('Покупки груза')&&actions.includes('Открыть сканер'));
    await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
    assert.deepEqual(await positions(),before);
    await el('editShipment').click();await editor.waitFor();
