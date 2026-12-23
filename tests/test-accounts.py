@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as work:
         assert not admin.send('state')['account']['aiReady']
         row=dict(id='260101-12345678901234',date='2026-01-01 06:12:34',title='灯',sku='白',original='灯',qty=1,paid=True,
                  carrier='',tracking='',who='Internal',cny=780,path='photos/demo.png',stage='waiting',goodsId='873',skuId='12')
-        other=dict(row,id='260101-12345678901235',who='Unknown',original='hidden',title='hidden',stage='signed')
+        other=dict(row,id='260101-12345678901235',who='Unknown',original='hidden',title='hidden',stage='signed',goodsId='998877665544332211')
         admin.update('orders',rows=[row,other])
         admin.update('loads',action='create',name='Freight',orders=[])
         assert not any(user.send('state')[k] for k in ['orders','loads','payments','recipients','bankLinks'])
@@ -148,6 +148,8 @@ with tempfile.TemporaryDirectory() as work:
         assert link==admin.send('link',{'name':'Alias'})['token']
         data=anon.send('report',dict(token=link,name='Unknown'))
         assert data['paid']==230 and data['name']=='Маша' and len(data['items'])==1 and data['items'][0]['cost']==320
+        assert data['items'][0]['goodsId']=='873' and 'skuId' not in data['items'][0]
+        assert other['goodsId'] not in json.dumps(data)
         assert data['items'][0]['grams']==100 and data['items'][0]['delivery'] is None
         assert 'estimatedGrams' not in data['items'][0]
         assert all(w not in json.dumps(data) for w in ['Internal','Alias','Unknown','hidden','ABC199991',first,'Secret note','Freight'])

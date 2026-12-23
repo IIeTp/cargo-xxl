@@ -22,6 +22,14 @@ function parcelCover(item,open,onMissing){
  photo.append(parcelImage(item,onMissing));
  return photo
 }
+// The public product URL is independent of the order and the recipient link.
+function setProductLink(link,goodsId){
+ const available=typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
+ link.hidden=!available;
+ if(available)link.href='https://mobile.yangkeduo.com/goods.html?goods_id='+goodsId;
+ else link.removeAttribute('href');
+ return available
+}
 function parcelText(title,caption){
  const body=el('span','card-body'),name=el('span','item-name',title);
  name.title=title;body.append(name);

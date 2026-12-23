@@ -181,10 +181,7 @@ function showOrder(o,list=null,restoring=false){
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
  $('detailVariant').textContent=o.caption;
- const link=$('productLink'),hasProduct=/^[1-9]\d{0,31}$/.test(o.goodsId);
- link.hidden=!hasProduct;$('shopLabel').hidden=hasProduct;
- if(hasProduct)link.href='https://mobile.yangkeduo.com/goods.html?goods_id='+o.goodsId;
- else link.removeAttribute('href');
+ $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId);
  $('syncSingle').hidden=$('syncPdd').hidden||o.amount===null;
  $('translateOrder').hidden=!initialState.account||o.amount===null;
  $('editOrder').hidden=$('translateOrder').hidden;

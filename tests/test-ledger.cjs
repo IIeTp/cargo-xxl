@@ -35,9 +35,9 @@ async function checkRecipient(browser,engine){
  p.on('pageerror',e=>errors.push(e.message));
  p.setDefaultTimeout(5000);
  const items=[
-  {title:'Лампа',variant:'Латунь',photo:'demo/0.png',qty:1,grams:420,cost:1000,delivery:250,cny:2200,status:'arrived'},
+  {title:'Лампа',variant:'Латунь',photo:'demo/0.png',goodsId:'9007199254740993',qty:1,grams:420,cost:1000,delivery:250,cny:2200,status:'arrived'},
   {title:'Чашки',variant:'Белые',photo:'demo/1.png',qty:2,grams:null,cost:550,delivery:390,cny:1200,status:'transit'},
-  {title:'Плед',qty:1,grams:400,delivery:null,cost:450,cny:990,status:'returned'}
+  {title:'Плед',goodsId:'1234&test=4',qty:1,grams:400,delivery:null,cost:450,cny:990,status:'returned'}
  ];
  await p.route('**/*',r=>{
   const req=r.request(),url=new URL(req.url());
@@ -62,12 +62,19 @@ async function checkRecipient(browser,engine){
   assert.equal(await dialog.locator('input,select,textarea').count(),0);
   assert.equal(await p.locator('#reportTitle').innerText(),'Лампа');
   assert.equal(await p.locator('#reportWeight').innerText(),'420 г');
+  const product=dialog.locator('#reportProductLink');
+  assert.ok(await product.isVisible());
+  assert.equal(await product.getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=9007199254740993');
+  assert.equal(await product.getAttribute('target'),'_blank');
+  assert.match(await product.getAttribute('rel'),/noopener noreferrer/);
   assert.match(await p.locator('#reportBreakdown').textContent(),/Товар 10,00 BYN.*Доставка 2,50 BYN/);
   assert.equal((await p.locator('#reportPicture').boundingBox()).height,422);
   await p.locator('#reportPicture').tap();await zoom.waitFor();
   await p.goBack();await zoom.waitFor({state:'hidden'});assert.ok(await dialog.isVisible());
   await p.locator('#reportNext').tap();
   assert.equal(await p.locator('#reportTitle').innerText(),'Чашки');
+  assert.ok(await product.isHidden());
+  assert.equal(await product.getAttribute('href'),null);
   assert.equal(await p.locator('#reportQty').innerText(),'2 шт.');
   assert.equal(await p.locator('#reportWeight').innerText(),'Нет данных');
   assert.equal(await p.locator('#reportBreakdown').innerText(),'Цена не окончательная');
@@ -77,6 +84,8 @@ async function checkRecipient(browser,engine){
   await cards.last().locator('.photo').tap();await dialog.waitFor();
   assert.equal(await p.locator('#reportBreakdown').innerText(),'Не входит в долг');
   assert.ok(await p.locator('#reportPicture').isDisabled());
+  assert.ok(await product.isHidden());
+  assert.equal(await product.getAttribute('href'),null);
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await p.locator('#leaveReportItem').tap();await dialog.waitFor({state:'hidden'});
   await cards.first().press('Enter');await dialog.waitFor();
@@ -217,7 +226,10 @@ async function check(engine){
   await p.setViewportSize({width:390,height:844});
   await el('orderSearch').fill('товар');
   const cover=cards.nth(8).locator('.photo'),photo=el('photoView'),url=p.url();
-  await cover.evaluate(e=>e.scrollIntoView({block:'center'}));
+  // Firefox dispatches close (and the previous viewer's scroll restoration)
+  // after hiding the dialog. Let that finish before positioning the new card.
+  await p.waitForFunction(()=>!document.querySelector('#detailFields .order-fields'));
+  await cover.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
   const settledScroll=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(scrollY)))));
   const listY=await settledScroll();
   assert.ok(listY>0);
