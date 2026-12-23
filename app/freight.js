@@ -90,11 +90,11 @@ const mine=name=>byPerson.get(name)||[];
 // The server also allocates the remainder for planning. No per-item price
 // or balance may include it before a weight is recorded.
 const freight=o=>measuredCharge(weightOf(o),delivery.get(o));
-const estimatedGrams=new Map();
 const unweighedParcels=group=>parcels(group.filter(o=>!weightOf(o)&&billable(o)));
 function weightLabel(items){
- const estimate=items.reduce((sum,o)=>sum+(estimatedGrams.get(o)||0),0),known=weighed(items);
- return estimate?'≈ '+grams(known+estimate):known?grams(known):'Без веса'
+ const known=weighed(items);
+ if(!known)return 'Без веса';
+ return items.every(weightOf)?grams(known):'Взвешено '+grams(known)
 }
 function packingFor(o){
  const l=loadFor(o);
@@ -111,7 +111,7 @@ function renderWeightDetails(o){
 }
 // The measured subtotal is rounded once. Split remaining kopecks by tracking
 // number, then by unweighed order line, without rounding intermediate grams.
-function distributeLoad(shipment,group,output,estimates){
+function distributeLoad(shipment,group,output){
  const measured=group.filter(weightOf),missing=unweighedParcels(group);
  const rest=net(shipment)-weighed(measured);
  if(rest>0&&missing.length){
@@ -122,7 +122,6 @@ function distributeLoad(shipment,group,output,estimates){
   missing.forEach((items,i)=>{
    const share=even(remainder,missing.length,i);
    items.forEach((o,j)=>{
-    estimates?.set(o,rest/missing.length/items.length);
     output?.set(o,even(share,items.length,j))
    })
   });
@@ -143,7 +142,7 @@ function distributeLoad(shipment,group,output,estimates){
  return total
 }
 function recalculate(){
- byPerson.clear();byLoad.clear();delivery.clear();estimatedGrams.clear();
+ byPerson.clear();byLoad.clear();delivery.clear();
  for(const o of actual){
   const key=whoKey(o),id=membership[o.id]||0;
   if(!byPerson.has(key))byPerson.set(key,[]);
@@ -151,7 +150,7 @@ function recalculate(){
   byPerson.get(key).push(o);
   if(id||!refunded(o))byLoad.get(id).push(o)
  }
- for(const [id,group] of byLoad)if(hasDeliveryRate(loads[id]))distributeLoad(loads[id],group,delivery,estimatedGrams)
+ for(const [id,group] of byLoad)if(hasDeliveryRate(loads[id]))distributeLoad(loads[id],group,delivery)
 }
 function refreshLogistics(reprice=true){
  if(reprice)recalculate();
@@ -366,7 +365,6 @@ function personal(name,items,all=false){
 }
 actual.forEach(assignRow);refreshLoadFilter();recalculate();
 for(const o of actual){
- if(initialState.estimatedGrams?.[o.id])estimatedGrams.set(o,initialState.estimatedGrams[o.id]);
  if(initialState.delivery[o.id]!==undefined)delivery.set(o,initialState.delivery[o.id]);
 }
 refreshLogistics(false);

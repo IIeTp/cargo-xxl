@@ -95,9 +95,37 @@ async function check(engine){
   await card.locator('.item-name').tap();await el('orderView').waitFor();
   assert.equal(await el('detailTitle').textContent(),await card.locator('.item-name').textContent());
   await page.goBack();await el('orderView').waitFor({state:'hidden'});
-  await card.locator('.item-foot button').tap();await dialog.waitFor();
-  assert.ok(await el('orderView').isHidden()&&await el('loadTarget').isVisible());
-  await el('cancelLoad').click();
+  const batch=el('loadBatch'),move=el('moveLoadParcels'),picks=contents.locator('input:checked');
+  assert.equal(await contents.locator('.check input').count(),6);
+  assert.equal(await contents.locator('.item-foot button').count(),0);
+  assert.equal(await card.locator('.item-foot').textContent(),'Без веса');
+  for(const width of [320,390,1440]){
+   await page.setViewportSize({width,height:844});
+   const firstPick=card.locator('.check input'),second=contents.locator('.load-parcel').nth(1);
+   await firstPick.scrollIntoViewIfNeeded();
+   const y=(await card.boundingBox()).y;
+   await firstPick.tap({position:{x:5,y:5}});
+   assert.equal((await card.boundingBox()).y,y);
+   assert.equal(await picks.count(),1);
+   assert.ok(await batch.evaluate(b=>b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().bottom<=innerHeight));
+   assert.equal(await el('goFreight').isVisible(),width>600);
+   assert.ok(await el('allLoadParcels').evaluate(e=>e.indeterminate));
+   await second.tap({position:{x:70,y:80}});
+   assert.equal(await move.textContent(),'Перенести · 2');
+   assert.ok(await el('orderView').isHidden());
+   await move.tap();await dialog.waitFor();
+   assert.ok(await batch.isHidden());
+   assert.equal(await el('moveSummary').locator('.parcel-info').count(),2);
+   assert.ok(await el('loadTarget').isVisible());
+   await el('cancelLoad').click();assert.equal(await picks.count(),2);
+   await second.tap({position:{x:70,y:80}});assert.equal(await picks.count(),1);
+   await el('allLoadParcels').click();assert.equal(await picks.count(),6);
+   await move.click();assert.match(await el('loadPrompt').textContent(),/Посылок · 6.*Позиций · 7/);
+   await el('cancelLoad').click();await el('clearLoadPicks').tap();
+   assert.equal(await picks.count(),0);assert.ok(await batch.isHidden());
+   assert.ok(await el('goFreight').isVisible())
+  }
+  await page.setViewportSize({width:430,height:844});
   await el('people').locator('.personRow').first().tap();
   const report=el('personView').locator('.product-gallery');
   await checkGallery(report);

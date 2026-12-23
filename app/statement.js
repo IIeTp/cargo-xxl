@@ -53,12 +53,13 @@ function ledgerParcel(o){
  return parcel
 }
 function ledgerItem(r,o){
- const button=el('button','ledger-item parcel-card'),product=el('span','ledger-product'),day=ledgerDay(r);
+ const product=el('span','ledger-product'),day=ledgerDay(r);
  const original=transactions.get(r.refundOf),credit=refunds.get(r.id);
  const link=linkFor(o),split=link.kind==='split';
- button.type='button';
- button.setAttribute('aria-haspopup','dialog');
- button.onclick=()=>showOrder(o,visiblePurchases);
+ const {card:button,cover:photo,body}=parcelCard([o],{
+  kind:'ledger-item',open:()=>showOrder(o,visiblePurchases),
+  onMissing:()=>photo.querySelector('img')?.replaceWith(el('span','image-missing ledger-placeholder','Нет фото'))
+ });
  product.append(el('strong','item-name',o.title),el('small','ledger-variant',o.caption.replace(/ шт\.$/,'\u00a0шт.')),
   el('small','ledger-number','№\u00a0'+o.id));
  if(whoKey(o))product.append(el('small','ledger-owner','Кому · '+whoKey(o)));
@@ -81,11 +82,10 @@ function ledgerItem(r,o){
   if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
  }
  const amount=split?ledgerAmounts(-link.share,r.needsReview?null:-o.amount):ledgerAmounts(r.byn,r.cny);
- const photo=parcelCover(o,false,()=>photo.querySelector('img')?.replaceWith(el('span','image-missing ledger-placeholder','Нет фото')));
  const badge=parcel.querySelector('.tag')||day.querySelector('.tag');
  if(badge)photo.append(badge);
- const body=el('span','card-body'),foot=el('span','item-foot');
- foot.append(day,amount);body.append(product,parcel,foot);button.append(photo,body);
+ const foot=el('span','item-foot');
+ foot.append(day,amount);body.append(product,parcel,foot);
  return button
 }
 function statementRow(r){

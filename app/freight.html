@@ -70,9 +70,14 @@
   <div class="box load-content" id="billSummary" hidden></div>
   <div class="box load-content">
    <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels" aria-label="Добавить посылки">Добавить<span> посылки</span></button></div>
-   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery"></div>
+   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery gallery"></div>
    <p class="dim" id="loadHistory" hidden></p>
   </div>
+  <section id="loadBatch" aria-label="Выбранные посылки" hidden>
+   <button id="clearLoadPicks" type="button" aria-label="Снять выбор посылок"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+   <label><input id="allLoadParcels" type="checkbox" aria-controls="loadParcels" aria-label="Выбрать все посылки">Все</label>
+   <button id="moveLoadParcels" type="button" aria-haspopup="dialog" aria-controls="loadDialog" aria-live="polite"></button>
+  </section>
   <div class="box">
    <h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 1 0 0 8Zm-7 9a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 7m2 3a6 6 0 0 1 4 6"/></svg>Участники</h2>
    <div id="people"></div>

@@ -130,6 +130,7 @@ function renderLoads(){
  $('loadOverview').hidden=!!l;$('loadDetail').hidden=!l;
  $('freightPage').setAttribute('aria-labelledby',l?'loadTitle':'freightTitle');
  if(l){renderDetail(l);return}
+ $('loadBatch').hidden=true;
  const all=sortedLoads(),rows=$('loadRows'),current=all.filter(x=>x.status!=='delivered');
  $('loadSummary').textContent='Собираются · '+current.filter(x=>x.status==='open').length+'   /   Закрыты · '+current.filter(x=>x.status==='closed').length;
  $('currentLoads').querySelector('span').textContent='· '+current.length;
@@ -207,27 +208,51 @@ function renderDetail(l){
  const weight=weighed(group);
  if(weight)counts.push(grams(weight));
  $('loadStats').textContent=group.length?counts.join(' · '):'';
- const list=$('loadParcels');list.replaceChildren();
- if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
- for(const items of boxes){
-  const {card:row,desc,body}=shipmentCard(items,group,'load-parcel');
-  const parcel=items[0],state=parcelState(parcel);
-  row.onclick=e=>{
-   if(!e.target.closest('button')&&!window.getSelection()?.toString())showOrder(parcel,group)
-  };
-  if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
-  if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
-  if(items.some(o=>estimatedGrams.has(o)))desc.append(el('small','','Вес рассчитан предварительно'));
-  const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
-  if(open){
-   const change=el('button','link','Перенести');
-   change.onclick=()=>loadDialog('assign',items);foot.append(change)
-  }
-  list.append(row)
- }
+ renderLoadParcels(l,group,boxes);
  renderBill(l,group);
  renderRates(l,group);
  renderParticipants(group)
+}
+function renderLoadParcels(l,group,boxes){
+ const list=$('loadParcels'),bar=$('loadBatch'),all=$('allLoadParcels'),move=$('moveLoadParcels');
+ // Keep a choice across a refresh of this load only. A shared track gets one checkbox.
+ const keep=new Set();
+ if(!bar.hidden&&list.dataset.source===String(l.id)){
+  for(const input of list.querySelectorAll('input'))if(input.checked)keep.add(input.value)
+ }
+ list.dataset.source=l.id;list.classList.remove('selecting');
+ list.replaceChildren();
+ const rows=[];
+ const picked=()=>rows.filter(r=>r.check.checked);
+ function sync(){
+  const n=picked().length;
+  bar.hidden=!n;
+  syncSelectAll(all,n,rows.length);
+  move.textContent='Перенести · '+n;
+  setGallerySelection(list,!!n)
+ }
+ function selectAll(checked){
+  for(const {check} of rows)check.checked=checked;
+  sync()
+ }
+ all.onchange=()=>selectAll(all.checked);
+ $('clearLoadPicks').onclick=()=>selectAll(false);
+ move.onclick=()=>{
+  const selected=picked();
+  if(selected.length)loadDialog('assign',selected.flatMap(r=>r.items))
+ };
+ if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
+ for(const items of boxes){
+  const parcel=items[0],state=parcelState(parcel);
+  const select=items.every(movable)?{checked:keep.has(parcel.id),change:sync}:null;
+  const {card:row,desc,body,check}=shipmentCard(items,{kind:'load-parcel',list:group,select});
+  if(check)rows.push({check,items});
+  if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
+  if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
+  const foot=el('div','item-foot');foot.append(el('b','',weightLabel(items)));body.append(foot);
+  list.append(row)
+ }
+ sync()
 }
 function renderRates(l,group,draft=false){
  const configuredRate=hasDeliveryRate(l),weight=weighed(group);
@@ -281,9 +306,7 @@ function createParcelPicker(){
    visible++;
    if(check.checked)marked++
   }
-  pickAll.disabled=!visible;
-  pickAll.checked=visible>0&&marked===visible;
-  pickAll.indeterminate=marked>0&&marked<visible;
+  syncSelectAll(pickAll,marked,visible);
   $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+visible;
   $('clearParcelPicks').hidden=!total;
   $('pickEmpty').hidden=!!visible;
@@ -300,16 +323,7 @@ function createParcelPicker(){
  function render(groups){
   pickQuery.value='';
   rows=groups.map(group=>{
-   const label=el('label','pick-parcel parcel-card'),check=el('input');
-   check.type='checkbox';check.value=group[0].id;
-   const photos=el('span','parcel-cover group-cover'),body=el('span','card-body');
-   check.setAttribute('aria-label','Выбрать посылку · '+(group[0].tracking||group[0].title));
-   for(const item of group)photos.append(parcelImage(item));
-   const desc=parcelDescription(group);
-   desc.querySelector('b').className='item-name';
-   body.append(desc);
-   if(group.length>1)body.append(el('small','','Позиций · '+group.length));
-   label.append(photos,checkCorner(check),body);
+   const {card:label,check}=shipmentCard(group,{kind:'pick-parcel',select:{}});
    const search=group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ');
    return {label,check,search}
   });

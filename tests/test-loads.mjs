@@ -154,6 +154,8 @@ try{
  assert.equal(provisional.saved[rows[0].id].grams,undefined);
  assert.equal(provisional.estimatedGrams[rows[0].id],100);
  assert.equal(provisional.delivery[rows[0].id],125);
+ assert.doesNotMatch($('loadParcels').textContent,/предварительн|≈/i);
+ assert.match($('loadParcels').querySelector('.item-foot').textContent,/Взвешено 100 г/);
  assert.equal(input.value,'');
  assert.doesNotMatch(editor.textContent,/BYN|доставк|Доля упаковки/i);
  const firstCard=$('rows').firstElementChild;
@@ -270,6 +272,8 @@ try{
  $('manageLoad').onclick();action('Закрыть груз').onclick();assert.ok(!$('loadMenu').open);await confirm();
  assert.ok(action('Закрыть груз').hidden&&!action('Отметить доставленным').hidden);
  assert.equal($('collectParcels').hidden,true);
+ assert.equal($('loadParcels').querySelectorAll('input').length,0);
+ assert.ok($('loadBatch').hidden);
  action('Отметить доставленным').onclick();await confirm();
  assert.equal($('saveShipment').hidden,true);
  assert.ok(action('Переименовать').hidden&&action('Отметить доставленным').hidden&&!action('Открыть заново').hidden);
@@ -342,6 +346,38 @@ try{
  assert.equal(end.loads['2'].name,'Второй');
  assert.equal(end.membership[rows[0].id],2);assert.equal(end.membership[rows[1].id],2);
  assert.deepEqual(end.delivery,{});
+ // Collect the free parcel, then move both tracks in one transaction.
+ $('backLoads').onclick();$('loadRow-2').onclick();
+ $('collectParcels').onclick();toggleAll(true);await confirm();
+ const beforeMove=await read();
+ const chooseParcels=()=>{
+  const all=$('allLoadParcels');all.checked=true;all.onchange();
+  assert.equal($('moveLoadParcels').textContent,'Перенести · 2');
+  $('moveLoadParcels').onclick();
+  assert.match($('loadPrompt').textContent,/Посылок · 2.*Позиций · 3/);
+  assert.equal($('moveSummary').children.length,2)
+ };
+ const destination=value=>{
+  $('loadTarget').querySelector('option[value="'+value+'"]').selected=true;
+  $('loadTarget').onchange()
+ };
+ chooseParcels();
+ assert.equal($('loadTarget').querySelector('option[value="2"]'),null);
+ destination(1);await $('loadForm').onsubmit(event);
+ assert.match($('loadError').textContent,/Вес посылок больше/);
+ assert.deepEqual((await read()).membership,beforeMove.membership);
+ destination('new');$('loadName').value='Третий';await confirm();
+ const third=await read();
+ assert.equal(third.version,beforeMove.version+1);
+ for(const {id} of rows)assert.equal(third.membership[id],3);
+ assert.ok($('loadBatch').hidden);
+ $('backLoads').onclick();$('loadRow-3').onclick();
+ chooseParcels();destination(2);await confirm();
+ const moved=await read();
+ assert.equal(moved.version,third.version+1);
+ assert.deepEqual(moved.membership,beforeMove.membership);
+ assert.deepEqual(moved.saved,beforeMove.saved);
+ assert.ok($('loadBatch').hidden);
  await checkArrivals(parseHTML,base,request,read);
  console.log('PASS: web UI + real SQLite server, shared parcel, tariffs, report, balances, delivery, archive lookup, reopen and bulk move.');
 }finally{

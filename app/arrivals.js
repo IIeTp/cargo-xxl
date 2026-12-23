@@ -161,7 +161,7 @@ function renderArrivals(){
    row.append(el('b','',group[0]),el('small','','Попыток · '+group[1]));list.append(row)
   }else{
    const o=group[0],receipt=receiptOf(o);
-   const {card:row,desc,body}=shipmentCard(group,items,'arrival-card');
+   const {card:row,desc,body}=shipmentCard(group,{kind:'arrival-card',list:items,ignore:'.undo-arrival'});
    if(!o.tracking)desc.prepend(el('small','no-track','Без трека'));
    if(receipt){
     desc.append(el('small','','Прибыла · '+receiptTime(receipt)));
