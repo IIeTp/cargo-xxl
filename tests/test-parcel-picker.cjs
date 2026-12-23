@@ -24,15 +24,20 @@ async function checkGallery(grid){
   const rect=e=>e.getBoundingClientRect();
   const [first,second]=node.querySelectorAll('.parcel-card');
   const photo=first.querySelector('.parcel-cover'),a=rect(photo),b=rect(second.querySelector('.parcel-cover'));
+  const variantVisible=[first,second].every(card=>{
+   const title=rect(card.querySelector('.card-name')),meta=rect(card.querySelector('.card-meta'));
+   const caption=rect(card.querySelector('.gallery-name'));
+   return meta.top>=title.bottom-1&&meta.bottom<=caption.bottom+1
+  });
   const label=first.querySelector('.parcel-owner'),owner=label&&rect(label);
   return {
    width:a.width,height:a.height,gap:b.left-a.right,edges:Math.max(Math.abs(a.left),Math.abs(b.right-document.documentElement.clientWidth)),
    fit:getComputedStyle(photo.querySelector('img')).objectFit,
    ownerInside:node.closest('#personView')?!label:owner&&owner.left>=a.left&&owner.right<=a.right&&owner.top>a.top&&owner.bottom<a.bottom,
-   overflow:node.scrollWidth-node.clientWidth
+   variantVisible,overflow:node.scrollWidth-node.clientWidth
   }
  });
- assert.ok(result.edges<2&&Math.abs(result.gap-3)<1&&result.overflow<2,JSON.stringify(result));
+ assert.ok(result.edges<2&&Math.abs(result.gap-3)<1&&result.overflow<2&&result.variantVisible,JSON.stringify(result));
  assert.ok(Math.abs(result.height-result.width*4/3)<1&&result.fit==='cover'&&result.ownerInside,JSON.stringify(result))
 }
 // Read rendered sizes after all media, container and page-specific rules are applied.

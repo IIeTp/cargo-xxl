@@ -124,7 +124,7 @@
   top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2
  }
  .product-gallery .parcel-card:has(>.check) .tag{max-width:calc(100% - 55px)}
- /* Photo, price, two text lines and the China status keep independent space. */
+ /* Reserve two title lines and a separate row for the variant, even on narrow phones. */
  .product-gallery .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
  .product-gallery .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
  .product-gallery .cardcost>.goods-price{display:contents}
@@ -137,10 +137,9 @@
  .product-gallery .shipped-price .delivery-icon{display:inline-flex;color:var(--accent)}
 
  .product-gallery .gallery-name{
-   display:block;grid-column:1/-1;
+   display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1fr);
+   grid-template-rows:2lh auto;align-items:center;
    font:600 var(--card-title)/1.24 var(--font-ui);
-   height:2lh;
-   overflow:hidden;
    margin:5px 0 0;
  }
  .product-gallery .card-name{
