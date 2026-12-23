@@ -192,6 +192,8 @@ async function check(engine){
   assert.ok(await el('loadChoices').isHidden());assert.ok(await save.isEnabled());
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'89 parcels, 95 photos, full row, keyboard, touch, search, shared track, responsive dialog, cancel')
+  await page.close();
+  await require('./test-virtual-gallery.cjs')(browser)
  }finally{await browser.close()}
 }
 (async()=>{for(const engine of [chromium,firefox])await check(engine)})().catch(err=>{console.error(err);process.exitCode=1});

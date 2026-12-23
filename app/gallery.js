@@ -3,7 +3,7 @@
 function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  const mounted=new Map();
  let items=[],observer,frame,root,columns=0,width=0,gap=0,estimate=380;
- let starts=[],offsets=[],heights=[],first=0,last=0;
+ let measure=true,starts=[],offsets=[],heights=[],first=0,last=0;
  const space=()=>{
   const block=el('div','gallery-space');
   block.setAttribute('aria-hidden','true');
@@ -32,13 +32,16 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    next=node
   }
  }
+ function onScroll(event){
+  if(event.target===root||event.target===document&&root===document.scrollingElement)schedule()
+ }
  function schedule(){
   if(!frame)frame=requestAnimationFrame(()=>{frame=0;layout()})
  }
  function stop(){
   if(!observer)return;
   observer.disconnect();observer=null;
-  document.removeEventListener('scroll',schedule,true);
+  document.removeEventListener('scroll',onScroll,true);
   window.removeEventListener('resize',schedule);
   if(frame)cancelAnimationFrame(frame);
   frame=0;before.remove();after.remove();
@@ -60,11 +63,11 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    return
   }
   if(!observer){
-   observer=new ResizeObserver(schedule);
+   observer=new ResizeObserver(()=>{measure=true;schedule()});
    grid.classList.add('windowed');
    grid.append(before,after);
    observer.observe(grid);
-   document.addEventListener('scroll',schedule,{capture:true,passive:true});
+   document.addEventListener('scroll',onScroll,{capture:true,passive:true});
    window.addEventListener('resize',schedule)
   }
   columns=0;
@@ -123,6 +126,8 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   }
   // CSS Grid stretches each row to its tallest card. Measure the first cell of
   // each row, including wrapped names, translations and shared-track covers.
+  if(!moved&&!measure)return;
+  measure=false;
   const prior=offsets[anchor];
   let dirty=false;
   for(let r=first;r<last;r++){
@@ -133,7 +138,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    if(reset&&heights[first])estimate=heights[first];
    sumHeights();spacers();
    const delta=offsets[anchor]-prior;
-   if(delta&&!reset&&top>=origin)root.scrollTop+=delta;
+   if(delta&&top>=origin)root.scrollTop+=delta;
    schedule()
   }
  }

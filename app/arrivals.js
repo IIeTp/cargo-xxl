@@ -149,7 +149,8 @@ function renderArrivals(){
  const list=$('arrivalList');
  const rows=receiptTab==='Waiting'?waiting:receiptTab==='Unknown'?[...unknownTracks].reverse():
   received.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
- arrivalGallery.clear();list.replaceChildren();
+ if(!rows.length||receiptTab==='Unknown')arrivalGallery.clear();
+ if(!arrivalGallery.mounted.size)list.replaceChildren();
  if(!rows.length){
   const text=receiptTab==='Unknown'?'Неизвестных треков нет':!total?'Нет посылок для проверки':
    receiptTab==='Waiting'?'Все посылки прибыли':'Пока нет отметок о прибытии';

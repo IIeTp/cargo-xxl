@@ -253,6 +253,7 @@ async function translateNewOrders(items){
     title:name!==original||/[А-Яа-яЁё]/.test(name)?name:result.title,
     variant:/[А-Яа-яЁё]/.test(sku)?sku:result.variant
    };
+   item.editedTitle=item.translation.title;
    showDraft(item);
    task.current++
   },size=>{task.size=size;importTotals()});

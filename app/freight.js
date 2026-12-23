@@ -329,6 +329,11 @@ function weightEditor(o){
  show();return f
 }
 let personGallery;
+$('personal').onclose=()=>{
+ if($('personal').open)return;
+ personGallery?.clear();personGallery=null;
+ $('savePerson').onclick=null
+};
 function personal(name,items,all=false){
  personGallery?.clear();
  if(!name||!items.length)return;
