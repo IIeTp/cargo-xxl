@@ -28,7 +28,7 @@
  #ordersPage .topline>div:first-child{grid-area:1/1;align-self:center}
  #ordersTitle{font-size:24px;letter-spacing:-.025em}
  #ordersPage .group{grid-area:1/1/2/-1;justify-self:end;align-self:center;gap:8px}
- #ordersPage .topline .group button{font-size:16px;padding:0 10px;border-radius:13px;gap:6px;min-width:44px;min-height:44px}
+ #ordersPage .topline .group button{flex:none;font-size:16px;padding:0 10px;border-radius:13px;gap:6px;min-width:44px;min-height:44px}
  #ordersPage .topline .group svg{display:block;width:20px;height:20px}
  #orderCount,#openPdf span,#pddOpen span span{display:none}
  #ordersPage .order-search{grid-area:2/1;height:46px;margin-top:6px}
@@ -124,7 +124,7 @@
    letter-spacing:-.01em
  }
  #rows .card-china span::after{content:" ·"}
- #rows .card-china[data-stage=waiting] span::after{content:none}
+ #rows .card-china:is([data-stage=waiting],[data-stage=completed]) span::after{content:none}
  #rows .card-china b{font-size:inherit;font-weight:540}
  /* Keep the 44 px tap target over the picture, with a one-line name. */
  #rows .card-china{grid-column:1/-1;min-height:42px;align-content:center}
@@ -166,5 +166,6 @@
  #rows .byn-unit{font-size:13px}
  #ordersPage #rows .delivery-icon svg{width:16px;height:16px}
  #rows .card>.tag{font-size:12px}
+ #ordersPage .topline .group button{font-size:15px;gap:4px;padding-inline:8px}
  #rows .card-content{padding-inline:8px}
 }

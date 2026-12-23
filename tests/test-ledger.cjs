@@ -225,6 +225,7 @@ async function check(engine){
   assert.equal(await el('sumBYN').innerText(),'12,01 BYN');
   const coverSize=async()=>a.locator('.photo').boundingBox();
   await p.setViewportSize({width:320,height:760});
+  assert.ok(await el('pddOpen').evaluate(button=>button.scrollWidth<=button.clientWidth));
   const compact=await coverSize();
   assert.ok(Math.abs(compact.width*4/3-compact.height)<1);
   assert.ok(compact.width>=150);
@@ -264,6 +265,7 @@ async function check(engine){
    assert.ok(name.x>=picture.x&&name.x+name.width<=picture.x+picture.width&&name.y+name.height<=picture.y+picture.height)
   }
   assert.equal((await coverSize()).height,compact.height);
+  assert.ok(await el('storeStatus').evaluate(node=>node.scrollWidth<=node.clientWidth));
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.GITHUB_EVENT_NAME==='pull_request')await p.screenshot({path:'/tmp/parcel-tour/owner-'+engine.name()+'.png'});
   assert.deepEqual(errors,[]);

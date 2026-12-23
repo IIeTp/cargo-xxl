@@ -77,9 +77,9 @@ function recipientPicker(label,current,onPick,names=recipientNames){
  const changed=name=>name===null?[]:batch.filter(o=>whoKey(o)!==name);
  function previewOwner(){
   const name=target(),count=changed(name).length;
-  accept.disabled=!count||busy;
+  accept.disabled=!count||busy||conflict;
   accept.textContent=count?(name?'Назначить':'Снять назначение')+' · '+count:'Назначить';
-  error.textContent=name!==null&&!count?'У выбранных покупок уже такое назначение.':''
+  error.textContent=conflict?'Данные изменились. Обнови страницу.':name!==null&&!count?'У выбранных покупок уже такое назначение.':''
  }
  function option(value,title,amount){
   const row=el('label','owner-row'),radio=el('input');
@@ -145,7 +145,7 @@ function recipientPicker(label,current,onPick,names=recipientNames){
    }
    recalculate();clearOrderSelection();refreshSavedState(result);
    closePanel(dialog);
-   notify((who?'Получатель · '+who:'Без получателя')+' · '+items.length)
+   notify((who?'Получатель назначен':'Назначение снято')+' · '+items.length)
   }catch(e){
    error.textContent=conflict?'Данные изменились. Обнови страницу.':
     e.message==='422'?'Проверь имя и доступность выбранных покупок.':'Нет подтверждения записи. Проверь подключение.';
