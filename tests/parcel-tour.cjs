@@ -99,7 +99,34 @@ async function capture(browser,width){
    await p.goBack();await p.locator('#orderView').waitFor({state:'hidden'})
   }
   for(const [id,key] of [['goBank','ledger'],['goPeople','people'],['goFreight','loads'],['loadRow-1','detail'],['collectParcels','picker']]){
-   await p.locator('#'+id).click();await shot(key)
+   await p.locator('#'+id).click();
+   if(key==='detail'){
+    // Baseline only: the inline action disclosure from the old design preview.
+    await p.evaluate(()=>{
+     const actions=document.getElementById('loadActions'),button=document.createElement('button');
+     button.textContent='Управление грузом';button.id='manageLoad';
+     button.style.cssText='display:flex;align-items:center;width:100%;font-size:16px;padding:12px 16px;margin-bottom:20px';
+     actions.before(button);actions.hidden=true;
+     button.onclick=()=>actions.hidden=!actions.hidden;
+     button.onkeydown=e=>{if(e.key==='Escape')actions.hidden=true}
+    });
+    await shot(key,3000);
+    const record=()=>p.evaluate(()=>{
+     const top=id=>document.getElementById(id).getBoundingClientRect().top;
+     return {time:performance.now(),scrollY,add:top('collectParcels'),items:top('loadParcels'),shifts:window.shifts.splice(0)}
+    });
+    const closed=await record();
+    await p.locator('#manageLoad').click();
+    await p.waitForTimeout(1000);
+    const opened=await record();
+    await shot('load-menu',300);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(900);
+    const returned=await record();
+    fs.writeFileSync(path.join(out,'load-menu-'+width+'.json'),JSON.stringify({closed,opened,returned}));
+    continue
+   }
+   await shot(key)
   }
   await p.locator('#cancelLoad').click();await p.locator('#goScan').click();
   await p.locator('#flowMode').click();await shot('arrivals');
