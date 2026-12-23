@@ -65,8 +65,18 @@ function playTone(kind){
   source.buffer=buffer;source.connect(output);output.connect(ctx.destination);
   const start=ctx.currentTime+.02;
   source.start(start);
-  currentCue={output,end:start+buffer.duration}
+  currentCue={output,end:start+buffer.duration};
+  return source
  }catch{soundUnavailable()}
+}
+// Do not mount product images or raise the system keyboard during playback.
+// Keep weighing available if the audio device stalls or stops reporting events.
+function waitForCue(source){
+ return new Promise(resolve=>{
+  const finish=()=>{clearTimeout(timer);source.onended=null;resolve()};
+  const timer=setTimeout(finish,Math.ceil(source.buffer.duration*1000)+120);
+  source.onended=finish
+ })
 }
 $('sound').onclick=()=>{
  soundOn=!soundOn;$('sound').setAttribute('aria-pressed',String(soundOn));
@@ -187,12 +197,32 @@ function scanFeedback(kind,title,code,detail=''){
  $('eventDetail').textContent=detail;$('eventDetail').hidden=!detail;
  $('retryArrival').hidden=kind!=='error'
 }
+// The server confirms each scan immediately. Only the two galleries behind
+// the camera can wait until it closes. Group changes by physical parcel.
+const changedTracks=new Set();
+let unknownChanged=false;
 function rememberArrival(key,r){
+ const received=arrivals.has(key);
  if(r)arrivals.set(key,r);else arrivals.delete(key);
  if(parcelStatuses.has(key))parcelStatuses.set(key,r?'arrived':'transit');
- for(const o of matches(key))showReceipt(o);
- if(orderView.open&&currentOrder&&parcelKey(currentOrder)===key)refreshDetailStatus(currentOrder);
- if($('orderSort').value==='arrival')$('orderSort').onchange();else update();
+ changedTracks.add(key);
+ if(!camera.open){flushScanLists();return}
+ if(flowMode&&r&&!received&&matches(key).some(o=>!delivered(o)&&billable(o))){
+  const bar=$('arrivalBar');
+  bar.value++;
+  $('arrivalCount').textContent='Прибыло '+bar.value+' из '+bar.max;
+  cameraTitle()
+ }
+}
+function flushScanLists(){
+ if(!changedTracks.size&&!unknownChanged)return;
+ if(changedTracks.size){
+  for(const key of changedTracks)for(const o of matches(key))showReceipt(o);
+  if(orderView.open&&currentOrder&&changedTracks.has(parcelKey(currentOrder)))refreshDetailStatus(currentOrder);
+  changedTracks.clear();
+  if($('orderSort').value==='arrival')$('orderSort').onchange();else update()
+ }
+ unknownChanged=false;
  renderArrivals()
 }
 function showReceipt(o){
@@ -233,16 +263,22 @@ async function recordScan(raw,undoId=0){
    rememberArrival(key,receipt)
   }else if(kind==='undone')rememberArrival(key,null);
   else if(kind==='missing'){
-   unknownTracks.set(key,(unknownTracks.get(key)||0)+1);renderArrivals()
+   unknownTracks.set(key,(unknownTracks.get(key)||0)+1);
+   if(camera.open)unknownChanged=true;else renderArrivals()
   }else if(kind!=='delivered')throw Error('status');
   if(token!==epoch)return;
   if(kind==='undone'){scanFeedback('notice','Отметка снята',key);return}
   const missing=kind==='missing',archived=kind==='delivered';
   const label=missing?'Трек не найден':archived?'Уже доставлена':kind==='repeat'?'Уже отмечена':'Посылка прибыла';
-  if(!continuous&&!missing)lookup(key,{scanned:true});
+  const weighLive=!continuous&&!missing&&camera.open;
+  if(!continuous&&!missing&&!weighLive)lookup(key,{scanned:true});
   if(!continuous&&missing)message('Трек не найден',key+' · Проверь номер или обнови покупки.');
   scanFeedback(kind,label,key,missing?'Проверь номер или обнови покупки.':detail);
-  playTone(archived?'repeat':kind)
+  const source=playTone(archived?'repeat':kind);
+  if(weighLive){
+   if(source&&audioContext.state==='running')await waitForCue(source);
+   if(token===epoch)lookup(key,{scanned:true})
+  }
  }catch(e){
   if(token!==epoch){notify('Не удалось подтвердить отметку · '+key);return}
   stop();

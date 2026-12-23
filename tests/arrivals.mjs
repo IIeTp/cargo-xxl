@@ -11,7 +11,7 @@ export async function checkArrivals(parseHTML,base,request,read){
   return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x96','-depth','8','rgba:-'],{input:png})
  };
  const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*96*4,255);
- let pixels=first,stops=0,tick,offline=false,now=1,busyUntil=0;
+ let pixels=first,stops=0,tick,timerId=0,offline=false,now=1,busyUntil=0;
  const overlap=[];
  const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){
   if(now<busyUntil)overlap.push(Math.round(1000*(busyUntil-now)));
@@ -21,8 +21,10 @@ export async function checkArrivals(parseHTML,base,request,read){
  document.createElement=tag=>tag==='canvas'?canvas:create(tag);
  const calls=[],cues=[];
  const capture=[];
+ let unsupported=false;
  const navigator={mediaDevices:{getUserMedia:async config=>{
   capture.push(config);
+  if(unsupported&&config.video.frameRate)throw new DOMException('Fixed camera rate','OverconstrainedError');
   return {getTracks:()=>[{stop(){stops++}}]}
  }}};
  const vid=$('video');
@@ -47,7 +49,8 @@ export async function checkArrivals(parseHTML,base,request,read){
   createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){}}}
  };
  const sandbox=vm.createContext({document,window,navigator,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,innerWidth:1000,
-  location:new URL(base+'/#arrivals'),setTimeout:(cb,ms)=>{tick=()=>{now+=ms/1000;return cb()};return 5},clearTimeout:()=>{tick=null},
+  location:new URL(base+'/#arrivals'),setTimeout:(cb,ms)=>{tick=()=>{now+=ms/1000;return cb()};return ++timerId},
+  clearTimeout:id=>{if(id===timerId)tick=null},
   fetch:(path,opts)=>{
    if(path==='/api/arrivals'){
     if(offline)throw Error('offline');
@@ -62,6 +65,15 @@ export async function checkArrivals(parseHTML,base,request,read){
   for(let i=0;i<n;i++){
    const run=tick;tick=null;assert.equal(typeof run,'function','camera must keep reading');await run()
   }
+ };
+ // The fake speaker never emits "ended". Advance the safety timeout while
+ // the scan is awaiting playback, before allowing another camera frame.
+ const weighFrame=async (data,close=false)=>{
+  const pending=frame(data);
+  for(let i=0;!tick&&i<200;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.ok(tick&&!$('weightSheet').open,'no weight form or keyboard while the cue plays');
+  if(close)$('closeCamera').onclick();
+  await tick();await pending
  };
  const before=await read();
  const pending=()=>[...$('rows').children].filter(r=>!r.hidden).length;
@@ -117,24 +129,27 @@ export async function checkArrivals(parseHTML,base,request,read){
  $('weighMode').onclick();$('track').value='YT000002';$('searchBox').onsubmit(event);
  assert.ok(!(await read()).arrivals.YT000002,'lookup only');
  pixels=second;
+ unsupported=true;
  await $('live').onclick();
+ assert.equal(capture.length,3,'retry a fixed-rate camera with soft constraints');
+ assert.equal(capture.at(-1).video.frameRate,undefined);
  // The manual lookup above is still playing when the camera opens.
- await frame(second,2);
+ await frame(second);await weighFrame(second);
  assert.equal(stops,1);assert.equal($('lens').hidden,false);
- assert.equal($('weightSheet').open||false,false,'no weight form or keyboard while the cue plays');
- await frame(second); // A missing audio ended event must not block weighing.
  assert.equal($('weightSheet').open,true);assert.equal($('cameraView').open,true);
  assert.equal(tick,null,'decoder must be paused during weighing');
  assert.equal($('result').querySelectorAll('.weigh').length,1);
  assert.equal($('eventKind').textContent,'Посылка прибыла');
  $('skipWeight').onclick();await frame(second,2);
  assert.equal($('weightSheet').open,false,'a held barcode cannot reopen weighing');
- await frame(blank,3);await frame(second,2);
- await frame(second);
+ await frame(blank,3);await frame(second);await weighFrame(second);
  assert.equal($('weightSheet').open,true);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(cues.at(-1),cues[1],'the weighing and continuous modes use the same repeat signal');
  assert.deepEqual(overlap,[],'resuming immediately after skipping weight must respect the cue');
+ $('skipWeight').onclick();
+ await frame(blank,3);await frame(second);await weighFrame(second,true);
+ assert.ok(!$('cameraView').open&&!$('weightSheet').open,'closing during playback must not reopen weighing');
  $('flowMode').onclick();$('sound').onclick();const n=cues.length;
  $('track').value='yt-000 001';await $('searchBox').onsubmit(event);
  assert.equal(cues.length,n);assert.equal($('eventKind').textContent,'Уже отмечена');
