@@ -8,9 +8,9 @@ export async function checkArrivals(parseHTML,base,request,read){
  const $=id=>document.getElementById(id);
  const image=code=>{
   const png=execFileSync('zint',['-b','CODE128','--quietzones','--scale=2','--notext','--filetype=PNG','--direct','-d',code]);
-  return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x264','-depth','8','rgba:-'],{input:png})
+  return execFileSync('magick',['png:-','-background','white','-gravity','center','-extent','800x96','-depth','8','rgba:-'],{input:png})
  };
- const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*264*4,255);
+ const first=image('YT000001'),second=image('YT000002'),missing=image('YT000003'),blank=Buffer.alloc(800*96*4,255);
  let pixels=first,stops=0,tick,offline=false,now=1,busyUntil=0;
  const overlap=[];
  const canvas={getContext:()=>({fillRect(){},drawImage(){},getImageData(){
@@ -20,10 +20,14 @@ export async function checkArrivals(parseHTML,base,request,read){
  const create=document.createElement.bind(document);
  document.createElement=tag=>tag==='canvas'?canvas:create(tag);
  const calls=[],cues=[];
- const navigator={mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){stops++}}]})}};
+ const capture=[];
+ const navigator={mediaDevices:{getUserMedia:async config=>{
+  capture.push(config);
+  return {getTracks:()=>[{stop(){stops++}}]}
+ }}};
  const vid=$('video');
  Object.defineProperties(vid,{videoWidth:{value:800},videoHeight:{value:600},clientWidth:{value:800},clientHeight:{value:600}});
- Object.defineProperties($('scanGuide'),{offsetWidth:{value:800},offsetHeight:{value:264}});
+ Object.defineProperties($('scanGuide'),{offsetWidth:{value:800},offsetHeight:{value:96}});
  for(const modal of [$('cameraView'),$('weightSheet')]){
   modal.showModal=()=>{modal.open=true};modal.close=()=>{modal.open=false}
  }
@@ -65,32 +69,41 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal(pending(),3);
  assert.equal($('weighPanel').hidden,true);
  assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
+ const hiddenList=$('arrivalList').firstElementChild;
+ assert.ok(hiddenList);
  await $('live').onclick();
  assert.equal(cues.length,0);
  await frame(first,5);
  assert.equal(calls.length,1);assert.equal(cues.length,1);
- assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ assert.equal($('cameraTitle').textContent,'Прибыло 1 из 2');
  assert.equal($('eventKind').textContent,'Посылка прибыла');
- assert.equal(pending(),1,'receiving the shared tracking number removes both purchases');
+ console.log('Live scan budget',JSON.stringify(capture[0]),'rebuilt list',hiddenList!==$('arrivalList').firstElementChild,'changed purchase filter',pending()!==3);
+ assert.ok(hiddenList===$('arrivalList').firstElementChild,'no card rebuild behind the live camera');
+ assert.equal(pending(),3,'reconcile hidden purchases when leaving the camera');
+ assert.equal(capture[0].audio,false);
+ const {width,height,frameRate}=capture[0].video;
+ assert.ok(width.ideal*height.ideal<=1280*720&&frameRate.max<=15,'limit requested live video bandwidth');
  assert.equal($('result').querySelector('.weigh'),null);
  await frame(blank,1);await frame(first,2);assert.equal(calls.length,1);
  await frame(blank,3);await frame(first,4);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(cues.length,2);assert.notEqual(cues[0],cues[1]);
- assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ assert.equal($('cameraTitle').textContent,'Прибыло 1 из 2');
  await frame(missing,5);
  assert.equal(cues.length,3);assert.equal(new Set(cues).size,3);
  assert.equal($('eventKind').textContent,'Трек не найден');
- assert.equal($('showUnknown').textContent,'Не найдены · 1');
  assert.equal(calls.length,2);
  await frame(second,2);
  assert.equal(cues[3],cues[0],'reuse the first cue when another parcel arrives');
- assert.equal($('arrivalCount').textContent,'Прибыло 2 из 2');
- assert.equal(pending(),0);
- assert.equal($('leftCount').textContent,'Всё на месте');
+ assert.equal($('cameraTitle').textContent,'Прибыло 2 из 2');
+ assert.ok(hiddenList===$('arrivalList').firstElementChild,'repeat and missing must not redraw the list');
  assert.deepEqual(overlap,[],'camera frame read during scanner cue (ms remaining)');
  assert.equal(stops,0);
  await $('live').onclick();assert.equal(stops,1);
+ assert.equal($('arrivalCount').textContent,'Прибыло 2 из 2');
+ assert.equal($('showUnknown').textContent,'Не найдены · 1');
+ assert.equal(pending(),0,'closing the camera applies both receipts, including the shared track');
+ assert.equal($('leftCount').textContent,'Всё на месте');
  const received=await read();
  assert.equal(received.version,before.version);
  assert.deepEqual(received.saved,before.saved);
@@ -108,6 +121,8 @@ export async function checkArrivals(parseHTML,base,request,read){
  // The manual lookup above is still playing when the camera opens.
  await frame(second,2);
  assert.equal(stops,1);assert.equal($('lens').hidden,false);
+ assert.equal($('weightSheet').open||false,false,'no weight form or keyboard while the cue plays');
+ await frame(second); // A missing audio ended event must not block weighing.
  assert.equal($('weightSheet').open,true);assert.equal($('cameraView').open,true);
  assert.equal(tick,null,'decoder must be paused during weighing');
  assert.equal($('result').querySelectorAll('.weigh').length,1);
@@ -115,6 +130,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  $('skipWeight').onclick();await frame(second,2);
  assert.equal($('weightSheet').open,false,'a held barcode cannot reopen weighing');
  await frame(blank,3);await frame(second,2);
+ await frame(second);
  assert.equal($('weightSheet').open,true);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(cues.at(-1),cues[1],'the weighing and continuous modes use the same repeat signal');

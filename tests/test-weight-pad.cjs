@@ -91,9 +91,19 @@ async function check(engine){
    const label=new Image();label.src=data;await label.decode();
    const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1600;
    const ctx=canvas.getContext('2d');
-   window.reads=0;
+   window.reads=0;window.largestRead=0;window.cueEvents=[];
+   const start=AudioBufferSourceNode.prototype.start;
+   AudioBufferSourceNode.prototype.start=function(...args){
+    window.cueEvents.push('start');
+    this.addEventListener('ended',()=>window.cueEvents.push('end'));
+    return start.apply(this,args)
+   };
+   const weight=document.getElementById('weightSheet');
+   new MutationObserver(()=>{if(weight.open)window.cueEvents.push('weight')})
+    .observe(weight,{attributes:true,attributeFilter:['open']});
    const getPixels=CanvasRenderingContext2D.prototype.getImageData;
    CanvasRenderingContext2D.prototype.getImageData=function(...args){
+    window.largestRead=Math.max(window.largestRead,args[2]*args[3]);
     window.reads++;return getPixels.apply(this,args)
    };
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
@@ -112,9 +122,12 @@ async function check(engine){
   assert.ok(await camera.isVisible());
   const frame=await camera.evaluate(e=>{
    const rect=e.querySelector('video').getBoundingClientRect();
-   return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,innerWidth,innerHeight}
+   return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,innerWidth,innerHeight,
+    pixels:window.largestRead,cues:window.cueEvents}
   });
   console.log('Live camera',engine.name(),frame);
+  assert.ok(frame.pixels>0&&frame.pixels<=100000,'bound live pixel readback for a portrait phone');
+  assert.deepEqual(frame.cues,['start','end','weight'],'play the cue before opening the keyboard');
   // The earlier gallery scan already weighed the first item. The next one must get focus.
   assert.ok(await first.evaluate(e=>e.readOnly&&e.value==='420'));
   assert.ok(await inputs.last().evaluate(e=>document.activeElement===e&&e.inputMode==='numeric'));
