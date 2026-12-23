@@ -42,6 +42,8 @@
  max-height:clamp(440px,65svh,840px);overflow:auto;padding:4px;scrollbar-width:thin
 }
 .parcel-info{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.parcel-caption{display:contents}
+.parcel-variant{display:none}
 #loadForm{display:grid;gap:14px}
 #loadPrompt{font-size:14px;overflow-wrap:anywhere}
 #loadError{color:var(--alert);font-size:13px}
@@ -120,8 +122,15 @@
  #loadParcels>.explain{grid-column:1/-1;margin-inline:var(--gutter)}
  #loadParcels:has(.load-parcel:nth-child(5)){padding:0;scrollbar-width:none}
  :is(#loadParcels,#pickParcels) .card-body{position:relative;padding:10px clamp(8px,2.8vw,11px) 12px;gap:8px}
+ :is(#loadParcels,#pickParcels) .parcel-caption{
+  display:block;font:545 17px/1.28 var(--font-ui);height:2lh;overflow:hidden
+ }
  :is(#loadParcels,#pickParcels) .parcel-info .item-name{
-  font:545 17px/1.28 var(--font-ui);letter-spacing:-.014em;text-wrap:pretty;min-height:2lh;margin:0
+  font:inherit;letter-spacing:-.014em;text-wrap:pretty;min-height:0;margin:0
+ }
+ :is(#loadParcels,#pickParcels) .parcel-variant{
+  display:block;font:450 15px/1.38 var(--font-ui);color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
  }
  :is(#loadParcels,#pickParcels) .parcel-info small{
   font-size:clamp(14px,4vw,15px);line-height:1.38;color:var(--muted);font-variant-numeric:proportional-nums

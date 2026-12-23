@@ -158,7 +158,10 @@ function parcelDescription(group){
  const names=[...new Set(group.map(x=>whoKey(x)||'Без получателя'))];
  const meta=el('small','',o.tracking||'№ '+o.id);
  meta.append(el('span','parcel-divider',' · '),el('span','parcel-owner',names.join(', ')));
- info.append(el('b','',group.map(x=>x.title).join(' · ')),meta);
+ const caption=el('span','parcel-caption');
+ caption.append(el('b','',group.map(x=>x.title).join(' · ')));
+ if(group.length===1)caption.append(el('span','parcel-variant',galleryCaption(o)));
+ info.append(caption,meta);
  return info
 }
 function renderDetail(l){
