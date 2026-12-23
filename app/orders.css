@@ -9,9 +9,9 @@
 .amount>div+div{padding-left:22px;border-left:1px solid var(--border)}
 .amount strong{display:block;font-size:21px;white-space:nowrap}
 .amount small{display:block;white-space:nowrap}
-/* The filter row follows the gallery columns on desktop. */
-:root{--order-gap:18px}
-.order-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--order-gap)}
+/* Four filters share the gallery gutter, independent of the product count. */
+:root{--gallery-gap:18px}
+.order-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gallery-gap)}
 .order-field,.order-search{position:relative;min-width:0;height:44px}
 .order-filters svg,.order-sort svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
 #ordersPage #orderSearch,#ordersPage .order-field :is(button,select){
@@ -82,31 +82,30 @@ button.tag:enabled::after{content:'';flex:none;width:6px;height:6px;border:solid
 #rows button.tag::before{content:'';position:absolute;inset:-8px 0;height:auto;width:auto;background:none;border-radius:0}
 .card-content{padding:17px 18px 9px;display:flex;flex-direction:column;flex:1}
 .caption-text,.card-meta{width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.product-gallery .card-name{font-size:18px;font-weight:640;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0}
+.product-gallery .card-name{font-size:var(--card-title);font-weight:600;line-height:1.24;letter-spacing:-.025em;text-align:left;border-radius:0}
 #rows:not(.selecting) .card-name:hover{color:var(--accent)}
-.card-meta{margin-top:4px;color:var(--muted);font-size:13px;line-height:1.4;-webkit-line-clamp:1;height:1lh}
-.card-china{display:flex;align-items:baseline;gap:6px;margin-top:8px;font-size:13px;line-height:18px;color:var(--muted)}
+.card-meta{margin-top:4px;color:var(--muted);font-size:var(--card-note);line-height:1.4;-webkit-line-clamp:1;height:1lh}
+.card-china{display:flex;align-items:baseline;gap:6px;margin-top:8px;font-size:var(--card-note);line-height:1.3;color:var(--muted)}
 .card-china span::after{content:" ·"}
 .card-china b{font-weight:600}
 :is(.card-china,#shopStatus)[data-stage=transit]{color:var(--pending)}
 :is(.card-china,#shopStatus)[data-stage=waiting]{color:var(--warning)}
 :is(.card-china,#shopStatus)[data-stage=signed]{color:var(--ok)}
 .card-china span{color:var(--muted)}
-.cardcost{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:12px 0 13px}
-.cardcost>*{min-width:0;white-space:nowrap}
-.cardcost>*:has(+[hidden]){grid-column:1/-1}
+/* Wrap whole prices onto another line before splitting a number from its unit. */
+.cardcost{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;margin:12px 0 13px}
+.cardcost>*{min-width:0;max-width:100%}
 .cardcost>.total-price{text-align:right}
-.cardcost strong,.cardcost small{display:block;overflow:hidden;text-overflow:ellipsis}
-.cardcost .large-price{font-size:clamp(12px,4.6cqw,14px)}
-.cardcost strong{line-height:24px;font-size:clamp(14px,6cqw,17px);font-weight:655;letter-spacing:-.025em}
-.cardcost .unknown{font-size:clamp(12px,4.6cqw,13px);color:var(--alert);font-weight:555}
-.cardcost small{font-size:12px;line-height:19px}
+.cardcost strong,.cardcost small{display:block;overflow-wrap:anywhere}
+.cardcost strong{line-height:1.28;font-size:var(--card-price);font-weight:655;letter-spacing:-.025em}
+.cardcost .unknown{font-size:var(--card-note);color:var(--alert);font-weight:555}
+.cardcost small{font-size:var(--card-note);line-height:1.38}
 .cardcost>.total-price strong{color:var(--accent)}
 .card-end{position:relative;display:flex;gap:5px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);height:54px;padding-top:5px;margin-top:auto}
 #rows .more{flex:none;color:var(--ink);font:22px/1 var(--font-ui);width:38px;height:38px;background:var(--soft);border-radius:50%}
 .card-end .recipient-picker{display:flex;align-items:center;width:auto;height:44px}
 .card-end .avatar{position:absolute;left:0;pointer-events:none}
-.card-end select{height:44px;border:0;background:transparent;padding:0 4px 0 38px;font-weight:555;font-size:14px}
+.card-end select{height:44px;border:0;background:transparent;padding:0 4px 0 38px;font-weight:555;font-size:var(--card-badge)}
 .card-end .recipient-entry{position:absolute;bottom:100%;left:0;width:100%;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow-pop)}
 .card-end .recipient-entry>*{flex:1 1 98px;min-width:0}
 #extraFilters,.gallery-name{display:contents}
@@ -167,23 +166,22 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 #detailContent{flex:none;padding:22px 24px 10px}
 .detail-info{display:grid;grid-template-columns:clamp(188px,29vh,236px) minmax(0,1fr);grid-template-rows:1fr auto;gap:12px 24px;align-items:center}
 #detailZoom{grid-row:1/3;align-self:start;border-radius:14px;cursor:zoom-in}
-#orderView,#itemEditor{font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+#itemEditor{font-size:var(--card-body);line-height:1.35;overflow-wrap:anywhere}
 :where(#orderView,#itemEditor) svg{flex:none;display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #detailZoom svg{display:none}
 .detail-parcel{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;min-width:0}
-#detailPrice{display:flex;align-items:baseline;gap:4px 13px;flex-wrap:wrap;color:var(--muted);font-size:18px;font-weight:500;line-height:1.2;font-variant-numeric:proportional-nums}
-#detailPrice strong{color:var(--accent);font-size:30px;font-weight:640}
-#detailPrice small{font-size:21px;color:inherit;font-weight:610;line-height:inherit}
-#detailPrice.unknown strong{color:var(--muted);font-size:17px;font-weight:550}
+#detailPrice{display:flex;align-items:baseline;gap:4px 13px;flex-wrap:wrap;color:var(--muted);font-weight:500;line-height:1.2;font-variant-numeric:proportional-nums}
+#detailPrice strong{color:var(--accent);font-weight:640}
+#detailPrice small{color:inherit;font-weight:610;line-height:inherit}
+#detailPrice.unknown strong{color:var(--muted);font-size:var(--card-body);font-weight:550}
 #detailPrice span{white-space:nowrap}
-#detailStatus{grid-column:2;min-height:42px;padding:8px 12px;border:0;border-radius:var(--radius-pill);background:var(--tone,var(--soft));font-size:15px;line-height:1.3;gap:6px}
-#detailHint{grid-column:1/-1;color:var(--warning);font-size:16px;font-weight:510}
+#detailStatus{grid-column:2;min-height:42px;padding:8px 12px;border:0;border-radius:var(--radius-pill);background:var(--tone,var(--soft));line-height:1.3;gap:6px}
+#detailHint{grid-column:1/-1;color:var(--warning);font-weight:510}
 #detailHint.final{color:var(--muted);display:flex;align-items:center;gap:10px;font-weight:450}
 #detailHint .plus{color:var(--muted);font-weight:400}
 #detailHint b{font-weight:590;color:var(--ink);display:inline-block}
 .detail-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px}
-#detailTitle{font-size:24px;line-height:1.24;font-weight:675;letter-spacing:-.02em;text-wrap:pretty}
-#detailVariant{grid-column:1;font-size:16px;line-height:1.4}
+#detailVariant{grid-column:1}
 .detail-tools{grid-area:1/2/3/3;display:flex;gap:8px;align-self:start}
 .detail-tools:has([hidden]+[hidden]),.detail-actions:has(#detailOwner:empty){display:none}
 .detail-tools button,#syncSingle,.detail-weight>span,.detail-china>span{display:grid;place-items:center;flex:none;border-radius:50%;padding:0}
@@ -211,7 +209,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .detail-china>span{color:var(--accent);background:var(--surface);border-radius:12px}
 #syncSingle{border:none;background:none;margin-left:auto}
 #shopStatus{display:block;line-height:1.35;font-weight:630;letter-spacing:-.012em}
-#detailTrack{color:var(--muted);font-size:15px;line-height:1.38;margin-top:3px}
+#detailTrack{color:var(--muted);font-size:var(--card-note);line-height:1.38;margin-top:3px}
 #detailTrack .openParcel,#numberCopy{font-weight:460;color:inherit;border:0;background:none;text-align:left;padding:0;min-height:0;position:relative;max-width:100%;overflow-wrap:anywhere}
 #detailTrack .openParcel::before,#numberCopy::before,#productLink::before{content:'';position:absolute;inset:-4px 0 -11px}
 #detailTrack .openParcel::before{inset:-24px 0 -10px}
@@ -313,7 +311,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .edit-actions button{min-height:49px;flex:1;border-radius:13px;font-size:17px;letter-spacing:-.005em}
 .edit-actions .main{flex:1.5}
 @media(max-width:1130px){
- :root{--order-gap:14px}
+ :root{--gallery-gap:14px}
  #ordersPage .topline{gap:16px}
  .amount{width:276px}
  #orderStatus button{font-size:13px;padding:0 9px;gap:5px}
@@ -345,16 +343,12 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 @container (max-width:259px){
  .card-content{padding:13px 13px 7px}
- .product-gallery .card-name{font-size:16px}
- .card-china{font-size:12px;gap:4px}
+ .card-china{gap:4px;flex-wrap:wrap}
  .card-meta{height:2lh;-webkit-line-clamp:2}
- .cardcost{grid-template-columns:1fr;margin:10px 0}
+ .cardcost{margin:10px 0}
  .cardcost>.total-price{text-align:left}
- .cardcost strong{font-size:16px;line-height:21px}
- .cardcost small{line-height:16px}
- .cardcost>:where(.total-price) strong{font-size:14px}
  #rows .more{background:none;width:28px;height:42px}
- .card-end select{font-size:13px;padding-left:31px}
+ .card-end select{padding-left:31px}
  .card-end .avatar{width:25px;height:25px;font-size:11px}
 }
 @container (max-width:190px){
@@ -363,16 +357,12 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  .card-china span::after{content:none}
 }
 @container (max-width:202px){
- .product-gallery .parcel-card .tag{font-size:10px;gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
+ .product-gallery .parcel-card .tag{gap:4px;top:13px;right:7px;padding:1px 6px;min-height:28px}
  .card-content{padding:11px 10px 5px}
- .product-gallery .card-name{font-size:14px;line-height:1.25}
- .card-meta{font-size:11px}
  .cardcost{margin:8px 0 10px}
- .cardcost strong{font-size:15px}
- .cardcost>:where(.total-price) strong{font-size:13px}
  .card-end{gap:2px;height:47px;padding-top:3px}
  #rows .more{width:18px}
- .card-end select{font-size:12px;padding:0 0 0 26px}
+ .card-end select{padding:0 0 0 26px}
  .card-end .avatar{width:22px;height:22px;font-size:10px}
 }
 @media(max-width:760px){
@@ -412,7 +402,6 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #detailZoom:enabled svg{display:block;position:absolute;bottom:14px;right:14px;width:38px;height:38px;padding:9px;color:white;background:#211c186e;border-radius:50%}
  .detail-parcel,.detail-product,.detail-china,#detailShipment,.detail-receipt,#detailFields,#shopFeedback,#detailStatusNote{flex:none;margin-inline:var(--edge)}
  .detail-parcel{order:-1;gap:8px;margin-top:18px}
- #detailPrice strong{font-size:33px}
  .detail-heading{margin-top:20px}
  .detail-actions{padding-block:17px}
  .detail-china{align-self:stretch;padding:15px 9px 15px 14px}
@@ -455,14 +444,11 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 @media(max-width:358px){
  .detail-parcel{column-gap:4px}
- #detailPrice{column-gap:8px;font-size:16px}
- #detailPrice strong{font-size:29px}
- #detailPrice small{font-size:18px}
+ #detailPrice{column-gap:8px}
  #detailStatus{padding-inline:9px}
  #detailHint.final{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:10px}
- #detailHint b{font-size:17px;display:block;margin-top:2px}
+ #detailHint b{display:block;margin-top:2px}
  .detail-heading{column-gap:6px;align-items:center}
- #detailTitle{font-size:22px}
  #detailVariant{grid-column:1/-1}
  .detail-tools{grid-row:1;gap:4px;align-self:center}
  #detailAvatar,.detail-china>span{display:none}

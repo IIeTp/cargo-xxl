@@ -72,7 +72,7 @@
 .receiving,.result{display:flex;flex-direction:column}
 .result{flex:1;overflow-wrap:anywhere;scroll-margin-block-start:12px}
 .result .parcel-card+.parcel-card{margin-top:20px}
-.result .parcel-header{flex-wrap:wrap;font-size:14px}
+.result .parcel-header{flex-wrap:wrap;font-size:var(--card-note)}
 .result .parcel-header strong{color:var(--accent)}
 .result .item-name{margin:0;min-height:auto}
 #weighPanel .parcel-card{width:min(100%,420px);align-self:center}

@@ -35,6 +35,16 @@ async function checkGallery(grid){
  assert.ok(result.edges<2&&Math.abs(result.gap-3)<1&&result.overflow<2,JSON.stringify(result));
  assert.ok(Math.abs(result.height-result.width*4/3)<1&&result.fit==='cover'&&result.ownerInside,JSON.stringify(result))
 }
+// Read rendered sizes after all media, container and page-specific rules are applied.
+async function checkType(card,fields){
+ const sizes=await card.evaluate((node,selectors)=>selectors.map(selector=>{
+  const field=node.querySelector(selector);
+  return field?parseFloat(getComputedStyle(field).fontSize):null
+ }),Object.keys(fields));
+ assert.deepEqual(sizes,Object.values(fields),JSON.stringify({fields,sizes}))
+}
+const productType={'.caption-text':20,'.card-meta':15,'.cardcost strong':19,'.goods-yuan':15};
+const parcelType={...productType,'.parcel-track':15};
 // Compare the measured layout, not just class names. Scrollbars can change viewport width.
 async function geometry(grid){
  return grid.locator('.parcel-card:visible').first().evaluate(card=>{
@@ -79,28 +89,35 @@ async function check(engine){
   const shot=async label=>{
    if(process.env.PICKER_SHOTS)await dialog.screenshot({path:path.join(process.env.PICKER_SHOTS,engine.name()+'-'+label+'.png')})
   };
-  const widths=[320,390,800,1024,1440],purchases=new Map();
+  const columns=new Map([[320,2],[390,2],[800,2],[1024,3],[1280,4],[1440,5],[1920,7],[2560,9]]);
+  const widths=[...columns.keys()],purchases=new Map();
   await page.goto(origin+'/#orders');
   await el('rows').locator('.card').first().waitFor();
   for(const width of widths){
    await page.setViewportSize({width,height:844});
    const shape=await geometry(el('rows'));
-   assert.equal(shape.columns,width<=800?2:width<=1130?3:4);
+   assert.equal(shape.columns,columns.get(width),JSON.stringify({width,shape}));
+   await checkType(el('rows').locator('.card').first(),productType);
+   if(width>600)assert.ok(shape.width>=246);
    purchases.set(width,shape)
   }
+  console.log('GRID',engine.name(),[...purchases].map(([width,s])=>width+'='+s.columns).join(' '));
   await el('goFreight').click();
   await el('loadRow-1').waitFor();
   for(const width of widths){
    await page.setViewportSize({width,height:844});
-   compareLayout(await geometry(el('currentList')),purchases.get(width),width)
+   compareLayout(await geometry(el('currentList')),purchases.get(width),width);
+   await checkType(el('loadRow-1'),{'.caption-text':20,'.card-meta':15,'.load-cost b':19})
   }
   await el('loadRow-1').click();
   const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
   assert.equal(await contents.locator('.load-parcel').count(),6);
   for(const width of widths){
    await page.setViewportSize({width,height:844});
-   compareLayout(await geometry(contents),purchases.get(width),width)
+   compareLayout(await geometry(contents),purchases.get(width),width);
+   await checkType(card,{...parcelType,'.item-foot':17})
   }
+  await page.setViewportSize({width:1440,height:940});
   assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
   assert.match(await contents.locator('.group-cover').locator('..').locator('.cardcost').textContent(),/36,32 BYN.*79,80 ¥/);
   const menu=el('loadMenu'),editor=el('deliveryDialog');
@@ -171,6 +188,7 @@ async function check(engine){
   await el('people').locator('.personRow').first().tap();
   const report=el('personView').locator('.product-gallery');
   await checkGallery(report);
+  await checkType(report.locator('.personalItem').first(),{...productType,'.recipient-weight':17});
   await report.locator('.personalItem').first().tap();
   await el('reportItem').waitFor();await page.goBack();
   await el('reportItem').waitFor({state:'hidden'});await el('personal').locator('.dismiss').click();
@@ -210,6 +228,7 @@ async function check(engine){
    });
    const size=await layout();
    if(width<=600)await checkGallery(el('pickParcels'));
+   await checkType(first,parcelType);
    await shot(String(width));
    assert.ok(size.top>=0&&size.bottom<=height&&size.overflow<=1&&size.scroll<=1&&size.visible>=70,JSON.stringify({width,size}));
    await query.fill('нет в списке');

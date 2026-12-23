@@ -29,6 +29,10 @@ function example(){
  }
  return state
 }
+async function checkDetailType(dialog,selectors){
+ const sizes=await dialog.evaluate((node,fields)=>fields.map(selector=>parseFloat(getComputedStyle(node.querySelector(selector)).fontSize)),selectors);
+ assert.deepEqual(sizes,[24,33,17,17])
+}
 async function checkRecipient(browser,engine){
  const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
  const errors=[],requests=[];
@@ -64,6 +68,7 @@ async function checkRecipient(browser,engine){
   await cards.first().locator('.recipient-title').tap();await dialog.waitFor();
   assert.equal(await dialog.locator('input,select,textarea').count(),0);
   assert.equal(await p.locator('#reportTitle').innerText(),'Лампа');
+  await checkDetailType(dialog,['#reportTitle','#reportPrice strong','#reportVariant','#reportWeight']);
   assert.equal(await p.locator('#reportWeight').innerText(),'420 г');
   const product=dialog.locator('#reportProductLink');
   assert.ok(await product.isVisible());
@@ -200,6 +205,7 @@ async function check(engine){
    if(process.env.LEDGER_SHOTS)await rows.first().screenshot({path:path.join(process.env.LEDGER_SHOTS,engine.name()+'-'+width+'.png')});
    await rows.nth(1).tap({position:{x:4,y:7}});await title('Кубик зелёный');
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'detail '+width);
+   if(width===390)await checkDetailType(dialog,['#detailTitle','#detailPrice strong','#detailVariant','#detailWeight']);
    assert.equal(await el('detailPrice').locator('strong').textContent(),'7,50 BYN');
    assert.equal(await el('detailPrice').locator('span').innerText(),'10,00 ¥');
    assert.ok(await el('detailPrice').isVisible());

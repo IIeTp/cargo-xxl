@@ -7,26 +7,25 @@
 .recipient-card{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .recipient-price{
  display:flex;align-items:center;gap:2px 5px;flex-wrap:wrap;line-height:1.28;
- font-size:19px;color:var(--accent);font-variant-numeric:proportional-nums
+ color:var(--accent);font-variant-numeric:proportional-nums
 }
 .recipient-price strong{font-weight:675;letter-spacing:0;white-space:nowrap}
-.recipient-price .byn-unit{font-size:15px;font-weight:650}
-.recipient-price .unknown{font-size:15px;color:var(--muted);font-weight:540}
-.recipient-yuan{font-size:15px;font-weight:500;white-space:nowrap;color:var(--muted);margin-left:auto}
+.recipient-price .byn-unit{font-weight:650}
+.recipient-price .unknown{font-size:var(--card-body);color:var(--muted);font-weight:540}
+.recipient-yuan{font-weight:500;white-space:nowrap;color:var(--muted);margin-left:auto}
 .recipient-price svg,#reportItem svg{
  display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;
  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
 }
 .recipient-weight,.recipient-note,.recipient-charge{
- display:block;font-size:15px;line-height:1.38;color:var(--muted);font-weight:450
+ display:block;font-size:var(--card-note);line-height:1.38;color:var(--muted);font-weight:450
 }
-.recipient-weight{margin-top:8px}
+.recipient-weight{margin-top:8px;font-size:var(--card-body)}
 .recipient-charge{margin-top:auto;padding:10px 0;border-top:1px solid var(--line)}
 .recipient-note{color:var(--warning)}
 #reportItem,#reportMagnified{padding:0;border:0;overflow:auto;overscroll-behavior:contain}
 #reportItem{
- width:min(840px,94vw);max-height:calc(100dvh - 26px);font:450 17px/1.38 var(--font-ui);
- overflow-wrap:anywhere;font-variant-numeric:proportional-nums;scrollbar-width:none
+ width:min(840px,94vw);max-height:calc(100dvh - 26px);font-weight:450;font-variant-numeric:proportional-nums;scrollbar-width:none
 }
 #reportItem::-webkit-scrollbar{display:none}
 #reportItem[open]{display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center}
@@ -49,22 +48,19 @@
 #reportPicture:disabled svg{display:none}
 .report-description{padding:22px 24px 24px 4px;min-width:0}
 .report-pricing{gap:8px;justify-content:space-between;flex-wrap:wrap}
-#reportPrice .recipient-price{font-size:32px;gap:2px 12px}
-#reportPrice .byn-unit{font-size:21px}
-#reportPrice .recipient-yuan{font-size:18px;margin:0}
-#reportPrice .unknown{font-size:18px}
+#reportPrice .recipient-price{gap:2px 12px}
+#reportPrice .recipient-yuan{margin:0}
 #reportPrice svg{display:none}
-#reportStatus{padding:8px 12px;border-radius:var(--radius-pill);background:var(--tone,var(--ok-soft));font-size:15px}
-#reportBreakdown{margin-top:5px;font-size:16px;color:var(--warning);font-weight:510}
+#reportStatus{padding:8px 12px;border-radius:var(--radius-pill);background:var(--tone,var(--ok-soft))}
+#reportBreakdown{margin-top:5px;color:var(--warning);font-weight:510}
 #reportBreakdown.final{display:flex;flex-wrap:wrap;gap:3px 9px;color:var(--muted);font-weight:450}
 #reportBreakdown b{color:var(--ink);font-weight:590;white-space:nowrap}
-#reportItem #reportTitle{margin:19px 0 0;font-size:24px;line-height:1.24;letter-spacing:-.02em;font-weight:675;text-wrap:pretty}
+#reportTitle{margin:19px 0 0}
 #reportVariant{color:var(--muted);margin-top:5px}
 .report-facts{margin-top:18px;padding-top:17px;border-top:1px solid var(--line);display:grid;grid-template-columns:1.15fr 1fr;gap:10px}
 .report-facts>div{gap:10px}
 #reportItem .report-facts svg{width:38px;height:38px;padding:9px;color:var(--accent);border-radius:50%;background:var(--tint)}
 .report-facts small,.report-facts strong{display:block;line-height:1.38}
-.report-facts small{font-size:15px}
 .report-facts strong{font-weight:610}
 #reportProductLink{
  display:flex;align-items:center;gap:6px;min-height:56px;margin-top:17px;border-top:1px solid var(--line);
@@ -104,17 +100,12 @@
  #reportPicture:disabled{height:clamp(136px,23dvh,188px);padding-top:38px}
  #reportImage img{object-fit:cover}
  .report-description{padding:18px clamp(14px,4.6vw,22px) calc(24px + env(safe-area-inset-bottom))}
- #reportPrice .recipient-price{font-size:33px}
 }
 @media(max-width:385px){
  #reportItem .report-facts svg{display:none}
- #reportPrice .recipient-price{font-size:29px;gap:2px 8px}
- #reportStatus{font-size:14px;padding:7px 10px}
- #reportBreakdown{font-size:15px}
+ #reportPrice .recipient-price{gap:2px 8px}
+ #reportStatus{padding:7px 10px}
 }
 @media(max-width:371px){
- .recipient-price{font-size:17px;gap:2px 3px}
- .recipient-price .byn-unit{font-size:13px}
  .recipient-price svg{width:16px;height:16px}
- .recipient-yuan,.recipient-weight,.recipient-variant{font-size:14px}
 }

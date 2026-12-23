@@ -1,5 +1,5 @@
 :root {
-  --page:1200px; --gutter:32px; --card:24px; --space:20px; --corners:var(--radius-box);
+  --gutter:32px; --card:24px; --space:20px; --corners:var(--radius-box);
   --header:76px;
   scrollbar-gutter:stable;
   scroll-padding-block-start:calc(var(--header) + 12px);
@@ -12,7 +12,7 @@
 body{margin:0;color:var(--ink);background:var(--paper);font:450 15px/1.45 var(--font-ui);font-variant-numeric:tabular-nums}
 p,h1,h2,form{margin:0}
 main{display:flex;flex-direction:column;min-block-size:100svh}
-.shell-inner,.view{width:min(var(--page),calc(100% - var(--gutter)*2));margin-inline:auto}
+.shell-inner,.view{width:calc(100% - var(--gutter)*2);margin-inline:auto}
 .view{padding-bottom:calc(var(--space) + env(safe-area-inset-bottom))}
 .shell{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--line)}
 .shell-inner{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:40px;align-items:center;min-height:var(--header)}
@@ -53,7 +53,7 @@ h1{font-size:32px;line-height:40px;letter-spacing:-.025em;font-weight:700}
 .topline p{margin-top:4px;font-size:14px;line-height:20px}
 h2{font-size:20px;line-height:26px;font-weight:650;letter-spacing:-.015em}
 .box>h2{margin-bottom:16px}
-.split{display:grid;grid-template-columns:minmax(0, .92fr) minmax(0, 1.08fr);gap:var(--space);align-items:start}
+.split{display:grid;grid-template-columns:minmax(0,min(540px,46%)) minmax(0,1fr);gap:var(--space);align-items:start}
 .box,dialog{min-width:0;background:var(--surface);border-radius:var(--corners);box-shadow:var(--shadow-card);border:1px solid var(--line);padding:var(--card);color:var(--ink)}
 .split>*,.query>*,.two>*,.view,.amountRow>*,.weights>*{min-width:0}
 .group,.query,.two{gap:8px}
