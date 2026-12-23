@@ -33,7 +33,7 @@ try{
  const initial=await read();headers['X-Cargo-Space']=initial.account.space;
  const rows=['YT000001','YT000001','YT000002'].map((tracking,i)=>({
   id:'260403-'+(10000000000000+i),tracking,title:'Товар '+i,who:'Анна',original:'商品',sku:'',qty:1,
-  stage:i===2?'transit':'waiting',cny:1300,carrier:'ZTO',date:'2026-04-03 14:29:00',path:'products/'+i+'.png',paid:true
+  stage:i===2?'transit':'waiting',goodsId:'12345678901234567',cny:1300,carrier:'ZTO',date:'2026-04-03 14:29:00',path:'products/'+i+'.png',paid:true
  }));
  async function post(url,data,method='POST'){
   const r=await request(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -168,6 +168,7 @@ try{
  assert.match(weighedPart.querySelector('.recipient-price').textContent,/6,25 BYN/);
  weighedPart.click();
  assert.ok($('reportItem').open);
+ assert.equal($('reportProductLink').getAttribute('href'),'https://mobile.yangkeduo.com/goods.html?goods_id=12345678901234567');
  assert.match($('reportBreakdown').textContent,/Товар 5,00 BYN.*Доставка 1,25 BYN/);
  $('leaveReportItem').click();
  assert.ok(!$('reportItem').open&&$('personal').open);

@@ -16,7 +16,7 @@ const items=names.map((title,i)=>{
  state.pdd[id]={stage:'signed'};
  state.ledger.push({id:i+1,date,posted:date,cny:-2350,byn:-1050,pdd:true,retail:true});
  state.bankLinks[id]={payment:i+1,kind:'exact',share:1050};
- return {title,photo,variant,cost:1050,cny:2350,qty:1,status:i?'transit':'arrived',grams:i?null:420,delivery:i?null:595}
+ return {title,photo,variant,goodsId:i?null:'900000000101',cost:1050,cny:2350,qty:1,status:i?'transit':'arrived',grams:i?null:420,delivery:i?null:595}
 });
 function art(n){
  // Opaque edges and a centred subject make gutters and cropping visible in phone captures.
