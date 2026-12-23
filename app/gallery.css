@@ -57,14 +57,25 @@
  #ordersPage .order-actions label{grid-column:1/-1;justify-self:start;margin:0;font-size:15px;gap:8px}
  #orderBatch{bottom:calc(var(--barH) + 10px)}
 
+ /* One phone gallery for purchases, recipient reports and shipment contents. */
+ #rows,.product-gallery{
+  margin-inline:calc(-1 * var(--gallery-inset,var(--gutter)));
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px
+ }
+ :is(#rows,.product-gallery) .parcel-card{
+  --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
+ }
+ :is(#rows,.product-gallery) .parcel-card>:is(.photo,.parcel-cover){
+  aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)
+ }
+ :is(#rows,.product-gallery) .parcel-card>:is(.photo,.parcel-cover)>img{object-fit:cover}
+ :is(#rows,#pickParcels) .parcel-card .check{width:48px;height:48px}
+ :is(#rows,#pickParcels) .parcel-card .check input::before{border-radius:8px;width:22px;height:22px}
+ #rows .card>.tag,.product-gallery .parcel-cover>.tag{
+  font-size:13px;top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2
+ }
+ #rows .card>.tag{max-width:calc(100% - 55px)}
  /* Photo, price, two text lines and the China status keep independent space. */
- #rows{margin-inline:calc(-1 * var(--gutter));grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px}
- #rows .parcel-card{border:0;box-shadow:0 1px 3px #442a1209}
- #rows .parcel-card>.photo{aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)}
- #rows .photo img{object-fit:cover}
- #rows .card .check{width:48px;height:48px}
- #rows .card .check input::before{border-radius:8px;width:22px;height:22px}
- #rows .card>.tag{font-size:13px;top:10px;right:9px;min-height:29px;padding:4px 8px;line-height:1.2;max-width:calc(100% - 55px)}
  #rows .card-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;align-items:start;padding:10px 11px 3px;position:relative}
  #rows .cardcost{grid-row:1;margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px}
  #rows .cardcost>div:first-child{display:contents}
@@ -132,13 +143,18 @@
   margin:0;padding:0;border:0;height:30px;max-width:calc(100% - 18px);width:max-content
  }
  #rows .card-end .avatar{display:none}
- #rows .card-end .recipient-picker{
+ #rows .card-end .recipient-picker,:is(#loadParcels,#pickParcels) .parcel-info .parcel-owner{
   display:flex;align-items:center;gap:7px;min-width:0;height:30px;min-height:0;
   background:#fffffff2;color:var(--ink);border-radius:16px;box-shadow:0 1px 5px #361f121f;
   padding:0 11px;font:580 14px/1.26 var(--font-ui)
  }
- #rows .card-end .recipient-picker::before{
-  content:attr(data-owner);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+ #rows .card-end .recipient-picker::before{content:attr(data-owner)}
+ #rows .card-end .recipient-picker::before,:is(#loadParcels,#pickParcels) .parcel-info .parcel-owner{
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+ }
+ :is(#loadParcels,#pickParcels) .parcel-info .parcel-owner{
+  display:block;position:absolute;bottom:calc(100% + 9px);left:9px;max-width:calc(100% - 18px);
+  line-height:30px;pointer-events:none
  }
  #rows .card-end .recipient-picker:has(select:enabled)::after{
   content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;

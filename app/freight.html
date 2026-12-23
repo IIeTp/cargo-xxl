@@ -30,7 +30,7 @@
   <div class="box load-content">
    <div class="group" id="loadActions"></div>
    <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels">Добавить посылки</button></div>
-   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid"></div>
+   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery"></div>
    <p class="dim" id="loadHistory" hidden></p>
   </div>
  <div class="split">
@@ -75,7 +75,7 @@
     <label><input id="pickAllParcels" type="checkbox" aria-controls="pickParcels"><span id="pickAllLabel">Выбрать все</span></label>
     <button type="button" id="clearParcelPicks" hidden>Снять выбор</button>
    </div>
-   <div id="pickParcels" class="parcel-grid gallery" role="group" aria-label="Посылки без груза"></div>
+   <div id="pickParcels" class="parcel-grid gallery product-gallery" role="group" aria-label="Посылки без груза"></div>
    <div id="pickEmpty" hidden>
     <strong role="status">Посылки не найдены</strong>
     <button type="button" class="link" id="resetParcelQuery">Сбросить поиск</button>
