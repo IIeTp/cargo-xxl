@@ -61,6 +61,31 @@ async function check(engine){
   await el('loadRow-1').click();
   const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
   assert.equal(await contents.locator('.load-parcel').count(),6);
+  const menu=el('loadMenu'),editor=el('deliveryDialog');
+  const positions=()=>page.evaluate(()=>['manageLoad','editShipment','collectParcels','loadParcels'].map(id=>{
+   const {x,y,width}=document.getElementById(id).getBoundingClientRect();
+   return {id,x,y,width}
+  }));
+  for(const width of [1440,390,320]){
+   await page.setViewportSize({width,height:width===320?568:844});
+   const before=await positions();
+   assert.ok(before[1].y<before[2].y&&before[2].y<before[3].y);
+   assert.equal(await el('loadDetail').locator('.topline button:visible').count(),2);
+   await el('manageLoad').click();await menu.waitFor();
+   assert.deepEqual(await positions(),before);
+   const actions=await el('loadActions').locator('button:visible').allTextContents();
+   assert.equal(new Set(actions).size,actions.length);
+   assert.ok(actions.includes('Покупки груза')&&actions.includes('Проверить прибытие'));
+   await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+   assert.deepEqual(await positions(),before);
+   await el('editShipment').click();await editor.waitFor();
+   assert.ok(await editor.evaluate(d=>d.scrollWidth<=d.clientWidth));
+   await el('gross').fill('400');await el('charge').fill('15,50');
+   assert.equal(await el('deliveryTotal').textContent(),'15,50 BYN');
+   await el('dismissDelivery').click();await editor.waitFor({state:'hidden'});
+   assert.equal(await el('shipmentCost').textContent(),'Указать');
+   assert.deepEqual(await positions(),before)
+  }
   for(const width of [320,390,430]){
    await page.setViewportSize({width,height:844});
    await checkGallery(contents)
@@ -126,7 +151,9 @@ async function check(engine){
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await el('collectParcels').click();assert.equal(await count(),0);
   await el('cancelLoad').click();
+  await el('manageLoad').click();
   await el('loadActions').getByText('Переименовать').click();
+  assert.ok(await menu.isHidden()&&await dialog.isVisible());
   assert.ok(await el('loadChoices').isHidden());assert.ok(await save.isEnabled());
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'89 parcels, 95 photos, full row, keyboard, touch, search, shared track, responsive dialog, cancel')
