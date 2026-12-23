@@ -104,7 +104,7 @@ async function capture(browser,width){
     await shot(key,3000);
     const record=()=>p.evaluate(()=>{
      const top=id=>document.getElementById(id).getBoundingClientRect().top;
-     return {time:performance.now(),scrollY,add:top('collectParcels'),items:top('loadParcels'),shifts:window.shifts.splice(0)}
+     return {time:performance.now(),scrollY:scrollY+document.getElementById('pageScroll').scrollTop,add:top('collectParcels'),items:top('loadParcels'),shifts:window.shifts.splice(0)}
     });
     const closed=await record();
     await p.locator('#manageLoad').click();
@@ -147,6 +147,7 @@ async function capture(browser,width){
 }
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
+ await require('./navigation-scroll.cjs')(out,art);
  execFileSync('python3',[path.resolve(__dirname,'../design/build.py')]);
  fs.cpSync(path.resolve(__dirname,'../build/design'),path.join(out,'design'),{recursive:true});
  await require('./design-gallery.cjs')(out);

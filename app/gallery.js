@@ -3,7 +3,7 @@
 function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  const mounted=new Map(),heading=grid.lastElementChild;
  let items=[],observer,frame,root,columns=0,width=0,gap=0,estimate=380;
- let measure=true,padding=0,starts=[],offsets=[],heights=[],first=0,last=0;
+ let measure=true,padding=0,starts=[],offsets=[],heights=[],first=0,last=0,visibleY=0;
  const space=()=>{
   const block=el('div','gallery-space');
   block.setAttribute('aria-hidden','true');
@@ -104,6 +104,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  }
  function layout(){
   if(!observer||!grid.isConnected||!grid.clientWidth)return;
+  const previousRoot=root;
   let count=columns,reset=false;
   if(measure||!columns||width!==grid.clientWidth){
    const css=getComputedStyle(grid),rowGap=parseFloat(css.rowGap)||0;
@@ -111,7 +112,10 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    reset=columns!==count||width!==grid.clientWidth||gap!==rowGap;
    width=grid.clientWidth;gap=rowGap;padding=parseFloat(css.paddingTop)||0;
    root=grid;
-   while(root!==document.body&&!/auto|scroll/.test(getComputedStyle(root).overflowY))root=root.parentElement;
+   while(root!==document.body&&!/auto|scroll/.test(getComputedStyle(root).overflowY)){
+    if(root===pageScroll&&root.clientHeight)break; // Temporarily locked under a modal.
+    root=root.parentElement
+   }
    if(root===document.body)root=document.scrollingElement
   }
   const page=root===document.scrollingElement;
@@ -119,7 +123,10 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   const origin=heading?heading.getBoundingClientRect().bottom+gap:
    grid.getBoundingClientRect().top+grid.clientTop+padding-grid.scrollTop;
   const scroll=root.scrollTop,previous=top-origin;
-  let y=previous;
+  // When a resize switches the scroll container, the browser has already
+  // reset its offset. Use the last visible row from the old layout.
+  const switched=columns&&previousRoot!==root;
+  let y=switched&&visibleY>0?visibleY:previous;
   if(reset){
    // Track a product across column changes, including rotation midway through a list.
    const preserve=columns&&y>0,old=preserve?lookup(offsets,y):0;
@@ -131,6 +138,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   const bottom=y+(page?window.innerHeight:root.clientHeight);
   const end=Math.min(starts.length-1,lookup(offsets,bottom)+3);
   const moved=start!==first||end!==last;
+  visibleY=y;
   if(!moved&&!measure)return;
   // Removing a focused field may synchronously clamp a nested scroll area.
   // Remember the edge before replacing any cards, even when heights match.
@@ -154,9 +162,10 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
    sumHeights();spacers();
    schedule()
   }
-  const delta=y-previous+offsets[anchor]-prior;
+  visibleY+=offsets[anchor]-prior;
+  const delta=visibleY-previous;
   if(atEnd&&(moved||dirty))root.scrollTop=root.scrollHeight;
-  else if(previous>=0&&(delta||moved&&scroll!==root.scrollTop))root.scrollTop=scroll+delta
+  else if((previous>=0||switched)&&(delta||moved&&scroll!==root.scrollTop))root.scrollTop=scroll+delta
  }
  function reveal(item){
   if(observer&&!mounted.has(item)){

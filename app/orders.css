@@ -1,4 +1,4 @@
-#ordersPage{min-height:calc(100svh - var(--header));padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+#ordersPage{min-height:calc(100svh - var(--header) - var(--barH,0px));padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 #ordersPage .topline{display:grid;grid-template-columns:1fr auto auto;gap:32px;align-items:center}
 @media(min-width:921px){
  #ordersPage .topline .group{display:grid;grid-template-columns:164px 190px}
@@ -351,7 +351,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
  #orderBatch small{margin-top:3px;line-height:1.3}
  .batch-tools{grid-column:1/-1;padding-left:4px}
  .batch-tools button{flex:1 1 auto;padding:5px 2px}
- main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(148px + var(--barH,0px) + env(safe-area-inset-bottom))}
+ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:calc(148px + var(--barH,var(--nav-inset)))}
 }
 @media(max-width:600px){
  /* One scroll surface for the entire sheet, including the photograph. */

@@ -1,4 +1,8 @@
 const $=id=>document.getElementById(id);
+// The phone layout scrolls the content row. On desktop it has no box.
+const pageScroll=$('pageScroll');
+const pageScroller=()=>pageScroll.clientHeight?pageScroll:window;
+const pageOffset=()=>pageScroller().scrollTop??window.scrollY??0;
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a};
 // The public product URL is independent of the order and the recipient link.
 function setProductLink(link,goodsId){

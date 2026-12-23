@@ -64,9 +64,9 @@ function showLoads(id=0,source=null){
  }
  const row=origin&&$('loadRow-'+origin.id);
  if(row){
-  window.scrollTo(0,(window.scrollY||0)+row.getBoundingClientRect().top-origin.top);
+  pageScroller().scrollTo(0,pageOffset()+row.getBoundingClientRect().top-origin.top);
   row.focus({preventScroll:true})
- }else window.scrollTo(0,0)
+ }else pageScroller().scrollTo(0,0)
 }
 $('backLoads').onclick=()=>showLoads();
 $('manageLoads').onclick=()=>{archive=false;showLoads()};
@@ -107,17 +107,18 @@ function fillLoadPhotos(photos){
  for(const o of members(Number(photos.dataset.load)).slice(0,4))photos.append(parcelImage(o))
 }
 function releaseLoadScroll(){
- if(window.scrollY>0)return;
+ if(pageOffset()>0)return;
  $('freightPage').style.minBlockSize='';
- window.removeEventListener('scroll',releaseLoadScroll)
+ document.removeEventListener('scroll',releaseLoadScroll,true)
 }
 function switchLoadList(delivered){
  // Let the card end at its last row. Keep only the existing page offset
  // when the shorter list would otherwise force the browser back to the top.
  const page=$('freightPage');
- if(window.scrollY>0){
-  page.style.minBlockSize=Math.ceil(window.innerHeight-page.getBoundingClientRect().top)+'px';
-  window.addEventListener('scroll',releaseLoadScroll,{passive:true})
+ if(pageOffset()>0){
+  const bottom=pageScroll.clientHeight?pageScroll.getBoundingClientRect().bottom:window.innerHeight;
+  page.style.minBlockSize=Math.ceil(bottom-page.getBoundingClientRect().top)+'px';
+  document.addEventListener('scroll',releaseLoadScroll,{capture:true,passive:true})
  }
  selectLoadList(delivered)
 }

@@ -4,11 +4,11 @@ const path=require('node:path');
 const origin='http://127.0.0.1:18770';
 const html=path.resolve(__dirname,'../public/index.html');
 const title=i=>'Товар '+String(i).padStart(4,'0');
-function fixture(){
+function fixture(count=1200){
  const state={version:1,orders:[],saved:{},loads:{1:{id:1,name:'Тест',status:'open',created:'2026-11-16 11:00:00'}},
   membership:{},recipients:['Тест','Илья','Анна','Мария','Ирина','Вера'],profiles:{'Ирина':'Ира'},payments:[],delivery:{},ledger:[],bankLinks:{}};
  for(let id=2;id<=72;id++)state.loads[id]={...state.loads[1],id,name:'Груз '+id};
- for(let i=0;i<1200;i++){
+ for(let i=0;i<count;i++){
   const id='261105-'+String(10000000000000+i);
   state.orders.push(['2026-11-16 11:00:00',id,title(i),'Вариант '+i,'商品','',1,3990,'ZTO','TRACK'+i,'sample/'+i+'.png']);
   state.saved[id]={who:'Тест',cost:1816,currency:'BYN'};
@@ -52,7 +52,11 @@ async function run(browser,width){
   assert.ok(counts[label]>0&&counts[label]<=40,JSON.stringify(counts))
  };
  const jump=async fraction=>{
-  await page.evaluate(f=>scrollTo(0,document.documentElement.scrollHeight*f),fraction);
+  await page.evaluate(f=>{
+   const frame=document.getElementById('pageScroll');
+   const root=frame.clientHeight?frame:document.scrollingElement;
+   root.scrollTop=root.scrollHeight*f
+  },fraction);
   await settle()
  };
  const check=box=>box.locator('.check input');
@@ -120,7 +124,9 @@ async function run(browser,width){
  assert.ok(navigation.lastBottom<=navigation.barTop+1,JSON.stringify(navigation));
  await el('clearOrders').click();
  await card(1199).locator('.photo').scrollIntoViewIfNeeded();
- const y=await page.evaluate(()=>scrollY);
+ const position=()=>page.evaluate(()=>document.getElementById('pageScroll').scrollTop+scrollY);
+ const y=await position();
+ assert.ok(y>0);
  await card(1199).locator('.photo').click();
  await el('orderView').waitFor();
  // A nested assignment must return to the same product and survive virtual unmount.
@@ -140,7 +146,7 @@ async function run(browser,width){
  assert.equal(await el('detailOwner').locator('.owner-name').textContent(),'Ирина');
  assert.equal(await el('detailTitle').textContent(),title(0));
  await page.goBack();await el('orderView').waitFor({state:'hidden'});await settle();
- assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<3,'return to list position');
+ assert.ok(Math.abs(await position()-y)<3,'return to list position');
  await el('goFreight').click();
  const overview=el('currentList').locator('.load-row');
  await overview.first().waitFor();await measure('overview',overview);
@@ -220,3 +226,4 @@ async function run(browser,width){
 module.exports=async browser=>{
  for(const width of [390,1440])await run(browser,width)
 };
+module.exports.fixture=fixture;

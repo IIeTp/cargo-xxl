@@ -56,13 +56,13 @@ function setupOrderFilters(){
   point(select.selectedIndex,keyboard);
   list.focus({preventScroll:true});
   window.addEventListener('resize',place);
-  window.addEventListener('scroll',place)
+  for(const port of [window,pageScroll])port.addEventListener('scroll',place)
  }
  list.addEventListener('beforetoggle',e=>{
   if(e.newState!=='closed')return;
   button.setAttribute('aria-expanded','false');
   window.removeEventListener('resize',place);
-  window.removeEventListener('scroll',place);
+  for(const port of [window,pageScroll])port.removeEventListener('scroll',place);
   owner=null
  });
  list.onkeydown=e=>{
