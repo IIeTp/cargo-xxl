@@ -325,9 +325,9 @@ function personal(name,items,all=false){
   status:parcelState(o)==='archived'?'delivered':parcelState(o),
   grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId
  }));
- view.append(gallery);
- personGallery=createGallery(gallery,(_,index)=>recipientCard(cards,index,'personalItem'));
- personGallery.set(cards);
+ const tools=el('div');tools.id='personalFilters';
+ view.append(tools,gallery);
+ personGallery=reportGallery(tools,gallery,cards,'personalItem');
  const account=all?balanceFor(name):balanceFor(name,items,[]);
  const total=el('div','personTotal');
  const shipping=account.charged&&account.missingDelivery===account.charged?null:account.shipping;
@@ -338,6 +338,7 @@ function personal(name,items,all=false){
  $('savePerson').onclick=()=>{
   // Standalone downloads contain static product details and no live controls.
   const snapshot=view.cloneNode(true),flat=snapshot.querySelector('.parcel-grid');
+  snapshot.querySelector('.list-filters').remove();
   flat.replaceChildren();flat.classList.remove('windowed');
   for(const o of items){
    const card=el('article','personalItem parcel-card'),t=parcelText(o.title,o.caption);

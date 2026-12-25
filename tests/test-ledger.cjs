@@ -100,6 +100,16 @@ async function checkRecipient(browser,engine){
   await p.locator('#reportPicture').tap();await zoom.waitFor();
   await p.locator('#closeReportPhoto').tap();await zoom.waitFor({state:'hidden'});
   await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await p.locator('#myToggle').tap();await p.locator('#myWeightButton').tap();
+  await p.locator('#orderOptions [data-value="unknown"]').tap();
+  assert.equal(await cards.count(),1);
+  assert.match(await p.locator('#myBalance').innerText(),/13,00 BYN/);
+  await cards.first().tap();await dialog.waitFor();
+  assert.equal(await p.locator('#reportTitle').innerText(),'Чашки');
+  assert.equal(await p.locator('#reportStep').innerText(),'1 из 1');
+  await p.locator('#leaveReportItem').tap();await dialog.waitFor({state:'hidden'});
+  await p.locator('#myResetFilters').tap();
+  assert.equal(await cards.count(),3);
   assert.deepEqual(requests,['/api/report']);
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
@@ -145,6 +155,14 @@ async function check(engine){
   const title=async text=>{await dialog.waitFor();assert.equal(await el('detailTitle').textContent(),text)};
   await p.goto(origin+'/#statement');
   await rows.first().waitFor();
+  assert.equal(await rows.count(),22);
+  await el('ledgerPersonButton').click();
+  await p.locator('#orderOptions [data-value="Тест А"]').click();
+  assert.equal(await rows.count(),2,'keep both shares even when only one recipient matches');
+  await el('ledgerChinaButton').click();
+  await p.locator('#orderOptions [data-value="pending"]').click();
+  assert.equal(await rows.count(),0);
+  await el('ledgerResetFilters').click();
   assert.equal(await rows.count(),22);
   assert.match(await p.locator('.ledger-batch').innerText(),/9,01 BYN · 20,00 ¥/);
   assert.equal(await rows.first().locator('.ledger-amount b').innerText(),'−4,51 BYN');

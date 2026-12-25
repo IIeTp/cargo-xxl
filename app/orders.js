@@ -298,6 +298,7 @@ function orderCard(o){
 }
 let orderedItems=orders;
 const noWho='\u0001';
+let personChoices=[];
 function refreshOrderPeople(){
  const names=[...recipientNames].sort((a,b)=>a.localeCompare(b,'ru'));
  const key=JSON.stringify(names);
@@ -305,11 +306,8 @@ function refreshOrderPeople(){
  namesKey=key;
  if(filterWho!==noWho&&!recipientNames.has(filterWho))filterWho='';
  const select=$('orderPerson');
- select.replaceChildren();
- for(const name of ['',noWho,...names]){
-  const option=el('option','',name===noWho?'Без получателя':name||'Все получатели');
-  option.value=name;select.append(option);if(name===filterWho)option.selected=true
- }
+ personChoices=[['','Все получатели'],[noWho,'Без получателя'],...names.map(name=>[name,name])];
+ select.replaceChildren(...personChoices.map(([value,label])=>optionFor(value,label,filterWho)))
 }
 function orderSearchText(o){
  return [o.title,o.original,o.variant,o.sku,o.id,o.tracking].join(' ').toLocaleLowerCase('ru')
@@ -324,12 +322,39 @@ function matchesChina(o,stage){
  if(stage==='pending')return (o.stage==='waiting'||o.stage==='transit')&&activeParcel(o)&&!arrivedOrder(o);
  return (o.stage||'unknown')===stage
 }
+function optionPairs(select){
+ return Array.from(select.options,o=>[o.value,o.textContent])
+}
+const personField=['person','Получатель',()=>personChoices,'orderPerson'];
+const chinaField=['china','Доставка по Китаю',optionPairs(chinaFilter),'chinaFilter'];
+const loadField=['load','Сборный груз',()=>loadChoices];
+const statusField=['status','Статус покупки',[
+ ['allOrders','Все покупки'],['onTheWay','В пути'],['receivedOrders','Прибыли'],['missingOnly','Без цены'],
+ ['unweighed','Без веса'],['weighed','Взвешены']
+]];
+const productSort=optionPairs($('orderSort'));
+function matchesOrder(o,{person,china,load,status}){
+ if(person&&(o.amount===null||whoKey(o)!==(person===noWho?'':person)))return false;
+ if(china&&!matchesChina(o,china)||load&&!matchesScope(o,load))return false;
+ if(status==='weighed'||status==='unweighed')return !!weightOf(o)===(status==='weighed');
+ return !status||orderFilters[status](o)
+}
+function matchesGroup(items,filters,...labels){
+ // The same item must satisfy all conditions. A hit keeps the whole parcel.
+ const {query}=filters;
+ const groupHit=filterText(query,...labels);
+ if(groupHit&&!filters.person&&(!filters.china||filters.china==='all')&&(!filters.load||filters.load==='all')&&(!filters.status||filters.status==='allOrders'))return true;
+ return items.some(o=>matchesOrder(o,filters)&&(groupHit||filterText(query,orderSearchText(o),whoKey(o)||'Без получателя',o.carrier)))
+}
+function sortProducts(rows,key,items){
+ if(key==='arrival')return rows.sort((a,b)=>Number(items(b).some(arrivedOrder))-Number(items(a).some(arrivedOrder)));
+ return sortByAmount(rows,key,row=>items(row).reduce((sum,o)=>sum+o.amount,0))
+}
 function filterOrders(){
- const stage=chinaFilter.value;
+ const filters={china:chinaFilter.value,person:filterWho,load:scope};
  const search=$('orderSearch').value.trim().toLocaleLowerCase('ru');
  return orderedItems.filter(o=>{
-  if(!matchesScope(o)||!matchesChina(o,stage))return false;
-  if(filterWho&&(o.amount===null||whoKey(o)!==(filterWho===noWho?'':filterWho)))return false;
+  if(!matchesOrder(o,filters))return false;
   return !search||orderSearchText(o).includes(search)
  })
 }
@@ -382,15 +407,8 @@ const orderFilters={
 for(const id of Object.keys(orderFilters))$(id).onclick=()=>{orderStatus=orderStatus===id?'allOrders':id;update()};
 function sortOrders(sort){
  const ranked=[...orders];
- if(sort==='price'||sort==='low'){
-  const direction=sort==='price'?-1:1;
-  ranked.sort((a,b)=>{
-   if(a.amount===null||b.amount===null)return Number(a.amount===null)-Number(b.amount===null);
-   return direction*(a.amount-b.amount)
-  })
- }
  if(sort==='arrival')ranked.sort((a,b)=>Number(arrivedOrder(b))-Number(arrivedOrder(a)));
- return ranked
+ return sortByAmount(ranked,sort,o=>o.amount)
 }
 function update(){
  refreshOrderFilters();

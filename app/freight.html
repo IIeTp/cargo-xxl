@@ -4,7 +4,8 @@
    <div><h1 id="freightTitle">Сборные грузы</h1><p class="dim" id="loadSummary"></p></div>
    <div class="group"><button id="uploadBill"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Загрузить накладную</button><button class="main" id="newLoad"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Новый груз</button></div>
   </div>
-  <div class="load-board">
+  <div id="loadsFilters"></div>
+   <div class="load-board">
    <div class="load-tools">
     <div class="tabs group" role="group" aria-label="Статус груза">
      <button id="currentLoads" aria-controls="currentList" aria-pressed="true">Текущие <span></span></button>
@@ -70,7 +71,8 @@
   <div class="box load-content" id="billSummary" hidden></div>
   <div class="load-content">
    <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels" aria-label="Добавить посылки">Добавить<span> посылки</span></button></div>
-   <p class="dim" id="loadStats"></p><div id="loadParcels" class="parcel-grid product-gallery gallery"></div>
+   <p class="dim" id="loadStats"></p><div id="contentsFilters"></div>
+   <div id="loadParcels" class="parcel-grid product-gallery gallery"></div>
    <p class="dim" id="loadHistory" hidden></p>
   </div>
   <section id="loadBatch" aria-label="Выбранные посылки" hidden>
@@ -96,10 +98,7 @@
   <div id="loadDestination"><label for="loadTarget">Куда перенести</label><select id="loadTarget"></select></div>
   <div id="loadNameField"><label for="loadName">Название груза</label><input id="loadName" autocomplete="off" maxlength="64" placeholder="Например, Гуанчжоу · 12 ноября"></div>
   <div id="loadChoices" hidden>
-   <div class="pick-search">
-    <svg aria-hidden="true" class="section-icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 5 5"/></svg>
-    <input type="search" id="parcelQuery" aria-label="Поиск свободных посылок" placeholder="Товар, трек, получатель" enterkeyhint="search" autocomplete="off">
-   </div>
+   <div id="freeParcelFilters"><input type="search" id="parcelQuery" aria-label="Поиск свободных посылок" placeholder="Товар, трек, получатель" enterkeyhint="search" autocomplete="off"></div>
    <div class="pick-tools">
     <label><input id="pickAllParcels" type="checkbox" aria-controls="pickParcels"><span id="pickAllLabel">Выбрать все</span></label>
     <button type="button" id="clearParcelPicks" hidden>Снять выбор</button>

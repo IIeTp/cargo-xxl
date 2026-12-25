@@ -132,6 +132,10 @@ function overview(){
 function receiptTime(r){
  return new Date(r.stamp.replace(' ','T')+'Z').toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
 }
+const arrivalFilters=listFilters('arrival',renderArrivals,{
+ fields:[personField,chinaField,loadField],
+ sort:[['default','По порядку'],...productSort.slice(1,3)]
+});
 function renderArrivals(){
  if(!flowMode)return;
  const {grouped,received,waiting}=overview(),total=grouped.length,got=received.length;
@@ -142,17 +146,24 @@ function renderArrivals(){
  $('arrivalBar').max=total||1;$('arrivalBar').value=got;
  $('arrivalNote').textContent=receiptTab==='Unknown'?'Эти треки не засчитаны. Список хранится до обновления страницы.':
   noCode?'Без трека · '+noCode+'. Обнови данные из Pinduoduo, чтобы их отсканировать.':'Один трек считается одной посылкой.';
+ // The scanner and progress above always use every parcel, even with a filter.
+ const filters=arrivalFilters.read();
+ const pending=waiting.filter(row=>matchesGroup(row,filters));
+ const arrived=received.filter(row=>matchesGroup(row,filters));
+ const unknown=[...unknownTracks].reverse().filter(([code])=>filterText(filters.query,code));
  for(const [i,name] of receiptTabs.entries()){
   const b=$('show'+name);b.setAttribute('aria-pressed',String(receiptTab===name));
-  b.textContent=['Ожидаются','Прибыли','Не найдены'][i]+' · '+[waiting.length,got,unknownTracks.size][i]
+  b.textContent=['Ожидаются','Прибыли','Не найдены'][i]+' · '+[pending.length,arrived.length,unknown.length][i]
  }
  const list=$('arrivalList');
- const rows=receiptTab==='Waiting'?waiting:receiptTab==='Unknown'?[...unknownTracks].reverse():
-  received.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
+ const rows=receiptTab==='Waiting'?pending:receiptTab==='Unknown'?unknown:
+  arrived.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
+ if(receiptTab!=='Unknown')sortProducts(rows,filters.sort,items=>items);
  if(!rows.length||receiptTab==='Unknown'){arrivalGallery.clear();list.replaceChildren()}
  else if(list.querySelector('.arrival-item,.empty'))list.replaceChildren();
  if(!rows.length){
-  const text=receiptTab==='Unknown'?'Неизвестных треков нет':!total?'Нет посылок для проверки':
+  const sourceSize={Waiting:waiting.length,Received:got,Unknown:unknownTracks.size}[receiptTab];
+  const text=sourceSize?'Посылки не найдены. Измени условия поиска или сбрось фильтры.':receiptTab==='Unknown'?'Неизвестных треков нет':!total?'Нет посылок для проверки':
    receiptTab==='Waiting'?'Все посылки прибыли':'Пока нет отметок о прибытии';
   list.append(el('div','empty',text));return
  }

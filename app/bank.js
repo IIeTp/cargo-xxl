@@ -49,17 +49,19 @@ function preview(){
   editing.length?'Сохранение заменит существующие списания ('+editing.length+').':'';
  $('commit').textContent=editing.length?'Заменить списание':'Сохранить списание'
 }
+const manualFilters=listFilters('manual',filterChoices,{fields:[personField,chinaField,loadField],sort:productSort});
 function filterChoices(){
- const query=$('pickSearch').value.trim().toLocaleLowerCase('ru');
+ const filters=manualFilters.read(),{query}=filters;
  const amount=cents(query.replace(/^[¥￥]|[¥￥]$/gu,''));
  const counts={pickAll:0,pickMissing:0,pickPaid:0};
  for(const entry of pickRows){
   const {search,status,cny}=entry;
-  const found=amount===cny||!!statementPayment&&amount===withPaymentFee(cny)||search.includes(query);
+  const found=matchesOrder(entry.o,filters)&&(amount===cny||!!statementPayment&&amount===withPaymentFee(cny)||search.includes(query));
   if(found){counts.pickAll++;counts[status]++}
   entry.visible=found&&(pickFilter==='pickAll'||pickFilter===status)
  }
- paymentGallery.set(pickRows,pickRows.filter(entry=>entry.visible));
+ const ordered=sortProducts([...pickRows],filters.sort,entry=>[entry.o]);
+ paymentGallery.set(ordered,ordered.filter(entry=>entry.visible));
  for(const [id,n] of Object.entries(counts)){
   $(id).setAttribute('aria-pressed',String(id===pickFilter));
   $(id).querySelector('span').textContent=n
@@ -67,7 +69,7 @@ function filterChoices(){
  $('noPicks').hidden=counts[pickFilter]>0;
  if(!counts[pickFilter]){
   $('noPicks').querySelector('strong').textContent=!pickRows.length?'Нет заказов для списания':
-   query?'По этому запросу заказов нет':pickFilter==='pickMissing'?'Все списания учтены':'Пока нет списаний';
+   query||filters.filtered?'По этому запросу заказов нет':pickFilter==='pickMissing'?'Все списания учтены':'Пока нет списаний';
   $('pickReset').textContent=pickRows.length?'Сбросить фильтры':'К покупкам'
  }
  preview()
@@ -95,7 +97,7 @@ function drawChoices(){
  filterChoices()
 }
 function resetPickFilters(){
- pickFilter='pickAll';$('pickSearch').value=''
+ pickFilter='pickAll';manualFilters.clear()
 }
 function startPayment(cost,source=null){
  showManualPayment();chosen.clear();resetPickFilters();
@@ -119,7 +121,6 @@ function beginPayment(o){
 for(const btn of $('pickStatus').querySelectorAll('button')){
  btn.onclick=()=>{pickFilter=btn.id;filterChoices()}
 }
-$('pickSearch').oninput=filterChoices;
 $('pickReset').onclick=()=>{
  if(!pickRows.length){switchPage('Orders');return}
  resetPickFilters();filterChoices();$('pickSearch').focus()
