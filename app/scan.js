@@ -224,8 +224,24 @@ async function scanPhoto(url){
  }catch{if(ticket===epoch)$('scanHint').textContent='Фото не открылось. Попробуй JPEG или PNG.'}
  finally{if(url.startsWith('blob:'))URL.revokeObjectURL(url)}
 }
-$('choose').onclick=()=>{if(scanningReceipt)return;prepareSound();stop();$('gallery').click()};
-$('gallery').onchange=e=>{const f=e.target.files[0];if(f)scanPhoto(URL.createObjectURL(f));e.target.value=''};
+const gallery=$('gallery');
+$('choose').onclick=()=>{
+ if(scanningReceipt)return;
+ prepareSound();
+ // Firefox for Android adds a camera intent for every image/ MIME filter,
+ // even without capture. Extension filters use its saved-file path instead.
+ if(/Android.*Firefox\//i.test(navigator.userAgent)){
+  gallery.setAttribute('accept','.jpg,.jpeg,.jfif,.png,.webp,.avif,.heic,.heif,.gif,.bmp')
+ }
+ gallery.click()
+};
+// Leave the current scan intact on cancel or an empty change. Only scanPhoto
+// resets it, once an actual file has been selected.
+gallery.onchange=()=>{
+ const file=gallery.files[0];
+ gallery.value='';
+ if(file&&!scanningReceipt)scanPhoto(URL.createObjectURL(file))
+};
 $('take').onclick=()=>openCamera('photo');
 $('live').onclick=()=>openCamera('live');
 shutter.onclick=()=>{

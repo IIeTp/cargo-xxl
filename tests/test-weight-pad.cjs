@@ -8,7 +8,8 @@ const label=execFileSync('zint',['-b','CODE128','--quietzones','--scale=2','--no
 async function check(engine){
  const browser=await engine.launch();
  try{
-  const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,
+   userAgent:engine===firefox?'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0':undefined});
   p.setDefaultTimeout(5000);
   const errors=[],writes=[];
   let rejectNext=false;
@@ -175,9 +176,32 @@ async function check(engine){
   await take.tap();await p.locator('#scanHint').filter({hasText:/Разреши доступ/}).waitFor();
   assert.equal(await camera.isVisible(),false);
   assert.equal(pickers.length,0,'photo mode never opens the file picker');
-  const [picker]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#choose').tap()]);
-  assert.equal(await picker.element().getAttribute('id'),'gallery');
+  await p.evaluate(()=>{
+   window.cameraRequests=0;
+   navigator.mediaDevices.getUserMedia=async()=>{window.cameraRequests++;throw new Error('No camera on cancel')}
+  });
+  const choose=async()=>{
+   const [picker]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#choose').tap()]);
+   assert.equal(await picker.element().getAttribute('id'),'gallery');
+   return picker
+  };
+  await p.locator('#track').fill('TEST123');
+  const picker=await choose();
+  const accept=await picker.element().getAttribute('accept');
+  if(engine===firefox)assert.ok(accept.split(',').every(type=>type.startsWith('.')));
+  else assert.equal(accept,'image/*');
+  await p.locator('#gallery').dispatchEvent('cancel',{bubbles:true});
   await picker.setFiles([]);
+  assert.equal(await p.evaluate(()=>window.cameraRequests),0);
+  assert.equal(await camera.isVisible(),false);
+  assert.equal(pickers.length,1);
+  assert.equal(await p.locator('#track').inputValue(),'TEST123');
+  await (await choose()).setFiles({name:'label.png',mimeType:'image/png',buffer:label});
+  await first.waitFor();
+  assert.equal(await p.locator('#track').inputValue(),track);
+  assert.equal(pickers.length,2);
+  assert.equal(await p.evaluate(()=>window.cameraRequests),0);
+  console.log('PASS',engine.name(),'gallery cancellation, no extra chooser or camera, repeat selection');
   console.log('PASS',engine.name(),'direct camera, cancel, manual capture, access denied and separate gallery');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'native numeric input, scan focus, edit, shared track, resize, continuous mode, live pause, retry and resume')
