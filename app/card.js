@@ -1,8 +1,10 @@
 function marketplaceName(shop){
  return shop==='1688'?'1688':shop==='taobao'?'Taobao':'Pinduoduo'
 }
-function shopPhoto(path){
- return !path?'':path.startsWith('https://')?path:'https://img.pddpic.com/'+path
+function shopPhoto(path,width=0){
+ if(!path)return '';
+ if(path.startsWith('https://'))return path;
+ return 'https://img.pddpic.com/'+path+(width?'?imageMogr2/format/webp/quality/90/thumbnail/'+width+'x9999%3E':'')
 }
 function shopNumber(o){return o.orderId||o.id}
 function shopReference(o){
@@ -17,7 +19,7 @@ function parcelImage(item,onMissing){
  const fallback=()=>img.replaceWith(el('span','image-missing','Нет фото'));
  if(!path&&!item.url)return el('span','image-missing','Нет фото');
  img.onerror=()=>{img.onerror=onMissing||fallback;img.src=url};
- img.src=item.thumb||(path?.startsWith('https://')?url:url+'?imageMogr2/format/webp/quality/90/thumbnail/512x9999%3E');
+ img.src=item.thumb||item.url||shopPhoto(path,512);
  return img
 }
 function parcelCover(item,open,onMissing){

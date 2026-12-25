@@ -77,7 +77,7 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
     size_t count=parts?json_array_size(parts):1;
     if(count==0||count>100||json_array_size(batch)+count>100000)return 422;
     sqlite3_stmt *st=NULL;
-    if(sqlite3_prepare_v2(db,"SELECT a.part,o.tracking,o.carrier,o.qty,o.who,o.title,o.variant,"
+    if(sqlite3_prepare_v2(db,"SELECT a.part,o.tracking,o.carrier,o.qty,"
         "o.grams IS NOT NULL OR o.cost IS NOT NULL OR s.status IS NOT NULL OR i.load_id IS NOT NULL "
         "OR r.id IS NOT NULL OR f.order_id IS NOT NULL OR b.order_id IS NOT NULL "
         "FROM market_allocations a JOIN orders o ON o.id=a.order_id JOIN parcel_keys p ON p.order_id=o.id "
@@ -87,15 +87,13 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
     sqlite3_bind_text(st,1,base,-1,SQLITE_STATIC);
     size_t old=0;int rc;
     bool locked=false;
-    json_t *saved=json_array(),*defaults=NULL;
+    json_t *saved=json_array();
     while((rc=sqlite3_step(st))==SQLITE_ROW){
         old++;
         const char *tracking=(const char *)sqlite3_column_text(st,1);
         json_array_append_new(saved,json_pack("{s:s,s:s,s:i}","tracking",tracking,
             "carrier",sqlite3_column_text(st,2),"qty",sqlite3_column_int(st,3)));
-        if(old==1)defaults=json_pack("{s:s,s:s,s:s}","who",sqlite3_column_text(st,4),
-            "title",sqlite3_column_text(st,5),"variant",sqlite3_column_text(st,6));
-        locked|=sqlite3_column_int(st,7)!=0;
+        locked|=sqlite3_column_int(st,4)!=0;
     }
     sqlite3_finalize(st);
     int status=422;
@@ -134,18 +132,13 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
         if(i){
             char id[48];snprintf(id,sizeof id,"%s-%u",base,(unsigned)i+1);
             json_object_set_new(part,"id",json_string(id));
-            if(!adding&&i>=old){
-                json_object_set_new(part,"action",json_string("add"));
-                json_object_set(part,"who",json_object_get(defaults,"who"));
-                json_object_set(part,"title",json_object_get(defaults,"title"));
-                json_object_set_new(part,"translation",json_pack("{s:O}","variant",json_object_get(defaults,"variant")));
-            }
+            if(!adding&&i>=old)json_object_set_new(part,"action",json_string("add"));
         }
         if(json_array_append_new(batch,part)!=0){status=500;goto done;}
     }
     if(used==units)status=200;
 done:
-    json_decref(saved);json_decref(defaults);
+    json_decref(saved);
     return status;
 }
 int market_batch(sqlite3 *db,json_t *rows,json_t *batch){

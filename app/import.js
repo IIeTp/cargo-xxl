@@ -43,7 +43,7 @@ function comparePdd(rows,orders){
  }
  for(const [line,units] of split){
   units.sort((a,b)=>a.part-b.part);
-  existing.set(line,{...units[0],amount:units.reduce((s,o)=>s+o.amount,0),qty:units.reduce((s,o)=>s+o.qty,0),
+  existing.set(line,{...units[0],refresh:units.some(o=>o.refresh),amount:units.reduce((s,o)=>s+o.amount,0),qty:units.reduce((s,o)=>s+o.qty,0),
    parcels:units.map(({tracking,carrier,qty})=>({tracking,carrier,qty}))})
  }
  for(const row of rows){
@@ -292,10 +292,10 @@ $('pddFile').onchange=async()=>{
  if(file.size>pddLimitBytes){importStatus.textContent='Размер JSON превышает 32 МБ.';return}
  try{previewPdd(await file.text())}catch{importStatus.textContent='Не удалось прочитать файл.'}
 };
-function reviewNewOrder(item){
+function revealImportItem(item){
  incomingFilters.clear();
- const index=pddItems.filter(x=>x.kind==='add').indexOf(item);
- showImportGroup('add',Math.floor(index/pddPageSize));
+ const index=pddItems.filter(x=>x.kind===item.kind).indexOf(item);
+ showImportGroup(item.kind,Math.floor(index/pddPageSize));
  importGallery.reveal(item)
 }
 async function translateNewOrders(items){
@@ -317,13 +317,13 @@ async function translateNewOrders(items){
   if(task!==pddTask)return;
   pddTask=null;
   const first=pddItems.find(x=>x.selected&&x.translation);
-  if(first)reviewNewOrder(first);
+  if(first)revealImportItem(first);
   else importTotals()
  }catch(err){
   if(task!==pddTask)return;
   pddTask=null;
   const active=items.find(item=>item.selected&&!item.translation);
-  if(active)reviewNewOrder(active);
+  if(active)revealImportItem(active);
   else importTotals();
   const reason=({partial:'Часть переводов не получена.',
    '403':'Нет доступа к модели. Проверь настройки перевода.',
@@ -351,11 +351,11 @@ $('pddSave').onclick=async()=>{
   const {id,date,original,sku,qty,cny,tracking,carrier,path,paid}=item.row;
   if(item.pendingName!=null){
    const name=recipientName(item.pendingName,pddNames);
-   if(!name){reviewNewOrder(item);item.picker?.finish();return}
+   if(!name){revealImportItem(item);item.picker?.finish();return}
    rememberRecipient(name,pddNames);item.who=name;item.pendingName=null
   }
   if(item.picker&&!item.picker.finish()){
-   reviewNewOrder(item);
+   revealImportItem(item);
    item.picker.finish();return
   }
   const title=importTitle(item)||item.translation?.title||incomingTitle(item.row),who=item.who||'';
@@ -366,7 +366,7 @@ $('pddSave').onclick=async()=>{
    Object.assign(row,{market,account,orderId,lineId,parcels});
    if(item.track!==undefined)row.tracking=item.track;
    if(row.tracking&&!/^[A-Z0-9]{6,48}$/.test(row.tracking)){
-    reviewNewOrder(item);hint.textContent='Проверь трек для заказа '+orderId+'. Нужны 6–48 латинских букв или цифр.';return
+    revealImportItem(item);hint.textContent='Проверь трек для заказа '+orderId+'. Нужны 6–48 латинских букв или цифр.';return
    }
   }
   if(item.translation)row.translation={variant:item.translation.variant.trim()};

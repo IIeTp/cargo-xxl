@@ -113,6 +113,11 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
         if(status==200){
             const char *id;json_t *item;
             json_object_foreach(response,id,item){
+                // The extension refreshes the commercial line if any package is still in transit.
+                if(market_id(id)&&id[35]&&json_is_true(json_object_get(item,"refresh"))){
+                    json_t *line=json_object_getn(response,id,35);
+                    if(line)json_object_set_new(line,"refresh",json_true());
+                }
                 const char *stage=json_string_value(json_object_get(item,"stage"));
                 if(stage&&!strcmp(stage,"refunded"))json_object_set_new(item,"refunded",json_true());
                 json_object_del(item,"titleRu");json_object_del(item,"variantRu");

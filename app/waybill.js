@@ -260,9 +260,18 @@ function renderBill(l,group){
  box.parentElement.classList.toggle('has-bill',!!b);box.hidden=!b;box.replaceChildren();hint.hidden=true;hint.replaceChildren();
  if(!b)return;
  const header=el('div','heading-tools'),lead=el('div'),tools=el('div','group');
- lead.append(el('h2','','Накладная'+(b.number===l.name?'':' '+b.number)),el('p','dim','Карго 8777 · Отправка '+b.date));
+ const title=el('h2','','Накладная');
+ const file=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ file.setAttribute('class','section-icon');file.setAttribute('viewBox','0 0 24 24');file.setAttribute('aria-hidden','true');
+ const path=document.createElementNS(file.namespaceURI,'path');
+ path.setAttribute('d','M5 2h10l4 4v16H5ZM14 2v5h5M9 12h6m-6 4h6');
+ file.append(path);title.prepend(file);
+ lead.append(title,el('p','dim',(b.number===l.name?'':b.number+' · ')+'Карго 8777 · Отправка '+b.date));
  if(!done){
-  const edit=el('button','','Изменить'),replace=el('button','','Загрузить заново');
+  const edit=el('button'),replace=el('button');
+  edit.append(document.querySelector('.shipment-edit').cloneNode(true),el('span','','Изменить'));
+  replace.append($('uploadBill').querySelector('svg').cloneNode(true),el('span','','Загрузить заново'));
+  edit.title='Изменить накладную';replace.title='Загрузить заново';
   edit.setAttribute('aria-label','Изменить накладную');
   replace.setAttribute('aria-label','Загрузить заново');
   edit.onclick=()=>{beginBill(true);reviewBill(b)};
@@ -292,10 +301,12 @@ function renderBill(l,group){
  column('Доставка и сборы',charges);
  const sum=el('div','bill-amount');
  sum.append(el('span','','По накладной'),el('b','',billUSD(b.total)));
- box.append(header,facts,sum);
+ box.append(header,facts);
  const warnings=billMath(b).problems;
  if(warnings.length)box.append(el('p','bill-warning',warnings.map(([,msg])=>msg).join(' ')));
- box.append(billBreakdown(b,group));
+ const footer=el('div','bill-footer');
+ footer.append(sum,billBreakdown(b,group));
+ box.append(footer);
  if(done)return;
  const left=b.gross-weighed(group),all=group.length&&group.every(weightOf);
  hint.hidden=false;

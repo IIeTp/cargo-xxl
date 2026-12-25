@@ -78,6 +78,28 @@ assert.equal(posted,undefined);
 await $('pddSave').onclick();
 assert.equal(redirect,'/#orders-2-1');
 assert.deepEqual(posted.rows.map(r=>[r.id,r.action,r.who]),[[row(0).id,'add','Юлия'],[row(1).id,'add','Юлия'],[row(2).id,'update','']]);
+{
+ const parts=[{tracking:'ZO000101',carrier:'ZTO',qty:1},{tracking:'ZO000102',carrier:'ZTO',qty:2}];
+ const split={...row(7),id:'a8-'+'1'.repeat(32),market:'1688',account:'demo',orderId:'9033997766',lineId:'5678',
+  path:'https://cbu01.alicdn.com/a/photo.jpg',qty:3,tracking:parts[0].tracking,parcels:parts};
+ const extra={...row(8),id:'tb-'+'2'.repeat(32),market:'taobao',account:'demo',orderId:'9033997766',lineId:'5678',path:'',tracking:''};
+ const receive=rows=>{
+  $('pddInbox').value=JSON.stringify({format:'cargoxxl/market-1',rows});
+  $('pddInbox').oninput()
+ };
+ receive([{...split,qty:4}]);
+ assert.match($('pddStatus').textContent,/Проверь формат/);
+ receive([split,extra]);
+ assert.equal($('pddAdd').textContent,'Новые · 2');
+ assert.match($('pddRows').textContent,/ZO000102 × 2/);
+ assert.match($('pddRows').textContent,/Taobao · 9033997766/);
+ const field=$('pddRows').querySelector('[placeholder="Добавить трек"]');
+ field.value='Yt 123-456';field.oninput();
+ await $('pddSave').onclick();
+ assert.deepEqual(posted.rows[0].parcels,parts);
+ assert.equal(posted.rows[1].tracking,'YT123456');
+ assert.deepEqual(posted.rows.map(r=>r.market),['1688','taobao'])
+}
 await send([row(3)]);
 assert.ok($('pddSave').disabled);
 $('pddAll').checked=true;$('pddAll').onchange();

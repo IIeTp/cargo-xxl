@@ -601,6 +601,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(dict(tracking='ZT000001',action='arrive'),200,'/api/arrivals')['kind']=='new'
         assert api(dict(tracking='ZT000001',action='arrive'),200,'/api/arrivals')['kind']=='repeat'
         assert 'ZT000002' not in api()['arrivals']
+        assert api(path='/api/pdd')[first['id']]['refresh']
         assert send(dict(first,action='update',stage='signed'))['updated']==2
         assert send(dict(other,action='update',tracking='SF120001'))['updated']==1
         data=api()
@@ -608,6 +609,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert data['pdd'][first['id']]['stage']=='signed'
         assert data['orders'][-1][9]=='SF120001'
         assert 'account' not in api(path='/api/pdd')[other['id']]
+        late=purchase('taobao','main','20000008',qty=2,title='衬衣')
+        assert send(late)['added']==1
+        parts=[dict(tracking=track,carrier='ZTO',qty=1) for track in ('ZT000003','ZT000004')]
+        assert send(dict(late,parcels=parts,tracking='ZT000003',action='update',who=''))['added']==1
+        assert send(dict(late,action='update',stage='completed'))['updated']==2
+        data=api()
+        assert [o[9] for o in data['orders'][-2:]]==['ZT000003','ZT000004']
+        assert data['saved'][late['id']+'-2']['who']=='Тест'
+        assert not data['pdd'][late['id']+'-2']['titleRu']
+        assert not data['pdd'][late['id']+'-2']['variantRu']
     with serve(path) as api:
         assert api()['orders']==data['orders']
         assert api()['arrivals']==data['arrivals']

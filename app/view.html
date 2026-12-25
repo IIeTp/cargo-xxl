@@ -101,7 +101,7 @@ const yuan=n=>n===null?'—':(n/100).toFixed(2).replace('.',',')+' ¥';
 const thumbWidth=window.devicePixelRatio>1.5?512:375;
 const orders=data.map(([date,id,title,variant,original,sku,qty,amount,carrier,tracking,path])=>{
  const url=shopPhoto(path);
- return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:path.startsWith('https://')?url:url+'?imageMogr2/format/webp/quality/90/thumbnail/'+thumbWidth+'x9999%3E',selected:false,source:url}
+ return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:shopPhoto(path,thumbWidth),selected:false,source:url}
 });
 let timer;
 function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3600)}
