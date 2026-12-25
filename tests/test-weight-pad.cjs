@@ -79,10 +79,13 @@ async function check(engine){
   await p.waitForSelector('.scan-summary + .weigh');
   assert.ok(await first.evaluate(e=>e.form.scrollWidth<=e.form.clientWidth));
   await p.locator('#flowMode').tap();await scan();await p.locator('#scanEvent').waitFor();
-  assert.equal(await p.locator('#scanPage select').count(),0);
+  assert.equal(await p.locator('#scanPage select:not(#arrivalFilters select)').count(),0);
+  assert.equal(await p.locator('#arrivalScope').count(),0);
+  await p.locator('#arrivalSearch').fill('NO-MATCH');
   assert.equal(await p.locator('#arrivalCount').innerText(),'Прибыло 1 из 1');
   await p.locator('#track').fill('old-000003');await p.locator('#enterTrack').tap();
   assert.equal(await p.locator('#eventKind').innerText(),'Отменена');
+  await p.locator('#arrivalSearch').fill('');
   assert.match(await p.locator('#eventDetail').innerText(),/Старый заказ/);
   assert.equal(await p.locator('#showUnknown').textContent(),'Не найдены · 0');
   assert.equal(await p.locator('#arrivalCount').innerText(),'Прибыло 1 из 1');
