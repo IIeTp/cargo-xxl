@@ -206,7 +206,11 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()==after
     print('PASS: PDF preview, atomic bank import, stale/partial rejection, midnight conversion, replay, later orders and restart.')
-    with serve(Path(tmp)/'commission.sqlite3') as api:
+    fee_path=Path(tmp)/'commission.sqlite3'
+    with sqlite3.connect(fee_path) as fresh:
+        fresh.executescript((root/'schema.sql').read_text())
+        fresh.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
+    with serve(fee_path) as api:
         oid='260715-111111111111111'
         add(dict(row,id=oid,date='2026-07-15 12:00:00',cny=1550))
         slip=statement_pdf('15.07.2026 00:00:00 Retail CHN Test WEIXIN*Panduo platform -15.97 CNY 16.07.2026 0.00 -7.20',
@@ -218,9 +222,9 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'baseCny' not in paid['ledger'][1]
         assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
         assert api()==paid
-    with sqlite3.connect(Path(tmp)/'commission.sqlite3') as legacy:
+    with sqlite3.connect(fee_path) as legacy:
         legacy.executescript('DELETE FROM bank_markups; DELETE FROM bank_links; UPDATE orders SET cost=NULL,currency=NULL;')
-    with serve(Path(tmp)/'commission.sqlite3') as api:
+    with serve(fee_path) as api:
         assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
         assert api()==dict(paid,version=paid['version']+1)
     print('PASS: exact 3% inference, original BYN debit, other merchant exclusion and rechecking an older statement.')

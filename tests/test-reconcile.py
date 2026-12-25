@@ -96,19 +96,21 @@ for i in range(1,4):
     db.executescript(script('reconcile.sql'))
     assert db.execute('SELECT count(DISTINCT payment),sum(share) FROM bank_links').fetchone()==(i,712*i)
 db.close()
-def refund_case(rows,expected):
+def refund_case(rows,expected,charge=None):
     with sqlite3.connect(':memory:') as db:
         db.executescript((root/'schema.sql').read_text())
         db.executescript(script('bank.sql'))
         db.execute("""INSERT INTO orders(id,ordered_at,cny,tracking,title,variant,original,sku,qty,carrier,image_path)
                       VALUES('1','2026-03-31 13:15:12',1720,'','a','','a','',1,'','demo.jpg')""")
         db.execute("INSERT INTO pdd_refunds VALUES('1')")
-        db.execute(script('import-bank.sql'),[json.dumps([debit(),*rows])])
+        db.execute(script('import-bank.sql'),[json.dumps([charge or debit(),*rows])])
         db.executescript(script('reconcile.sql'))
         assert db.execute('SELECT payment,credit FROM bank_refunds').fetchall()==expected
     db.close()
 credit=debit(-1720,-697,day='2026-04-04',retail=False)
 refund_case([credit],[(1,2)])
+refund_case([dict(credit,cny=1772)],[(1,2)],debit(1772))
+refund_case([credit],[],debit(1772))
 refund_case([credit,debit(day='2026-04-08')],[(1,2)])
 for rows in [[],[credit,credit],[dict(credit,fee=1)],[dict(credit,pdd=False)],[dict(credit,cny=400)],
              [dict(credit,date='2026-03-30')],[credit,debit(day='2026-04-03')]]:

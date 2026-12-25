@@ -149,6 +149,8 @@ fail:
 }
 int init_store(sqlite3 *db){
     if(sqlite3_exec(db,"PRAGMA foreign_keys=ON",NULL,NULL,NULL)!=SQLITE_OK)return 500;
+    if(!has_column(db,"bank_markups","base_cny")&&
+       sqlite3_exec(db,"DROP VIEW IF EXISTS bank_refunds",NULL,NULL,NULL)!=SQLITE_OK)return 500;
     if(sqlite3_exec(db,(const char *)store_schema,NULL,NULL,NULL)!=SQLITE_OK||!init_workspace(db))return 500;
     // charge remains the complete BYN cost. Old loads have no separate local leg.
     if(!has_column(db,"loads","local_charge")&&
@@ -162,8 +164,9 @@ int init_store(sqlite3 *db){
     return 200;
 }
 static int read_ledger(sqlite3 *db,json_t *state){
-    sqlite3_stmt *st=prepare(db,"SELECT id,day,posted,cny,byn,fee,retail,pdd,f.payment "
-                                "FROM bank_cny LEFT JOIN bank_refunds f ON f.credit=id ORDER BY day,id");
+    sqlite3_stmt *st=prepare(db,"SELECT id,day,posted,cny,byn,fee,retail,pdd,f.payment,m.base_cny "
+                                "FROM bank_cny LEFT JOIN bank_refunds f ON f.credit=id "
+                                "LEFT JOIN bank_markups m ON m.payment=id ORDER BY day,id");
     if(!st)return 500;
     json_t *rows=json_array(),*links=json_object();
     json_object_set_new(state,"ledger",rows);
@@ -176,6 +179,8 @@ static int read_ledger(sqlite3 *db,json_t *state){
           "fee",(json_int_t)sqlite3_column_int64(st,5),"retail",sqlite3_column_int(st,6),"pdd",sqlite3_column_int(st,7));
         if(sqlite3_column_type(st,8)!=SQLITE_NULL)
             json_object_set_new(row,"refundOf",json_integer(sqlite3_column_int64(st,8)));
+        if(sqlite3_column_type(st,9)!=SQLITE_NULL)
+            json_object_set_new(row,"baseCny",json_integer(sqlite3_column_int64(st,9)));
         json_array_append_new(rows,row);
     }
     sqlite3_finalize(st);
@@ -478,10 +483,11 @@ int import_statement(sqlite3 *db,json_t *preview,const char *revision,json_t **o
     free(payload);
     if(rc!=SQLITE_OK||sqlite3_step(st)!=SQLITE_DONE)goto done;
     int added=sqlite3_changes(db);
-    if(added){
-        if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK||
-           sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto done;
-    }
+    // Replaying a statement may resolve previously unmatched payments after
+    // an upgrade. The final DML in bank_match updates only newly priced rows.
+    if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK)goto done;
+    if((added||sqlite3_changes(db))&&
+       sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto done;
     *out=json_pack("{s:i}","added",added);
     status=*out?200:500;
 done:

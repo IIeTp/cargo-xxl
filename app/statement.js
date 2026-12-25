@@ -74,10 +74,11 @@ function ledgerItem(r,o){
   if(o.tracking)product.append(el('small','','Трек '+o.tracking))
  }else{
   parcel=ledgerParcel(o);
-  day.append(el('span','ledger-match',paymentLabels[link.kind]));
+  day.append(el('span','ledger-match',r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
   if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
  }
  if(!original){
+  if(r.baseCny)product.append(el('small','',paymentFeeLabel(r)+(split?' за весь платёж':'')));
   if(r.needsReview)product.append(el('small','pdd-caution','Проверь сумму и дату после обновления заказа.'));
   if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
  }
@@ -129,6 +130,7 @@ let statementEntries=[];
 const ledgerGallery=createGroupedGallery($('statementRows'),statementRow,paymentBand);
 function statementSearch(r){
  const values=[r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),yuan(Math.abs(r.cny))];
+ if(r.baseCny)values.push(yuan(r.baseCny),paymentFeeLabel(r));
  for(const o of ledgerItems(r)){
   values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),o.caption);
   const link=linkFor(o);
@@ -207,7 +209,7 @@ if(typeof location!=='undefined'&&/^#statement(?:-\d+|-refunds)?$/.test(location
  const added=location.hash.match(/^#statement-(\d+)$/)?.[1];
  switchPage('Bank');
  if(added){
-  notify(added==='0'?'Все операции уже учтены':'Добавлено операций · '+added+' · Цены в покупках обновлены');
+  notify(added==='0'?'Новых операций нет. Сверка выполнена повторно.':'Добавлено операций · '+added+' · Цены в покупках обновлены');
   history.replaceState(null,'','/#statement')
  }
 }
