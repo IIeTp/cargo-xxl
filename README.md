@@ -57,7 +57,7 @@ sh start.sh
 
 ~~~sh
 docker load -i cargo-xxl-container-amd64.tar.gz
-CARGO_VERSION=1.0.8 docker compose up -d
+CARGO_VERSION=1.0.9 docker compose up -d
 ~~~
 
 Порт опубликован на loopback. Том cargo-xxl-data смонтирован в /data. При обновлении загрузите новый архив, замените CARGO_VERSION и повторите docker compose up -d с прежним томом. Сохраните выбранную версию в локальном .env, если планируете запускать Compose без переменной. Не удаляйте том с данными при обновлении.
