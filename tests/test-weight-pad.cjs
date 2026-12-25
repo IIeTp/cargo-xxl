@@ -6,6 +6,8 @@ const path=require('node:path');
 const origin='http://127.0.0.1:18770',track='TEST7000000004';
 const label=execFileSync('zint',['-b','CODE128','--quietzones','--scale=2','--notext','--filetype=PNG','--direct','-d',track]);
 const sideLabel=execFileSync('magick',['png:-','-rotate','90','-gravity','east','-background','white','-extent','1280x1600','png:-'],{input:label});
+// At 2 source pixels per module these bars blend together in a 2000 px overview.
+const smallLabel=execFileSync('magick',['png:-','-sample','50%','-gravity','northwest','-background','white','-extent','4608x3456','png:-'],{input:label});
 async function check(engine){
  const browser=await engine.launch();
  try{
@@ -109,8 +111,12 @@ async function check(engine){
     window.largestRead=Math.max(window.largestRead,args[2]*args[3]);
     window.reads++;return getPixels.apply(this,args)
    };
+   window.resolutions=[];
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
     window.stream=canvas.captureStream(30);
+    const track=window.stream.getVideoTracks()[0];
+    track.getCapabilities=()=>({width:{max:3840},height:{max:2160}});
+    track.applyConstraints=async prefs=>{window.resolutions.push(prefs)};
     const paint=()=>{
      if(!window.stream.active)return;
      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -156,6 +162,7 @@ async function check(engine){
   await p.locator('#closeCamera').tap();
   await camera.waitFor({state:'hidden'});
   assert.equal(await p.evaluate(()=>window.stream.active),false);
+  assert.deepEqual(await p.evaluate(()=>window.resolutions),[],'live preview keeps its own budget');
   assert.ok(frame.width>=frame.innerWidth-1&&frame.height>=frame.innerHeight-1&&
    Math.abs(frame.x)<=1&&Math.abs(frame.y)<=1,JSON.stringify(frame));
   const pickers=[];
@@ -168,6 +175,9 @@ async function check(engine){
   });
   const beforePhoto=await p.evaluate(()=>window.reads);
   await take.tap();await shutter.waitFor();
+  const requested=await p.evaluate(()=>window.resolutions.at(-1));
+  assert.deepEqual([requested.width.ideal,requested.height.ideal],[3840,2160]);
+  assert.equal(requested.frameRate,undefined);
   assert.ok(await p.locator('#scanGuide').isHidden());
   assert.equal(await p.locator('#video').evaluate(v=>getComputedStyle(v).objectFit),'contain');
   await p.waitForTimeout(500);
@@ -180,22 +190,38 @@ async function check(engine){
   assert.equal(await p.locator('#track').inputValue(),track);
   assert.equal(await p.evaluate(()=>window.largestRead),1080*1920,'full fallback camera frame');
   assert.equal(await p.evaluate(()=>window.stream.active),false);
-  await p.evaluate(base64=>{
-   window.shots=0;
+  await p.evaluate(([base64,detailed])=>{
+   window.shots=0;window.options=[];window.originalReads=0;
+   const draw=CanvasRenderingContext2D.prototype.drawImage;
+   CanvasRenderingContext2D.prototype.drawImage=function(src,...args){
+    if(src.naturalWidth===4608&&args.length===8&&args[2]===args[6]&&args[3]===args[7])
+     window.originalReads++;
+    return draw.call(this,src,...args)
+   };
    Object.defineProperty(window,'ImageCapture',{value:class{
-    async takePhoto(){
+    async getPhotoCapabilities(){return {imageWidth:{max:4608},imageHeight:{max:3456}}}
+    async takePhoto(options){
      window.shots++;
+     window.options.push(options??null);
      if(window.shots===1)return new Promise(resolve=>window.finishPhoto=resolve);
-     return new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'image/png'})
+     if(window.shots===3)throw new DOMException('Unsupported pair','NotSupportedError');
+     return new Blob([Uint8Array.from(atob(window.shots===2?detailed:base64),c=>c.charCodeAt(0))],{type:'image/png'})
     }
    }})
-  },sideLabel.toString('base64'));
+  },[sideLabel,smallLabel].map(file=>file.toString('base64')));
   await take.tap();await shutter.tap();
   await p.waitForFunction(()=>window.shots===1);
   await p.locator('#closeCamera').tap();
   await p.evaluate(()=>window.finishPhoto(new Blob()));
-  await take.tap();await shutter.tap();await first.waitFor();
+  await take.tap();await shutter.tap();await first.waitFor({timeout:15000});
   assert.equal(await p.evaluate(()=>window.shots),2);
+  const maximum={imageWidth:4608,imageHeight:3456};
+  assert.deepEqual(await p.evaluate(()=>window.options),[maximum,maximum]);
+  assert.ok(await p.evaluate(()=>window.originalReads>0),'use original details for small barcodes');
+  assert.ok(await p.evaluate(()=>window.largestRead<=2000*2000),'avoid a full multi-megapixel RGBA canvas');
+  assert.equal(await p.locator('#track').inputValue(),track);
+  await take.tap();await shutter.tap();await first.waitFor();
+  assert.deepEqual(await p.evaluate(()=>window.options.slice(-2)),[maximum,null],'retry a rejected size as a still');
   assert.equal(await p.locator('#track').inputValue(),track);
   assert.equal(await p.evaluate(()=>window.stream.active),false);
   await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});
@@ -226,6 +252,12 @@ async function check(engine){
   await first.waitFor();
   assert.equal(await p.locator('#track').inputValue(),track);
   assert.equal(pickers.length,2);
+  const original=await p.evaluate(()=>window.originalReads);
+  await (await choose()).setFiles({name:'original.png',mimeType:'image/png',buffer:smallLabel});
+  await p.waitForFunction(count=>window.originalReads>count,original,{timeout:15000});
+  await first.waitFor();
+  assert.equal(await p.locator('#track').inputValue(),track);
+  console.log('PASS',engine.name(),'native photo 4608x3456, original tiny bars, max video constraints, retry and gallery');
   console.log('PASS',engine.name(),'full photo, label at top, still capture cancellation, rotated label at right in camera and gallery');
   assert.equal(await p.evaluate(()=>window.cameraRequests),0);
   console.log('PASS',engine.name(),'gallery cancellation, no extra chooser or camera, repeat selection');

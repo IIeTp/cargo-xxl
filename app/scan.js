@@ -187,38 +187,59 @@ $('searchBox').onsubmit=e=>{
 };
 $('track').oninput=()=>{if(feed)stop();$('scanEvent').hidden=true;$('scanHint').textContent=helpText;initial()};
 let frame=null;
-function findCode(src,live=false){
- const w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
- if(!w||!h)return '';
- // Only automatic scans use the guide. Scale stills uniformly, edge to edge.
- let cropW=w,cropH=h;
- if(live){
-  const guide=$('scanGuide'),scaleToScreen=Math.max(src.clientWidth/w,src.clientHeight/h);
-  cropW=Math.min(w,guide.offsetWidth/scaleToScreen);
-  cropH=Math.min(h,guide.offsetHeight/scaleToScreen)
- }
- if(!cropW||!cropH)return '';
- const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
- const width=Math.max(1,Math.round(cropW*scale));
- // Keep horizontal barcode detail and sample the full guide height.
- // Cap live RGBA readback at 384 KiB even for high-resolution cameras.
- const rows=Math.max(1,Math.round(cropH*scale));
- const height=live?Math.min(rows,128,Math.floor(96*1024/width)):rows;
- const canvas=frame||(frame=document.createElement('canvas'));
+function scanRegion(canvas,src,x,y,w,h,width,height,live){
  if(canvas.width!==width)canvas.width=width;
  if(canvas.height!==height)canvas.height=height;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  if(!live){ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height)}
- ctx.drawImage(src,(w-cropW)/2,(h-cropH)/2,cropW,cropH,0,0,width,height);
+ ctx.drawImage(src,x,y,w,h,0,0,width,height);
  const pixels=ctx.getImageData(0,0,width,height);
- if(!live)frame=null;
  return ParcelCode.scan(pixels.data,width,height,live)
+}
+function scanGuideFrame(src){
+ const w=src.videoWidth,h=src.videoHeight;
+ if(!w||!h)return '';
+ const guide=$('scanGuide'),scaleToScreen=Math.max(src.clientWidth/w,src.clientHeight/h);
+ const cropW=Math.min(w,guide.offsetWidth/scaleToScreen);
+ const cropH=Math.min(h,guide.offsetHeight/scaleToScreen);
+ if(!cropW||!cropH)return '';
+ const scale=Math.min(1,1280/Math.max(cropW,cropH));
+ const width=Math.max(1,Math.round(cropW*scale));
+ // Keep horizontal barcode detail and sample the full guide height.
+ // Cap live RGBA readback at 384 KiB even for high-resolution cameras.
+ const rows=Math.max(1,Math.round(cropH*scale));
+ const height=Math.min(rows,128,Math.floor(96*1024/width));
+ frame??=document.createElement('canvas');
+ return scanRegion(frame,src,(w-cropW)/2,(h-cropH)/2,cropW,cropH,width,height,true)
+}
+async function scanStill(src,ticket){
+ const w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
+ if(!w||!h||ticket!==epoch)return '';
+ const canvas=document.createElement('canvas');
+ // The overview catches labels spanning multiple tiles. Keep the original for fine bars.
+ const scale=Math.min(1,2000/Math.max(w,h));
+ const code=scanRegion(canvas,src,0,0,w,h,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),false);
+ if(code||scale===1)return code;
+ // Read 1:1, with at least 512 px of overlap and a final tile flush with each edge.
+ const width=Math.min(w,1536),height=Math.min(h,1536);
+ const columns=Math.ceil((w-width)/1024),rows=Math.ceil((h-height)/1024);
+ for(let row=0;row<=rows;row++){
+  const y=Math.min(row*1024,h-height);
+  for(let col=0;col<=columns;col++){
+   await new Promise(resolve=>setTimeout(resolve,0));
+   if(ticket!==epoch)return '';
+   const x=Math.min(col*1024,w-width);
+   const value=scanRegion(canvas,src,x,y,width,height,width,height,false);
+   if(value)return value
+  }
+ }
+ return ''
 }
 async function readPhoto(file,ticket){
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();img.src=url;await img.decode();
-  return ticket===epoch?findCode(img):''
+  return await scanStill(img,ticket)
  }finally{URL.revokeObjectURL(url)}
 }
 async function scanPhoto(file){
@@ -252,17 +273,54 @@ gallery.onchange=()=>{
 };
 $('take').onclick=()=>openCamera('photo');
 $('live').onclick=()=>openCamera('live');
+// Soft preferences let the browser choose a real mode, including on cameras that
+// report width and height maxima from different orientations or aspect ratios.
+function photoFrame(width,height){
+ return {width:{ideal:width},height:{ideal:height},resizeMode:{ideal:'none'}}
+}
+async function preferPhotoFrame(track){
+ if(!track?.getCapabilities||!track.applyConstraints)return;
+ try{
+  const {width,height}=track.getCapabilities();
+  if(!width?.max||!height?.max)return;
+  const current=track.getSettings?.();
+  if(current?.width===width.max&&current.height===height.max)return;
+  await track.applyConstraints(photoFrame(width.max,height.max))
+ }catch{
+  // The already-open stream stays usable if the camera cannot switch modes.
+ }
+}
+async function takeStill(track,ticket){
+ const capture=new window.ImageCapture(track);
+ let caps;
+ try{caps=await capture.getPhotoCapabilities?.()}catch{}
+ if(ticket!==epoch)return;
+ const imageWidth=caps?.imageWidth?.max,imageHeight=caps?.imageHeight?.max;
+ if(imageWidth&&imageHeight){
+  try{return await capture.takePhoto({imageWidth,imageHeight})}
+  catch{if(ticket!==epoch)return}
+ }
+ // Some cameras reject the largest pair but can still produce a native photo.
+ return capture.takePhoto()
+}
 async function capturePhoto(ticket){
- if(window.ImageCapture?.prototype?.takePhoto&&feed.getVideoTracks){
+ const track=feed.getVideoTracks?.()[0];
+ if(window.ImageCapture?.prototype?.takePhoto&&track){
   try{
-   const shot=await new window.ImageCapture(feed.getVideoTracks()[0]).takePhoto();
+   const shot=await takeStill(track,ticket);
    if(ticket!==epoch)return '';
    return await readPhoto(shot,ticket)
   }catch{
    // Some cameras expose the API but cannot take a still on this track.
   }
  }
- return ticket===epoch?findCode($('video')):''
+ if(ticket!==epoch)return '';
+ // Keep every tile on the same frame, even when the phone moves after capture.
+ const video=$('video');
+ video.pause?.();
+ let code;
+ try{code=await scanStill(video,ticket);return code}
+ finally{if(!code&&ticket===epoch)await video.play()}
 }
 shutter.onclick=async()=>{
  if(!feed||shutter.disabled||scanningReceipt)return;
@@ -299,15 +357,22 @@ async function openCamera(mode){
   // The video element previews at camera speed. scheduleFrame controls
   // barcode reads independently of the negotiated resolution and rate.
   const video={facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
+  // A high ideal is a preference, not a minimum or a canvas allocation. Refine
+  // it from the selected rear camera once permission exposes its capabilities.
+  const preferred=photo?{facingMode:video.facingMode,...photoFrame(8192,8192)}
+   :{...video,frameRate:{ideal:30,max:30}};
   let stream;
   try{
-   stream=await navigator.mediaDevices.getUserMedia({video:{...video,frameRate:{ideal:30,max:30}},audio:false})
+   stream=await navigator.mediaDevices.getUserMedia({video:preferred,audio:false})
   }catch(error){
    if(token!==epoch||error.name!=='OverconstrainedError')throw error;
    stream=await navigator.mediaDevices.getUserMedia({video,audio:false})
   }
   if(token!==epoch){stream.getTracks().forEach(t=>t.stop());return}
-  feed=stream;const vid=$('video');vid.srcObject=feed;await vid.play();
+  feed=stream;
+  if(photo)await preferPhotoFrame(stream.getVideoTracks?.()[0]);
+  if(token!==epoch)return;
+  const vid=$('video');vid.srcObject=feed;await vid.play();
   if(token!==epoch)return;
   for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{
    if(token===epoch){stop();$('scanHint').textContent='Камера отключена. Запусти сканирование снова.'}
@@ -324,7 +389,7 @@ async function openCamera(mode){
   // Three empty frames re-arm the same label after it leaves the guide.
   const step=async()=>{
    if(token!==epoch||sheet.open)return;
-   let key='';try{key=normal(findCode(vid,true))}catch{}
+   let key='';try{key=normal(scanGuideFrame(vid))}catch{}
    if(key){
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
