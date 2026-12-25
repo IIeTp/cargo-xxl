@@ -24,7 +24,7 @@
  <div class="account-ident"><div><strong id="accountLogin"></strong><small id="accountRole"></small></div><button id="logout">Выйти</button></div>
  <p id="updateSummary" hidden></p>
  <div class="tabs modes group" id="accountTabs">
-  <button id="modelTab" aria-pressed="true">Перевод</button><button id="grantsTab" aria-pressed="false">Доступ к модели</button>
+  <button id="modelTab" aria-pressed="true">Перевод</button><button id="grantsTab" aria-pressed="false">Доступ</button>
  </div>
  <div id="settingsLoading" hidden role="status">
   Загружаю настройки…
@@ -79,6 +79,12 @@
   <button class="main wide" id="saveAI">Сохранить настройки</button>
  </form>
  <div id="grants" hidden>
+  <label class="grant-all">
+   <span><strong>Открыть регистрацию администраторов</strong><small>Любой, у кого есть адрес сервера, сможет создать аккаунт со своими заказами. Если закрыть регистрацию, существующие аккаунты продолжат работать.</small></span>
+   <input type="checkbox" id="registrationOpen" disabled>
+  </label>
+  <p id="publicModelWarning" hidden>Новые администраторы смогут использовать твой лимит переводов.</p>
+  <h3>Доступ к модели</h3>
   <label class="grant-all">
    <span><strong>Дать доступ всем администраторам</strong><small>Включая тех, кто зарегистрируется позже. Переводы оплачиваются с твоего подключения.</small></span>
    <input type="checkbox" id="grantAll" disabled>

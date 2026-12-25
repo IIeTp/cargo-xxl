@@ -140,6 +140,56 @@ class Upgrades(unittest.TestCase):
         self.api("updates",dict(version="1.1.0"),403)
         self.assertFalse(self.server.request.exists())
 
+    def test_registration_in_apps(self):
+        self.login()
+        owner=(self.cookie,self.space)
+        u.stop(self.server.child)
+        with patch.dict(os.environ,CARGO_EXISTING_ONLY="1",CARGO_PROXY_IP="192.0.2.1"):
+            self.server.start(self.app)
+            self.assertFalse(self.api("ai/settings",{"read":True})["registrationOpen"])
+            for body in ({"enabled":1},{"enabled":"true"},{"other":True},{"enabled":True,"super":True}):
+                self.api("registration",body,422)
+            self.assertEqual(self.api("registration",{"enabled":True}),{"enabled":True})
+            self.assertTrue(self.api("ai/settings",{"read":True})["registrationOpen"])
+            self.cookie=self.space=""
+            self.api("registration",{"enabled":False},401)
+            self.assertEqual(self.api("state",expected=401),{"setup":False})
+            account=dict(login="new-admin",password=secrets.token_urlsafe(24))
+            self.api("setup",account,403)
+            self.api("register",dict(account,super=True),403)
+            self.api("register",account)
+            state=self.api("state")
+            self.assertFalse(state["account"]["super"])
+            self.assertFalse(state["account"]["granted"])
+            self.assertNotEqual(owner[1],state["account"]["space"])
+            self.assertFalse(state["orders"])
+            self.space=state["account"]["space"]
+            self.api("registration",{"enabled":False},403)
+            self.assertNotIn("registrationOpen",self.api("ai/settings",{"read":True}))
+            u.stop(self.server.child)
+            self.server.start(self.app)
+            self.cookie,self.space=owner
+            self.assertTrue(self.api("ai/settings",{"read":True})["registrationOpen"])
+            self.assertEqual(self.api("registration",{"enabled":False}),{"enabled":False})
+            self.cookie=self.space=""
+            self.assertTrue(self.api("state",expected=401)["closed"])
+            self.api("register",dict(account,login="late"),403)
+            self.api("login",account)
+            self.assertEqual(self.api("state")["account"]["login"],"new-admin")
+        # A saved choice also wins over the default on ordinary installations.
+        u.stop(self.server.child)
+        self.server.start(self.app)
+        self.cookie=self.space=""
+        self.assertTrue(self.api("state",expected=401)["closed"])
+        self.api("register",dict(account,login="late"),403)
+        self.cookie,self.space=owner
+        self.api("registration",{"enabled":True})
+        self.api("register",dict(account,login="late"))
+        for _ in range(15):
+            self.api("register",dict(account,password="short"),422)
+        self.api("register",dict(account,login="overflow"),429)
+        self.api("login",account)
+
     def test_container_notification_only(self):
         self.server=u.Server(self.home,self.app,True)
         self.offer()

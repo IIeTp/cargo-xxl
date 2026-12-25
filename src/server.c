@@ -101,7 +101,8 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
     bool parcels=!strcmp(path,"/api/parcels");
     bool link=!strcmp(path,"/api/link"),ai=!strncmp(path,"/api/ai/",8);
     bool translation=!strcmp(path,"/api/translation");
-    bool posting=link||ai||translation||people||importing||loads||arrivals||parcels;
+    bool registration=!strcmp(path,"/api/registration");
+    bool posting=link||ai||translation||people||importing||loads||arrivals||parcels||registration;
     if(!strcmp(path,"/api/pdd")&&method!=EVHTTP_REQ_GET){fail(r,405);return;}
     if(!statement&&!posting&&strcmp(path,"/api/pdd")&&strcmp(path,"/api/state")){fail(r,404);return;}
 
@@ -146,7 +147,8 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
         const char *body=(const char *)evbuffer_pullup(buf,-1);
         json_t *input=body?json_loadb(body,length,JSON_REJECT_DUPLICATES,NULL):NULL;
         if(!json_is_object(input)){json_decref(input);fail(r,400);return;}
-        status=link?personal_link(db,account,input,&response):
+        status=registration?set_registration(app->db,account,input,&response):
+               link?personal_link(db,account,input,&response):
                ai?ai_request(app->db,db,account,path+8,input,&response):
                translation?save_translation(db,input,&response):
                arrivals?scan_arrival(db,input,&response):
@@ -223,8 +225,9 @@ static void route(struct evhttp_request *r,void *arg){
     if(!client||strcmp(client,"8777")){fail(r,403);return;}
     if(strncmp(path,"/api/",5)){fail(r,404);return;}
     const char *op=path+5;
-    bool closed=getenv("CARGO_EXISTING_ONLY")&&!strcmp(getenv("CARGO_EXISTING_ONLY"),"1");
-    if(closed&&(!strcmp(op,"setup")||!strcmp(op,"register"))){fail(r,403);return;}
+    if((!strcmp(op,"setup")&&existing_only())||(!strcmp(op,"register")&&!registration_open(app->db))){
+        fail(r,403);return;
+    }
     bool report=!strcmp(op,"report");
     if(report||!strcmp(op,"login")||!strcmp(op,"logout")||!strcmp(op,"register")||!strcmp(op,"setup")){
         if(method!=EVHTTP_REQ_POST){fail(r,405);return;}
@@ -239,8 +242,9 @@ static void route(struct evhttp_request *r,void *arg){
     }
     Account account={0};
     if(!session_account(app->db,r,&account)){
-        send_response(r,401,"application/json",closed?"{\"setup\":false,\"closed\":true}":
-                      setup_needed(app->db)?"{\"setup\":true}":"{\"setup\":false}");return;
+        bool setup=!existing_only()&&setup_needed(app->db);
+        send_response(r,401,"application/json",setup?"{\"setup\":true}":
+                      registration_open(app->db)?"{\"setup\":false}":"{\"setup\":false,\"closed\":true}");return;
     }
     const char *space=evhttp_find_header(headers,"X-Cargo-Space");
     if((space||method!=EVHTTP_REQ_GET)&&(!space||strcmp(space,account.space))){fail(r,403);return;}

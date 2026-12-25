@@ -34,7 +34,7 @@ async function check(browser,width,superUser){
    }).observe({type:'layout-shift',buffered:true})
   });
  }
- let release;
+ let release,registration=false;
  const response=new Promise(resolve=>{release=resolve});
  await page.route('**/*',r=>{
   const url=new URL(r.request().url());
@@ -42,7 +42,15 @@ async function check(browser,width,superUser){
   if(url.origin!==origin)return r.abort();
   if(url.pathname==='/')return r.fulfill({path:path.resolve(__dirname,'../public/index.html'),contentType:'text/html; charset=utf-8'});
   if(url.pathname==='/api/state')return r.fulfill({json:{...state,account:{space:'test',login:'demo',super:superUser}}});
+  if(url.pathname==='/api/registration'&&superUser){
+   assert.equal(r.request().method(),'POST');
+   assert.equal(r.request().headers()['x-cargo-space'],'test');
+   assert.deepEqual(r.request().postDataJSON(),{enabled:!registration});
+   registration=!registration;
+   return r.fulfill({json:{enabled:registration}})
+  }
   if(url.pathname==='/api/ai/settings')return response.then(()=>r.fulfill({json:{hasKey:superUser,admins:[],granted:!superUser,shared:!superUser,
+   ...(superUser?{registrationOpen:registration,grantAll:true}:{}),
    endpoint:'https://api.cloudflare.com/client/v4/accounts/'+'0'.repeat(32)+'/ai/v1/chat/completions',
    model:'@cf/qwen/qwen3.8-27b',prompt:'Тест',reasoning:'off'}}));
   failures.push(label+' unexpected '+url.pathname);return r.abort()
@@ -82,7 +90,19 @@ async function check(browser,width,superUser){
   if(record)await page.waitForTimeout(700);
   if(superUser){
    await el('grantsTab').click();stable('grants',ready,await position(dialog));
+   assert.equal(await el('registrationOpen').isChecked(),false);
+   await el('registrationOpen').check();
+   await el('publicModelWarning').waitFor();
+   assert.equal(registration,true);
+   assert.equal(await el('grantAll').isChecked(),true);
+   await el('registrationOpen').uncheck();
+   await el('publicModelWarning').waitFor({state:'hidden'});
+   assert.equal(registration,false);
+   stable('registration',ready,await position(dialog));
    await el('modelTab').click()
+  }else{
+   assert.equal(await el('grantsTab').isVisible(),false);
+   assert.equal(await el('registrationOpen').isVisible(),false)
   }
   await el('closeSettings').click();
   await el('settingsDialog').waitFor({state:'hidden'});
@@ -94,10 +114,51 @@ async function check(browser,width,superUser){
   if(record){await page.video().saveAs(path.join(video,label+'.webm'));await page.video().delete()}
  }
 }
+async function checkSignup(browser){
+ const page=await browser.newPage({viewport:{width:360,height:740}});
+ page.setDefaultTimeout(5000);
+ let closed=false;
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin)return route.abort();
+  if(url.pathname==='/')return route.fulfill({path:path.resolve(__dirname,'../public/index.html'),contentType:'text/html; charset=utf-8'});
+  if(url.pathname==='/api/state')return route.fulfill({status:401,json:{setup:false,closed}});
+  if(url.pathname==='/api/register'){
+   assert.deepEqual(route.request().postDataJSON(),{login:'example',password:'only-in-tests-123'});
+   closed=true;
+   return route.fulfill({status:403,json:{ok:false}})
+  }
+  return route.abort()
+ });
+ try{
+  await page.goto(origin);
+  const toggle=page.locator('#changeLoginMode');
+  await toggle.click();
+  assert.equal(await page.locator('#gateTitle').innerText(),'Регистрация');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.locator('#loginName').fill('example');
+  await page.locator('#loginPassword').fill('only-in-tests-123');
+  await page.locator('#loginRepeat').fill('different');
+  await page.locator('#loginSubmit').click();
+  await page.getByText('Пароли не совпадают.').waitFor();
+  await page.locator('#loginRepeat').fill('only-in-tests-123');
+  await page.locator('#loginSubmit').click();
+  await page.getByText(/Регистрация закрыта/).waitFor();
+  assert.ok(closed);
+  assert.equal(await toggle.isVisible(),false);
+  assert.equal(await page.locator('#loginPassword').inputValue(),'');
+  await page.reload();
+  await page.locator('#loginSubmit').waitFor();
+  assert.equal(await toggle.isVisible(),false)
+ }finally{await page.close()}
+}
 (async()=>{
  for(const engine of [chromium,firefox]){
   const browser=await engine.launch(engine===chromium?{ignoreDefaultArgs:['--hide-scrollbars']}:undefined);
-  try{for(const width of [1440,390])for(const owner of [true,false])await check(browser,width,owner)}
+  try{
+   await checkSignup(browser);
+   for(const width of [1440,390])for(const owner of [true,false])await check(browser,width,owner)
+  }
   finally{await browser.close()}
  }
  assert.deepEqual(failures,[])

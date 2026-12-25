@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS accounts(
  granted INTEGER NOT NULL DEFAULT 0 CHECK(granted IN (0,1))
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS one_superadmin ON accounts(super) WHERE super=1;
+-- No row until an operator explicitly overrides the deployment default.
+CREATE TABLE IF NOT EXISTS registration_policy(
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
+) STRICT;
 CREATE TABLE IF NOT EXISTS sessions(
  digest BLOB PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
  expires INTEGER NOT NULL
