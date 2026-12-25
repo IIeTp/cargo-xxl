@@ -7,7 +7,7 @@ const html=path.resolve(__dirname,'../public/index.html');
 function example(){
  const day='2024-01-31';
  const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
-  membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
+  membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900,localCharge:150}}};
  state.loads[1].waybill={number:'01-31-TEST-1',date:'01.31',pieces:1,gross:1000,volume:10,density:10000,
   rate:350,packing:100,value:2000,insurancePct:300,insurance:60,landing:10,advance:0,discount:0,vat:0,inspection:0,total:520};
  const add=(i,title,payment,cny,share,kind,stage='completed')=>{
@@ -118,10 +118,52 @@ async function checkRecipient(browser,engine){
   console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
  }finally{await p.close()}
 }
+async function checkShops(browser){
+ const p=await browser.newPage({viewport:{width:1280,height:940},hasTouch:true});
+ const state=example(),errors=[];
+ p.setDefaultTimeout(5000);
+ p.on('pageerror',error=>errors.push(error.message));
+ for(const [market,prefix] of [['1688','a8'],['taobao','tb']]){
+  const id=prefix+'-'+'e'.repeat(32);
+  state.orders.push(['2026-03-09 16:04:23',id,'Тест '+market,'L','商品','',1,799,'ZTO','','https://cbu01.alicdn.com/demo.jpg']);
+  state.pdd[id]={market,orderId:'9033997766',account:'demo',lineId:'81928',goodsId:'123456789',line:id,parts:1,part:1};
+  state.saved[id]={who:''}
+ }
+ await p.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin===origin&&u.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
+  if(u.origin===origin&&u.pathname==='/api/state')return r.fulfill({json:state});
+  if(['img.pddpic.com','cbu01.alicdn.com'].includes(u.hostname))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'});
+  return r.abort()
+ });
+ try{
+  await p.goto(origin+'/#orders');
+  for(const [market,title,link] of [
+   ['1688','1688','https://detail.1688.com/offer/123456789.html'],
+   ['taobao','Taobao','https://item.taobao.com/item.htm?id=123456789']
+  ]){
+   if(market==='taobao'){
+    await p.setViewportSize({width:390,height:844});
+    await p.locator('#toggleFilters').click()
+   }
+   await p.locator('#shopFilterButton').click();
+   await p.locator('#orderOptions [data-value="'+market+'"]').click();
+   const cards=p.locator('#rows .card:visible');
+   assert.equal(await cards.count(),1);
+   await cards.first().locator('.photo').click();await p.locator('#orderView').waitFor();
+   assert.equal(await p.locator('#productLink').getAttribute('href'),link);
+   assert.match(await p.locator('#productLink').innerText(),new RegExp(title));
+   assert.match(await p.locator('#numberCopy').innerText(),/9033997766/);
+   await p.keyboard.press('Escape');await p.locator('#orderView').waitFor({state:'hidden'})
+  }
+  assert.deepEqual(errors,[])
+ }finally{await p.close()}
+}
 async function check(engine){
  const browser=await engine.launch();
  try{
   await checkRecipient(browser,engine);
+  await checkShops(browser);
   const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
   p.setDefaultTimeout(4000);
   const errors=[],edits=[],writes=[];
@@ -361,12 +403,56 @@ async function check(engine){
   assert.equal(await p.evaluate(()=>location.hash),'#freight');
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
   const bill=el('billSummary');
+  const overview=p.locator('.load-overview.has-bill');
+  assert.equal(await el('shipmentCost').textContent(),'9,00 BYN');
+  assert.equal(await el('cargoAmount').textContent(),'7,50 BYN');
+  assert.equal(await el('localAmount').textContent(),'1,50 BYN');
+  for(const width of [2547,1440,1280,1157,1024,768,390,320]){
+   await p.setViewportSize({width,height:1024});
+   const shape=await overview.evaluate(panel=>{
+    const rect=selector=>panel.querySelector(selector).getBoundingClientRect();
+    const expense=rect('#editShipment'),invoice=rect('#billSummary'),split=rect('#shipmentCharges');
+    const fits=split.top>=Math.max(rect('.shipment-caption').bottom,rect('.shipment-art').bottom)-1&&
+     split.bottom<=rect('#shipmentFacts').top+1&&rect('#shipmentCost').right<=rect('.shipment-art').left+1;
+    return {split:split.height>0,fits,stacked:invoice.top>=expense.bottom-1,overflow:panel.scrollWidth-panel.clientWidth,
+     width:panel.clientWidth,inner:Math.max(...[...panel.querySelectorAll('#billSummary,#editShipment')].map(e=>e.scrollWidth-e.clientWidth))}
+   });
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'){
+    await overview.screenshot({path:'/tmp/parcel-tour/overview-'+engine.name()+'-'+width+'.png'});
+    await p.evaluate(()=>{window.scrollTo(0,0);document.getElementById('pageScroll').scrollTop=0});
+    await p.screenshot({path:'/tmp/parcel-tour/freight-'+engine.name()+'-'+width+'.png'})
+   }
+   assert.ok(shape.stacked===(width<1000)&&shape.width<=1584&&shape.overflow<=1&&shape.inner<=1,JSON.stringify({width,shape}));
+   assert.ok(shape.split===(width>=1000)&&(!shape.split||shape.fits),JSON.stringify({width,shape}));
+   const caption=await el('contentsFilters').evaluate(host=>{
+    const title=document.getElementById('loadTitle').getBoundingClientRect();
+    const stage=document.getElementById('loadStage').getBoundingClientRect();
+    const stats=document.getElementById('loadStats').getBoundingClientRect();
+    const search=host.querySelector('input').getBoundingClientRect();
+    return {inline:stage.top<title.bottom-1,filtersInline:search.top<stats.bottom,overflow:host.scrollWidth-host.clientWidth}
+   });
+   assert.ok(caption.inline===(width>550)&&caption.filtersInline===(width>=1000)&&caption.overflow<=1,JSON.stringify({width,caption}));
+   assert.ok(await el('contentsPerson').isVisible()||await el('contentsPersonButton').isVisible());
+  }
+  assert.equal(await bill.locator('.bill-insured').innerText(),'Есть · 3%');
+  assert.match(await bill.locator('summary').innerText(),/Ещё 4 строки/);
   await bill.locator('summary').click();
-  assert.equal(await bill.locator('.bill-total dd').innerText(),'5,20 USD');
-  assert.deepEqual(await bill.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
+  assert.equal(await bill.locator('.bill-extras .bill-fact:visible').count(),4);
+  assert.ok(await bill.locator('.bill-amount').isVisible());
+  await bill.locator('summary').click();
+  await el('contentsToggle').click();
+  assert.ok(await el('contentsMore').isVisible());
+  await el('contentsToggle').click();
+  const receipt=el('billReceipt'),openBill=bill.getByRole('button',{name:'Все данные накладной'});
+  await openBill.scrollIntoViewIfNeeded();
+  const initialHeight=await overview.evaluate(panel=>panel.clientHeight);
+  await openBill.press('Enter');await receipt.waitFor();
+  assert.equal(await overview.evaluate(panel=>panel.clientHeight),initialHeight);
+  assert.equal(await receipt.locator('.bill-total dd').innerText(),'5,20 USD');
+  assert.deepEqual(await receipt.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
   for(const width of [1280,320,390]){
    await p.setViewportSize({width,height:1280});
-   const shape=await bill.evaluate(panel=>{
+   const shape=await receipt.evaluate(panel=>{
     const [a,b]=[...panel.querySelectorAll('dl')].map(t=>t.getBoundingClientRect());
     const rows=[...panel.querySelectorAll('.bill-line')];
     return {columns:a.top===b.top?2:1,overflow:panel.scrollWidth-panel.clientWidth,
@@ -375,9 +461,11 @@ async function check(engine){
    });
    assert.ok(shape.aligned&&shape.columns===(width>600?2:1)&&shape.overflow<=1&&shape.maxWidth<=560,JSON.stringify(shape));
    if(process.env.GITHUB_EVENT_NAME==='pull_request'&&width!==320)
-    await bill.locator('.bill-breakdown').screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
+    await receipt.screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
   }
-  await bill.locator('summary').click();
+  await p.keyboard.press('Escape');await receipt.waitFor({state:'hidden'});
+  assert.ok(await openBill.evaluate(button=>document.activeElement===button));
+  await openBill.click();await el('dismissReceipt').click();await receipt.waitFor({state:'hidden'});
   await p.setViewportSize({width:390,height:844});
   await el('goOrders').click();
   await el('orderSearch').fill('кубик');

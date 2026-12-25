@@ -20,6 +20,10 @@
    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>
   </button>
   <div id="extraFilters">
+  <div class="order-field" id="marketField" hidden>
+   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v11h16V10M2 9l3-6h14l3 6M2 9a5 5 0 0 0 10 0 5 5 0 0 0 10 0M9 21v-6h6v6"/></svg>
+   <select id="shopFilter" aria-label="Площадка"><option value="" selected>Все площадки</option></select>
+  </div>
   <div class="order-field">
    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20v-1a7 5 0 0 1 14 0v1"/></svg>
    <select id="orderPerson" aria-label="Получатель"><option value="">Все получатели</option></select>
@@ -29,7 +33,7 @@
    <select id="chinaFilter" aria-label="Доставка по Китаю">
     <option value="all" selected>Все статусы</option>
     <option value="pending">Ещё не на складе</option>
-    <optgroup label="Статус Pinduoduo">
+    <optgroup label="Статус заказа">
      <option value="waiting">Ждёт отправки</option>
      <option value="transit">В пути</option>
      <option value="signed">Вручено</option>
@@ -62,7 +66,7 @@
   </div>
  </div>
  </div>
- <div class="gallery parcel-grid product-gallery" id="rows" aria-label="Заказы Pinduoduo"></div>
+ <div class="gallery parcel-grid product-gallery" id="rows" aria-label="Заказы"></div>
  <div id="noOrders" class="empty" hidden><strong></strong><p></p><button id="resetOrders">Сбросить фильтры</button></div>
  <section id="orderBatch" aria-label="Выбранные покупки" hidden>
   <button id="clearOrders" aria-label="Снять выделение"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
@@ -72,7 +76,7 @@
   </button>
   <div class="batch-tools">
    <button id="groupOrders" title="В сборный груз">В груз</button>
-   <button id="syncSelected" hidden title="Обновить из Pinduoduo">Обновить</button>
+   <button id="syncSelected" hidden title="Обновить через расширение">Обновить</button>
    <button id="translateSelected" hidden>Перевести</button>
   </div>
  </section>
@@ -144,7 +148,7 @@
      <strong id="shopStatus"></strong>
      <div id="detailTrack"></div>
     </div>
-    <button id="syncSingle" aria-label="Обновить из Pinduoduo" title="Обновить из Pinduoduo" hidden>
+    <button id="syncSingle" aria-label="Обновить через расширение" title="Обновить через расширение" hidden>
      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M4 10a8.2 8.2 0 0 1 15.4-2L20 10M4 14l.6 2A8.2 8.2 0 0 0 20 14"/></svg>
     </button>
    </div>
@@ -156,7 +160,7 @@
    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10V7l2-4h14l2 4v3a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0m1 3v8h16v-8M3 7h18"/></svg>
    <div class="receipt-row">
     <span id="shopLabel">Заказ на Pinduoduo</span>
-    <a id="productLink" target="_blank" rel="noopener noreferrer" aria-label="Открыть товар на Pinduoduo в новой вкладке" hidden>Товар на Pinduoduo<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    <a id="productLink" target="_blank" rel="noopener noreferrer" aria-label="Открыть товар на Pinduoduo в новой вкладке" hidden><span>Товар на Pinduoduo</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
     <b id="detailDate"></b>
    </div>
    <div class="receipt-row">
@@ -174,7 +178,7 @@
   </div>
   <div class="edit-scroll">
    <div class="source-block">
-    <div class="source-header"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.6 7h14.8L21 21H3L4.6 7Zm4.4 2V6a3 3 0 0 1 6 0v3"/></svg><strong>Оригинал Pinduoduo</strong>
+    <div class="source-header"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.6 7h14.8L21 21H3L4.6 7Zm4.4 2V6a3 3 0 0 1 6 0v3"/></svg><strong>Оригинал</strong>
      <button type="button" id="sourceCopy" title="Скопировать оригинал" aria-label="Скопировать оригинал"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg></button>
     </div>
     <p id="sourceTitle"></p>

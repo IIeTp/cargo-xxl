@@ -60,7 +60,7 @@ function ledgerItem(r,o){
   onMissing:()=>photo.querySelector('img')?.replaceWith(el('span','image-missing ledger-placeholder','Нет фото'))
  });
  const caption=productCaption(o.title,galleryCaption(o));
- product.append(el('small','ledger-number','№\u00a0'+o.id));
+ product.append(el('small','ledger-number','№\u00a0'+shopReference(o)));
  if(whoKey(o))product.append(ownerLine(whoKey(o)));
  let parcel;
  if(original||credit){

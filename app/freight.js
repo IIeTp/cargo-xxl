@@ -168,10 +168,11 @@ function refreshOrderCard(o){
 }
 function refreshForm(){
  const l=loads[selectedLoad];if(!l)return;
- const money=n=>(n/100).toFixed(2).replace('.',','),local=l.localCharge??0;
+ const {cargo,local}=deliveryCharges(l);
+ const money=n=>n==null?'':(n/100).toFixed(2).replace('.',',');
  $('gross').value=l.gross??l.waybill?.gross??'';$('tare').value=l.tare??'';
- $('charge').value=configured(l)?money(l.charge-local):'';
- $('localCharge').value=configured(l)?money(local):'';
+ $('charge').value=money(cargo);
+ $('localCharge').value=money(local);
  $('deliveryTotal').textContent=byn(l.charge);
  for(const id of ['gross','tare','charge','localCharge'])$(id).readOnly=l.status==='delivered';
  $('saveShipment').hidden=l.status==='delivered';$('paramsHint').textContent=''
@@ -323,7 +324,7 @@ function personal(name,items,all=false){
  const cards=items.map(o=>recipientItem({
   title:o.title,variant:o.variant,qty:o.qty,cny:o.amount,cost:valueOfOrder(o),
   status:parcelState(o)==='archived'?'delivered':parcelState(o),
-  grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId
+  grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId,market:o.market
  }));
  const tools=el('div');tools.id='personalFilters';
  view.append(tools,gallery);
@@ -348,12 +349,12 @@ function personal(name,items,all=false){
    if(!charged)t.append(el('b','',parcelLabels[parcelState(o)]+' · Без начислений'));
    else if(totalOf(o,charge)!==null)t.append(el('b','','С доставкой '+byn(totalOf(o,charge))));
    const product=el('a','','Товар на Pinduoduo ↗');
-   if(setProductLink(product,o.goodsId)){
+   if(setProductLink(product,o.goodsId,o.market)){
     product.target='_blank';product.rel='noopener noreferrer';t.append(product)
    }
    card.append(parcelCover(o),t);flat.append(card)
   }
-  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https://img.pddpic.com; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+snapshot.innerHTML+'</main></html>';
+  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https://img.pddpic.com https://*.alicdn.com; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+snapshot.innerHTML+'</main></html>';
   const a=el('a');a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));a.download='CargoXXL-'+personalName(name).replace(/[^\p{L}\p{N} -]/gu,'_')+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  };
  $('personal').showModal()

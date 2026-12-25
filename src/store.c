@@ -366,6 +366,7 @@ static int snapshot(sqlite3 *db,json_t **out,bool full){
         json_t *details=NULL;
         status=read_pdd(db,&details);
         if(details)json_object_set_new(state,"pdd",details);
+        if(status==200)status=market_details(db,details);
     }
     if(status!=200){json_decref(state);return status;}
     if(!full){json_object_del(state,"saved");json_object_del(state,"orders");}
@@ -535,7 +536,7 @@ static bool order_time(const char *s){
 }
 bool valid_order_source(const char *id,const char *original,const char *sku){
     const char *digits="0123456789";
-    return field(id,17,31)&&strspn(id,digits)==6&&id[6]=='-'&&strspn(id+7,digits)==strlen(id)-7&&
+    return (market_id(id)||(field(id,17,31)&&strspn(id,digits)==6&&id[6]=='-'&&strspn(id+7,digits)==strlen(id)-7))&&
         field(original,1,512)&&field(sku,0,512);
 }
 static bool valid_import(json_t *row,const char **v){
@@ -545,8 +546,8 @@ static bool valid_import(json_t *row,const char **v){
     int64_t qty=number(row,"qty"),price=number(row,"cny");
     return order_time(v[0])&&valid_order_source(v[1],v[3],v[4])&&field(v[2],1,512)&&
         field(v[5],0,96)&&field(v[6],0,48)&&(!*v[6]||strlen(v[6])>=6)&&strspn(v[6],alnum)==strlen(v[6])&&
-        field(v[7],3,512)&&*v[7]!='/'&&!strstr(v[7],"..")&&!strstr(v[7],"//")&&
-        strspn(v[7],"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_./-")==strlen(v[7])&&
+        (market_id(v[1])?market_photo(v[7]):field(v[7],3,512)&&*v[7]!='/'&&!strstr(v[7],"..")&&!strstr(v[7],"//")&&
+        strspn(v[7],"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_./-")==strlen(v[7]))&&
         valid_name(v[8])&&qty>0&&qty<=9999&&price>0&&bounded(price)&&
         json_is_true(json_object_get(row,"paid"));
 }
@@ -670,7 +671,7 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
     if(version<1||!json_array_size(rows))return 422;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=500,added=0,updated=0,skipped=0;
-    json_t *ids=json_object();
+    json_t *ids=json_object(),*batch=json_array();
     sqlite3_stmt *check=prepare(db,"SELECT version FROM shipment WHERE id=1"),
        *insert=prepare(db,"INSERT INTO orders(ordered_at,id,title,original,sku,carrier,tracking,image_path,who,variant,qty,cny)"
                           " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?5,?10,?11) ON CONFLICT(id) DO NOTHING"),
@@ -678,9 +679,12 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
     if(!ids||!check||!insert||!update||sqlite3_step(check)!=SQLITE_ROW)goto done;
     if(sqlite3_column_int64(check,0)!=version){status=409;goto done;}
     sqlite3_reset(check);
+    if(!batch)goto done;
+    int expanded=market_batch(db,rows,batch);
+    if(expanded!=200){status=expanded;goto done;}
     size_t i;
     json_t *row;
-    json_array_foreach(rows,i,row){
+    json_array_foreach(batch,i,row){
         const char *v[9];
         if(!valid_import(row,v)){status=422;goto done;}
         json_t *field_action=json_object_get(row,"action");
@@ -689,7 +693,10 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
             status=422;goto done;
         }
         // Never apply two instructions to a single order within one batch.
-        if(json_object_get(ids,v[1])){++skipped;continue;}
+        if(json_object_get(ids,v[1])){
+            if(market_id(v[1])){status=422;goto done;}
+            ++skipped;continue;
+        }
         if(json_object_set_new(ids,v[1],json_true())!=0)goto done;
         bool adding=!strcmp(action,"add");
         json_t *translation=json_object_get(row,"translation");
@@ -705,6 +712,10 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
         if(rc==SQLITE_CONSTRAINT){status=422;goto done;}
         if(rc!=SQLITE_DONE)goto done;
         bool changed=sqlite3_changes(db)!=0;
+        if(adding&&changed&&market_id(v[1])){
+            int link_status=market_link(db,row);
+            if(link_status!=200){status=link_status;goto done;}
+        }
         if(!adding||changed){
             int detail_status=save_pdd(db,row,v[1],&changed);
             if(detail_status!=200){status=detail_status;goto done;}
@@ -716,6 +727,19 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
         if(!changed)++skipped;
         else if(adding)++added;
         else ++updated;
+    }
+    // A carrier barcode can be shared by several items. A conflicting
+    // account or carrier cannot silently take ownership of an existing scan.
+    if(added||updated){
+        sqlite3_stmt *clash=prepare(db,
+            "SELECT 1 FROM parcel_keys p JOIN orders o ON o.id=p.order_id "
+            "LEFT JOIN market_parcels m ON m.order_id=o.id WHERE o.tracking<>'' GROUP BY p.parcel "
+            "HAVING count(m.line)>0 AND (count(DISTINCT coalesce(m.market||'/'||m.account,'pdd'))>1 "
+            "OR count(DISTINCT nullif(upper(trim(o.carrier)),''))>1 OR count(DISTINCT m.line)<count(m.line)) LIMIT 1");
+        if(!clash)goto done;
+        int rc=sqlite3_step(clash);sqlite3_finalize(clash);
+        if(rc==SQLITE_ROW){status=422;goto done;}
+        if(rc!=SQLITE_DONE)goto done;
     }
     // A tracking correction must not split one physical parcel across loads.
     if(updated){
@@ -733,7 +757,7 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
     *out=json_pack("{s:i,s:i,s:i}","added",added,"updated",updated,"skipped",skipped);
     if(*out)status=200;
 done:
-    json_decref(ids);
+    json_decref(batch);json_decref(ids);
     sqlite3_finalize(check);sqlite3_finalize(insert);sqlite3_finalize(update);
     return finish(db,status,out);
 }

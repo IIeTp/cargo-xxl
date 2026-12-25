@@ -2,9 +2,9 @@
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https://img.pddpic.com; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https://img.pddpic.com https://*.alicdn.com; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml;base64,{{favicon}}">
-<title>Cargo XXL · Покупки Pinduoduo</title>
+<title>Cargo XXL · Покупки</title>
 <style>
 {{theme.css}}
 </style>
@@ -100,8 +100,8 @@ const data=initialState.orders;
 const yuan=n=>n===null?'—':(n/100).toFixed(2).replace('.',',')+' ¥';
 const thumbWidth=window.devicePixelRatio>1.5?512:375;
 const orders=data.map(([date,id,title,variant,original,sku,qty,amount,carrier,tracking,path])=>{
- const url='https://img.pddpic.com/'+path;
- return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:url+'?imageMogr2/format/webp/quality/90/thumbnail/'+thumbWidth+'x9999%3E',selected:false,source:url}
+ const url=shopPhoto(path);
+ return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:shopPhoto(path,thumbWidth),selected:false,source:url}
 });
 let timer;
 function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3600)}

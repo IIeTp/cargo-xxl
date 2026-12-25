@@ -214,10 +214,12 @@ $('billForm').onsubmit=async e=>{
  if(!request||!await submitLoad(request,$('billError')))return;
  billDialog.close();showLoads(selectedLoad);notify('Накладная сохранена')
 };
+const receipt=$('billReceipt');
+$('dismissReceipt').onclick=()=>receipt.close();
 function billBreakdown(b,group){
  const {freight,other,sum}=billMath(b);
- const info=el('details'),rows=el('div','bill-breakdown');
- info.append(el('summary','','Все данные накладной'),rows);
+ const info=$('receiptBody'),rows=el('div','bill-breakdown');
+ info.replaceChildren(rows);
  function column(title){
   const section=el('section'),table=el('dl');
   section.append(el('h3','',title),table);rows.append(section);
@@ -236,7 +238,7 @@ function billBreakdown(b,group){
   line(cargo?parcel:delivery,title,text,key==='total');
   if(key==='rate')line(delivery,'Перевозка по весу',billUSD(freight))
  }
- if(!group.length||!group.every(weightOf)||weighed(group)>b.gross)return info;
+ if(!group.length||!group.every(weightOf)||weighed(group)>b.gross)return;
  const totals=new Map();
  for(const o of group){
   const key=whoKey(o)||'Без получателя';
@@ -253,31 +255,97 @@ function billBreakdown(b,group){
    (other||shares[i]!==base[i]+insurance[i]?' · Прочее с округлением '+billUSD(shares[i]-base[i]-insurance[i]):'')));
   info.append(row)
  });
- return info
+}
+function billIcon(shape){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('class','section-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ path.setAttribute('d',shape);
+ svg.append(path);
+ return svg
+}
+function billActions(tools,b,done){
+ tools.replaceChildren();
+ if(done)return;
+ const edit=el('button','with-icon'),replace=el('button','with-icon');
+ edit.append(document.querySelector('.shipment-edit').cloneNode(true),el('span','','Изменить'));
+ replace.append($('uploadBill').querySelector('svg').cloneNode(true),el('span','','Загрузить заново'));
+ for(const [button,label,run] of [[edit,'Изменить накладную',()=>{beginBill(true);reviewBill(b)}],
+    [replace,'Загрузить заново',chooseBill]]){
+  button.type='button';button.title=label;button.setAttribute('aria-label',label);
+  button.onclick=()=>{if(receipt.open)receipt.close();run()};
+  tools.append(button)
+ }
+}
+function billFact(label,value){
+ const row=el('div','bill-fact');
+ row.append(el('dt','',label),el('dd','',value));
+ return row
+}
+function billExtras(section,b){
+ // Keep every non-zero amount in plain sight, even when the net effect is zero.
+ const cost=section.querySelector('dl'),rest=el('dl');
+ for(const [key,title] of billFields){
+  if(!['advance','discount','vat','inspection'].includes(key))continue;
+  (b[key]?cost:rest).append(billFact(title,billUSD(b[key])))
+ }
+ const n=rest.children.length;
+ if(!n)return;
+ const more=el('details','bill-extras'),toggle=el('summary');
+ toggle.append(billIcon('m6 9 6 6 6-6'),'Ещё '+n+(n===1?' строка':' строки'),el('span','',billUSD(0)));
+ more.append(toggle,rest);
+ section.append(more)
 }
 function renderBill(l,group){
  const box=$('billSummary'),hint=$('billWeight'),b=l.waybill,done=l.status==='delivered';
- box.hidden=!b;box.replaceChildren();hint.hidden=true;hint.replaceChildren();
+ box.parentElement.classList.toggle('has-bill',!!b);box.hidden=!b;box.replaceChildren();hint.hidden=true;hint.replaceChildren();
  if(!b)return;
- const header=el('div','heading-tools'),lead=el('div'),tools=el('div','group');
- lead.append(el('h2','','Накладная '+b.number),el('p','dim','Карго 8777 · Отправка '+b.date));
- if(!done){
-  const edit=el('button','','Изменить'),replace=el('button','','Загрузить заново');
-  edit.onclick=()=>{beginBill(true);reviewBill(b)};
-  replace.onclick=chooseBill;tools.append(edit,replace)
- }
+ const header=el('div','heading-tools'),lead=el('div'),tools=el('div','bill-actions');
+ const title=el('h2','','Накладная');
+ const file=billIcon('M5 3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM14 2v6h5M9 12h6m-6 4h5');
+ title.prepend(file);
+ lead.append(title,el('p','dim',(b.number===l.name?'':b.number+' · ')+'Карго 8777 · Отправка '+b.date));
+ billActions(tools,b,done);
  header.append(lead,tools);
- const stats=el('div','bill-stats');
- for(const [title,value] of [['Мест',b.pieces],['Вес, кг',billValue(b.gross,3)],['Объём, м³',billFieldText(b,'volume',3)],['Тариф за кг',billUSD(b.rate)],['Страховка',billInsurance(b)],['Доставка',billUSD(b.total)]]){
-  const item=el('div');item.append(el('small','',title),el('b','',value));
-  if(title==='Страховка'&&b.insurance)item.append(el('small','',billUSD(b.insurance)));
-  stats.append(item)
+ const facts=el('div','bill-snapshot');
+ function column(title,pairs){
+  const section=el('section'),table=el('dl');
+  for(const [key,val] of pairs)table.append(billFact(key,val));
+  section.append(el('h3','',title),table);
+  facts.append(section);
+  return section
  }
- box.append(header,stats);
-
+ const coverage=billInsurance(b);
+ const cargo=column('Груз и страховка',[
+  ['Количество мест',b.pieces],['Вес по накладной',billValue(b.gross,3)+' кг'],
+  ['Объём',billFieldText(b,'volume',3)+' м³'],['Плотность',billValue(b.density,2)+' кг/м³'],
+  ['Стоимость товара',billUSD(b.value)],['Страховка',coverage]
+ ]);
+ if(b.insurance&&coverage!=='Проверить'){
+  const mark=cargo.querySelector('.bill-fact:last-child dd');
+  mark.classList.add('bill-insured');
+  mark.prepend(billIcon('M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5'))
+ }
+ const charges=[['Тариф за кг',billUSD(b.rate)],['Перевозка по весу',billUSD(billMath(b).freight)],
+  ['Упаковка',billUSD(b.packing)],['Страховка',billUSD(b.insurance)],
+  ['Посадочный сбор',billFieldText(b,'landing',2)+' USD']];
+ billExtras(column('Доставка и сборы',charges),b);
+ const sum=el('div','bill-amount');
+ sum.append(el('span','','По накладной'),el('b','',billUSD(b.total)));
+ box.append(header,facts);
  const warnings=billMath(b).problems;
  if(warnings.length)box.append(el('p','bill-warning',warnings.map(([,msg])=>msg).join(' ')));
- box.append(billBreakdown(b,group));
+ const footer=el('div','bill-footer'),open=el('button','with-icon','Все данные накладной');
+ open.type='button';open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-controls',receipt.id);
+ open.prepend(file.cloneNode(true));
+ open.onclick=()=>{
+  $('receiptNumber').textContent='№ '+b.number+' · Карго 8777';
+  billBreakdown(b,group);
+  billActions($('receiptActions'),b,done);
+  receipt.showModal();receipt.scrollTop=0
+ };
+ footer.append(open,sum);
+ box.append(footer);
  if(done)return;
  const left=b.gross-weighed(group),all=group.length&&group.every(weightOf);
  hint.hidden=false;

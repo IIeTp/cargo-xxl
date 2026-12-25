@@ -2,6 +2,9 @@
 // and aqni/pdd-order-export (src/export.ts). See PDD-LICENSES.txt for MIT notices.
 // Project only order fields in the browser. Never post third-party JSON files.
 function decodePddExport(packet){
+ if(packet?.format==='cargoxxl/market-1'&&Array.isArray(packet.rows)){
+  return {source:'Cargo XXL · Маркетплейсы',rows:packet.rows,skipped:0,prices:0,multiple:0}
+ }
  if(['cargoxxl/pdd-1','cargo8777/pdd-1'].includes(packet?.format)&&Array.isArray(packet.rows)){
   return {source:'Cargo XXL',rows:packet.rows,skipped:0,prices:0,multiple:0}
  }

@@ -18,16 +18,18 @@
 .stage.delivered{background:var(--ok-soft);color:var(--ok)}
 #freightPage .topline{display:grid;grid-template-columns:minmax(0,1fr) auto}
 #freightPage .load-heading{
- grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;overflow-wrap:anywhere
+ grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;overflow-wrap:anywhere;padding-block:26px 22px
 }
-#loadDates{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
-#loadDates .stage{padding-block:0}
-#loadStats{margin-top:6px}
+.load-identity{display:flex;flex-wrap:wrap;align-items:center;gap:5px 16px}
+#loadTitle{font-size:clamp(27px,2.1vw,34px);line-height:1.12;letter-spacing:-.03em;font-weight:690}
+#loadStage{font-size:14px;font-weight:570;line-height:1.3;padding:5px 11px}
+#loadDates{flex-basis:100%;margin:0;line-height:1.4}
+#loadStats{margin-top:5px;line-height:1.4}
 #loadStats:empty{display:none}
 #loadHistory{margin-top:16px}
 .load-icon{width:44px;height:44px;display:inline-flex;justify-content:center;align-items:center;border-radius:50%;padding:0}
-#manageLoad{width:auto;border-radius:var(--radius-field);padding-inline:15px;gap:9px}
-#manageLoad svg{width:22px;height:22px;fill:currentColor}
+#manageLoad{width:auto;border-radius:var(--radius-field);padding-inline:14px;gap:8px;font-size:14px}
+#manageLoad svg{width:18px;height:18px;fill:currentColor}
 #editShipment{
  display:grid;grid-template-columns:1fr auto auto;gap:6px 12px;width:100%;text-align:left;
  align-items:center;padding:17px var(--card);font-size:19px;font-weight:650
@@ -52,12 +54,24 @@
 #loadActions button[data-load-action="remove"],#loadActions button[data-load-action="remove"] svg{color:var(--alert)}
 #deliveryDialog .weights{align-items:end}
 #deliveryDialog #saveShipment{margin-top:14px}
+@media(max-width:740px){
+ #freightPage .load-heading{gap:10px;padding-block:18px}
+ #loadTitle{font-size:23px}
+ #manageLoad,#backLoads{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%}
+ #manageLoad span{display:none}
+}
+@media(max-width:550px){
+ .load-identity{gap:5px}
+ #loadTitle{flex-basis:100%;font-size:clamp(19px,5.6vw,24px)}
+ #loadStage{font-size:12px;padding:3px 8px;gap:4px}
+ #loadStage::before{width:6px;height:6px}
+ #loadDates{font-size:12px;flex-basis:auto}
+}
+@media(max-width:379px){
+ #freightPage .load-heading{gap:7px}
+ #loadDates,#loadStage{font-size:11px}
+}
 @media(max-width:600px){
- #freightPage .load-heading{gap:10px;padding-block:16px}
- #loadTitle{font-size:23px;line-height:1.2}
- #loadDates{font-size:13px}
- #manageLoad{width:44px;padding:0;border-radius:50%}
- #manageLoad span,#collectParcels span{display:none}
  #editShipment{font-size:17px;padding:15px;gap:6px 8px}
  #shipmentCost{font-size:17px}
  #loadMenu,#deliveryDialog{
@@ -71,7 +85,7 @@
 }
 @media(max-width:359px){
  #editShipment{padding:13px 10px}
- #editShipment .delivery-title svg{display:none}
+ .load-overview:not(.has-bill) #editShipment .delivery-title svg{display:none}
  #shipmentSummary{font-size:14px}
 }
 .load-board .load-tools button span{display:inline-block;min-width:3.25ch;text-align:left;white-space:nowrap}
@@ -83,7 +97,26 @@
  #loadOverview .topline>.group button{flex:1 1 auto}
 }
 .load-content{margin-bottom:var(--space)}
-#loadParcels{margin-top:14px}
+.contents-heading{display:flex;align-items:center;gap:8px}
+.contents-caption{margin-right:auto;min-width:0}
+.contents-caption h2{font-size:22px;line-height:1.3;letter-spacing:-.02em;flex-wrap:wrap}
+#contentsCount{font-size:16px;letter-spacing:0;color:var(--muted);font-weight:500}
+#contentsFilters{width:clamp(510px,calc(20vw + 280px),600px)}
+#collectParcels{flex:none}
+#loadParcels{margin-top:18px}
+@media(max-width:1199px){
+ .contents-heading #collectParcels{height:44px;width:44px;padding:0}
+ #collectParcels span{display:none}
+}
+@media(max-width:999px){
+ .contents-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px}
+ #contentsFilters{width:100%;grid-area:2/1/3/3}
+ #collectParcels{grid-area:1/2}
+}
+@media(max-width:740px){
+ .contents-caption h2{font-size:20px;gap:8px}
+ #loadParcels{margin-top:12px}
+}
 .load-parcel{cursor:pointer;touch-action:manipulation}
 #loadParcels .check{z-index:2}
 /* A shared parcel uses the existing tracking line at the bottom of the cards. */
@@ -170,7 +203,6 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  .load-board .load-tools{padding:14px 0;gap:8px}
  .load-board .load-tools>*{width:100%}
  .load-board .tabs button{flex:1 1 0;min-width:0;font-size:12px;padding:5px 2px}
- #collectParcels{font-size:15px;padding-inline:12px}
  .stage{font-size:12px;padding:4px 7px}
  .order-load{margin:0}
 }
@@ -180,7 +212,7 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 
 /* Phone shipment galleries. Keep the controls inset and give the photos the full viewport. */
 @media(max-width:600px){
- #loadStats{margin-top:8px;line-height:1.45;text-wrap:pretty}
+ #loadStats{text-wrap:pretty}
  #loadParcels>.explain{grid-column:1/-1;margin-inline:var(--gutter)}
  #loadParcels .photo:focus-visible{outline-offset:-3px}
 

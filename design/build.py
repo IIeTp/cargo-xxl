@@ -29,13 +29,12 @@ def replace(before, after):
 
 replace("connect-src 'self';", "connect-src 'none';")
 replace('<main inert>', '<style>' + variants + '</style><main inert>')
-replace('img-src data: blob: https://img.pddpic.com;', 'img-src data: blob:;')
+replace('img-src data: blob: https://img.pddpic.com https://*.alicdn.com;', 'img-src data: blob:;')
 replace('Сохранено на сервере', 'Демо · Сохранено')
-replace("const url='https://img.pddpic.com/'+path;", 'const url=images[path];')
-replace("thumb:url+'?imageMogr2/format/webp/quality/90/thumbnail/'+thumbWidth+'x9999%3E'", 'thumb:url')
-replace("const url=item.url||'https://img.pddpic.com/'+path;", 'const url=images[path]||item.url;')
-replace("img.src=item.thumb||url+'?imageMogr2/format/webp/quality/90/thumbnail/512x9999%3E';", 'img.src=url;')
-replace("img.src=item.url||'https://img.pddpic.com/'+(item.photo||item.path);", 'img.src=images[item.photo||item.path]||item.url;')
+# Serve every marketplace from the same offline fixtures.
+start = page.index('function shopPhoto(path,width=0){')
+end = page.index('\n}', start) + 2
+replace(page[start:end], "function shopPhoto(path){return images[path]||''}")
 # Each phone on the board is independent. A standalone preview uses real Back.
 replace('const panelHistory=typeof history', 'const panelHistory=window===window.parent&&typeof history')
 replace("history.replaceState(null,'','/'+hash)", "history.replaceState(null,'',hash||'#scan')")

@@ -44,6 +44,8 @@
 .pdd-row .card-body>input{font-size:var(--card-title)}
 .pdd-row .pdd-side>strong{font-size:var(--card-price)}
 .pdd-side{margin-top:auto}
+.pdd-side>input{width:100%;margin-top:8px;min-width:0;font-size:16px}
+.pdd-side>input::placeholder{font-size:14px}
 .pdd-side .pdd-amount{margin-top:12px}
 @media(max-width:670px){
  #pddDialog[open]{display:block;max-height:94dvh;padding-inline:14px}

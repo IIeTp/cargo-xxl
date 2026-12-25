@@ -1,17 +1,29 @@
 const importDialog=$('pddDialog'),importStatus=$('pddStatus');
 let pddItems=[],importBusy=false,pddTask=null;
 const pddTranslations=new Map();
+function validMarket(r){
+ const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,36}$/.test(v);
+ if(!['1688','taobao'].includes(r.market)||!id(r.account)||r.account.length>24||!id(r.orderId)||!id(r.lineId)||
+    typeof r.id!=='string'||!r.id.startsWith(r.market==='1688'?'a8-':'tb-')||!/^(a8|tb)-[a-f0-9]{32}$/.test(r.id))return false;
+ if(typeof r.path!=='string'||r.path.length>512||r.path.includes('..')||
+    (r.path&&!/^https:\/\/(?:[a-z0-9-]+\.)+alicdn\.com\/[a-zA-Z0-9_.~%+/@,=-]+$/.test(r.path)))return false;
+ const a=r.parcels;
+ return a===undefined||Array.isArray(a)&&a.length>1&&a.length<=100&&a.every((p,i)=>
+  typeof p?.tracking==='string'&&/^[A-Z0-9]{6,48}$/.test(p.tracking)&&typeof p.carrier==='string'&&
+  p.carrier.length<=96&&!/[\x00-\x1f\x7f]/.test(p.carrier)&&Number.isInteger(p.qty)&&p.qty>0&&
+  (i?p.tracking>a[i-1].tracking:p.tracking===r.tracking))&&a.reduce((n,p)=>n+p.qty,0)===r.qty
+}
 function validPdd(r){
  const field=(s,max)=>typeof s==='string'&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
  return r&&r.paid===true&&(r.stage===undefined||['waiting','transit','signed','completed','refunded'].includes(r.stage))&&
   ['goodsId','skuId'].every(k=>r[k]===undefined||typeof r[k]==='string'&&/^\d{1,32}$/.test(r[k]))&&field(r.original,512)&&r.original.trim()&&field(r.sku,512)&&field(r.carrier,96)&&
   field(r.tracking,48)&&/^(?:[a-zA-Z0-9]{6,48})?$/.test(r.tracking)&&
-  field(r.id,31)&&/^\d{6}-\d{10,24}$/.test(r.id)&&field(r.date,19)&&/^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.date)&&
-  field(r.path,512)&&/^[\w.-][\w./-]{2,511}$/.test(r.path)&&!r.path.includes('..')&&!r.path.includes('//')&&
+  (r.market?validMarket(r):field(r.id,31)&&/^\d{6}-\d{10,24}$/.test(r.id))&&field(r.date,19)&&/^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.date)&&
+  (r.market||field(r.path,512)&&/^[\w.-][\w./-]{2,511}$/.test(r.path)&&!r.path.includes('..')&&!r.path.includes('//'))&&
   Number.isSafeInteger(r.cny)&&r.cny>0&&r.cny<=999999999&&Number.isInteger(r.qty)&&r.qty>0&&r.qty<=9999
 }
-const importFields={stage:'Доставка Pinduoduo',goodsId:'ID товара',skuId:'ID варианта',tracking:'Трек',carrier:'Перевозчик',cny:'Цена',qty:'Количество',date:'Оформлен',original:'Название',sku:'Вариант',path:'Фото'};
-const optionalPddFields=['stage','goodsId','skuId','tracking','carrier','sku'];
+const importFields={stage:'Статус в Китае',parcels:'Состав посылок',goodsId:'ID товара',skuId:'ID варианта',tracking:'Трек',carrier:'Перевозчик',cny:'Цена',qty:'Количество',date:'Оформлен',original:'Название',sku:'Вариант',path:'Фото'};
+const optionalPddFields=['stage','goodsId','skuId','tracking','carrier','sku','parcels','path'];
 const importGroups={
  add:['pddAdd','Новые','Выбрать новые','Выбери получателей. Название можно сократить или перевести.'],
  update:['pddUpdate','Изменения','Выбрать обновления','Отметь нужные заказы. Получатели, вес, цены в BYN и твои переводы сохранятся.'],
@@ -22,12 +34,32 @@ let pddGroup='add',pddPage=0,pddNames,pddVisible=[];
 function comparePdd(rows,orders){
  const existing=new Map(orders.map(o=>[o.id,o])),unique=new Map(),conflicts=new Set();
  const fields=Object.keys(importFields);
+ const same=(key,a,b)=>key==='parcels'?JSON.stringify(a)===JSON.stringify(b):a===b;
+ // The preview and translation work per commercial item. Scanning works per allocation.
+ // A page may omit the native line id present in a later file. Never
+ // auto-select an unknown line of an existing order with uncertain identity.
+ const orderKey=o=>o.market+'/'+o.account+'/'+o.orderId;
+ const existingOrders=new Set(),provisional=new Set();
+ for(const o of orders)if(o.market){
+  existingOrders.add(orderKey(o));
+  if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
+ }
+ const split=new Map();
+ for(const o of orders)if(o.parts>1){
+  if(!split.has(o.line))split.set(o.line,[]);
+  split.get(o.line).push(o)
+ }
+ for(const [line,units] of split){
+  units.sort((a,b)=>a.part-b.part);
+  existing.set(line,{...units[0],refresh:units.some(o=>o.refresh),amount:units.reduce((s,o)=>s+o.amount,0),qty:units.reduce((s,o)=>s+o.qty,0),
+   parcels:units.map(({tracking,carrier,qty})=>({tracking,carrier,qty}))})
+ }
  for(const row of rows){
   const first=unique.get(row.id);
   if(!first){unique.set(row.id,{...row});continue}
   for(const key of fields){
    if(optionalPddFields.includes(key)&&(!first[key]||!row[key]))first[key]||=row[key];
-   else if(first[key]!==row[key])conflicts.add(row.id)
+   else if(!same(key,first[key],row[key]))conflicts.add(row.id)
   }
  }
  const items=[];
@@ -37,9 +69,12 @@ function comparePdd(rows,orders){
   const old=existing.get(row.id);
   if(old?.amount===null){cancelled++;continue}
   const before=old&&Object.fromEntries(fields.map(k=>[k,k==='cny'?old.amount:old[k]]));
-  const diff=old?fields.filter(k=>before[k]!==row[k]&&(!optionalPddFields.includes(k)||row[k])):[];
+  const diff=old?fields.filter(k=>!same(k,before[k],row[k])&&(!optionalPddFields.includes(k)||row[k])):[];
   const shouldRefresh=old?.refresh===true||row.stage==='refunded'&&old?.stage!=='refunded';
-  items.push({row,old,before,diff,selected:!old||shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)),kind:!old?'add':diff.length?'update':'force'})
+  const uncertain=!old&&row.market&&existingOrders.has(orderKey(row))&&
+   (row.lineId.startsWith('item-')||provisional.has(orderKey(row)));
+  const selected=old?shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)):!uncertain;
+  items.push({row,old,before,diff,selected,uncertain,kind:!old?'add':diff.length?'update':'force'})
  }
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
@@ -58,7 +93,7 @@ function matchesImport(item,filters){
  if(filters.china==='pending'){
   if(!['waiting','transit'].includes(stage)||old&&(!activeParcel(old)||arrivedOrder(old)))return false
  }else if(filters.china!=='all'&&stage!==filters.china)return false;
- return filterText(filters.query,row.id,track,person,row.original,row.sku,incomingTitle(row),old?.title,
+ return filterText(filters.query,shopNumber(row),row.account,marketplaceName(row.market),row.parcels?.map(p=>p.tracking).join(' '),track,person,row.original,row.sku,incomingTitle(row),old?.title,
   importTitle(item),item.translation?.title,item.translation?.variant)
 }
 function importTotals(){
@@ -112,14 +147,15 @@ function pddReset(){
  pddItems=[];pddVisible=[];pddMatches=[];pddNames=new Set(recipientNames);incomingFilters.clear();
  importGallery.clear();$('pddIntro').hidden=false;
  $('pddSummary').hidden=$('pddCommit').hidden=true;
- importStatus.textContent='Подходят оплаченные заказы с одной товарной позицией. Можно выбрать заказы сразу на всех страницах.'
+ importStatus.textContent='Для 1688 и Taobao выбери заказы в открытом списке или загрузи файл через панель расширения.'
 }
 function pddDifference(item,key){
  const line=el('div','pdd-diff');
  function value(v){
   if(key==='stage')return el('span','',shopLabels[v]||'—');
-  if(key==='path'){
-   const a=el('a','','Открыть фото ↗');a.href='https://img.pddpic.com/'+v;a.target='_blank';a.rel='noreferrer noopener';return a
+  if(key==='parcels')return el('span','',v?.map(p=>p.tracking+' × '+p.qty).join(' · ')||'—');
+  if(key==='path'&&v){
+   const a=el('a','','Открыть фото ↗');a.href=shopPhoto(v);a.target='_blank';a.rel='noreferrer noopener';return a
   }
   return el('span','',key==='cny'?yuan(v):key==='date'?pdfDate(v.slice(0,10))+' '+v.slice(11):String(v||'—'))
  }
@@ -143,7 +179,7 @@ function showDraft(item){
  field.append(input);fields.append(field);
  item.fields=fields;
  const source=el('details','pdd-source');
- source.append(el('summary','','Оригинал Pinduoduo'),el('div','',[row.original,row.sku].filter(Boolean).join(' · ')));
+ source.append(el('summary','','Оригинал · '+marketplaceName(row.market)),el('div','',[row.original,row.sku].filter(Boolean).join(' · ')));
  item.title.after(fields,source)
 }
 // Preserve drafts independently of the current page and the mounted window.
@@ -169,12 +205,13 @@ function renderImportItem(item){
   item.picker=recipientPicker('Получатель '+row.id,item.who||'',name=>{item.who=name},pddNames);
   item.picker.restore(item.pendingName);item.pendingName=null;
   details.append(title);
+  if(item.uncertain)details.append(el('small','pdd-caution','Этот заказ уже есть. Номер позиции не подтверждён. Сравни с покупками перед добавлением.'));
   side.append(el('small','','Получатель'),item.picker.box)
  }else{
   details.append(el('strong','item-name',old.title));side.append(el('small','',whoKey(old)||'Без получателя'));
   if(bankCost(old))side.append(el('strong','',bankCost(old)))
  }
- details.append(el('small','',pdfDate(row.date.slice(0,10))+' · '+row.id));
+ details.append(el('small','',pdfDate(row.date.slice(0,10))+' · '+shopReference(row)+(row.account?' · '+row.account:'')));
  if(kind==='update'){
   const diff=el('div','pdd-changes');
   for(const key of item.diff)diff.append(pddDifference(item,key));
@@ -182,10 +219,18 @@ function renderImportItem(item){
   if(linkFor(old)&&item.diff.some(k=>k==='cny'||k==='date'))side.append(el('small','pdd-caution','Есть списание банка'))
  }else{
   const track=row.tracking||old?.tracking;
-  if(row.stage)details.append(el('small','','Pinduoduo · '+shopLabels[row.stage]));
+  if(row.stage)details.append(el('small','',marketplaceName(row.market)+' · '+shopLabels[row.stage]));
   item.units=el('small','',[row.sku||old?.sku,'×'+row.qty].filter(Boolean).join(' · '));
-  details.append(item.units,el('small','',track?[row.carrier||old?.carrier,track].filter(Boolean).join(' · '):'Трека пока нет'));
+  const composition=(row.parcels||old?.parcels)?.map(p=>p.tracking+' × '+p.qty).join(' · ');
+  details.append(item.units,el('small','',composition|| (track?[row.carrier||old?.carrier,track].filter(Boolean).join(' · '):'Трека пока нет')));
   showDraft(item)
+ }
+ if(row.market&&!row.parcels&&!old?.parcels){
+  const tracking=el('input');tracking.placeholder='Добавить трек';tracking.maxLength=48;
+  tracking.value=item.track??(row.tracking||old?.tracking||'');
+  tracking.setAttribute('aria-label','Трек · '+row.orderId);
+  tracking.oninput=()=>{item.track=tracking.value.toUpperCase().replace(/[\s-]/g,'');tracking.value=item.track};
+  side.append(tracking)
  }
  side.append(el('small','pdd-amount',yuan(row.cny)));
  details.append(side);return box
@@ -222,7 +267,7 @@ function previewPdd(text){
  let packet;
  try{packet=JSON.parse(text)}catch{}
  const parsed=decodePddExport(packet);
- if(!parsed||!parsed.rows.every(validPdd)){
+ if(!parsed||!parsed.rows.every(r=>validPdd(r)&&!!r.market===(packet?.format==='cargoxxl/market-1'))){
   importStatus.textContent='Не удалось прочитать данные. Проверь формат JSON и поля покупок.';return
  }
  const {rows,source,skipped:ignored,prices,multiple}=parsed;
@@ -232,6 +277,8 @@ function previewPdd(text){
  }
  const {items,duplicates,conflicts,cancelled}=comparePdd(rows,orders);
  pddItems=items;
+ const uncertain=items.filter(x=>x.uncertain).length;
+ if(uncertain)warnings.push('Проверь возможные повторы · '+uncertain);
  if(duplicates)warnings.push('Повторы '+duplicates);
  if(cancelled)warnings.push('Отменённые в базе '+cancelled);
  if(conflicts.length)warnings.push('Пропущены противоречивые записи ('+conflicts.length+') '+conflicts.slice(0,3).join(', '));
@@ -259,10 +306,10 @@ $('pddFile').onchange=async()=>{
  if(file.size>pddLimitBytes){importStatus.textContent='Размер JSON превышает 32 МБ.';return}
  try{previewPdd(await file.text())}catch{importStatus.textContent='Не удалось прочитать файл.'}
 };
-function reviewNewOrder(item){
+function revealImportItem(item){
  incomingFilters.clear();
- const index=pddItems.filter(x=>x.kind==='add').indexOf(item);
- showImportGroup('add',Math.floor(index/pddPageSize));
+ const index=pddItems.filter(x=>x.kind===item.kind).indexOf(item);
+ showImportGroup(item.kind,Math.floor(index/pddPageSize));
  importGallery.reveal(item)
 }
 async function translateNewOrders(items){
@@ -284,13 +331,13 @@ async function translateNewOrders(items){
   if(task!==pddTask)return;
   pddTask=null;
   const first=pddItems.find(x=>x.selected&&x.translation);
-  if(first)reviewNewOrder(first);
+  if(first)revealImportItem(first);
   else importTotals()
  }catch(err){
   if(task!==pddTask)return;
   pddTask=null;
   const active=items.find(item=>item.selected&&!item.translation);
-  if(active)reviewNewOrder(active);
+  if(active)revealImportItem(active);
   else importTotals();
   const reason=({partial:'Часть переводов не получена.',
    '403':'Нет доступа к модели. Проверь настройки перевода.',
@@ -318,16 +365,24 @@ $('pddSave').onclick=async()=>{
   const {id,date,original,sku,qty,cny,tracking,carrier,path,paid}=item.row;
   if(item.pendingName!=null){
    const name=recipientName(item.pendingName,pddNames);
-   if(!name){reviewNewOrder(item);item.picker?.finish();return}
+   if(!name){revealImportItem(item);item.picker?.finish();return}
    rememberRecipient(name,pddNames);item.who=name;item.pendingName=null
   }
   if(item.picker&&!item.picker.finish()){
-   reviewNewOrder(item);
+   revealImportItem(item);
    item.picker.finish();return
   }
   const title=importTitle(item)||item.translation?.title||incomingTitle(item.row),who=item.who||'';
   const {stage,goodsId,skuId}=item.row;
   const row={id,date,original,sku,qty,cny,tracking,carrier,path,paid,title,who,stage,goodsId,skuId,action:item.kind};
+  if(item.row.market){
+   const {market,account,orderId,lineId,parcels}=item.row;
+   Object.assign(row,{market,account,orderId,lineId,parcels});
+   if(item.track!==undefined)row.tracking=item.track;
+   if(row.tracking&&!/^[A-Z0-9]{6,48}$/.test(row.tracking)){
+    revealImportItem(item);hint.textContent='Проверь трек для заказа '+orderId+'. Нужны 6–48 латинских букв или цифр.';return
+   }
+  }
   if(item.translation)row.translation={variant:item.translation.variant.trim()};
   rows.push(row)
  }
@@ -345,7 +400,7 @@ $('pddSave').onclick=async()=>{
  try{
   const result=await fetch('/api/orders',{method:'POST',headers:requestHeaders,body,cache:'no-store',signal:AbortSignal.timeout(60000)});
   if(!result.ok){
-   hint.textContent=result.status===409?'База изменилась в другой вкладке. Обнови страницу и повтори импорт.':result.status===422?'Проверь поля заказа, дату и треки. Один трек не может быть в двух грузах. Покупки не изменены.':'Сервер отклонил импорт. Повтори попытку.';
+   hint.textContent=result.status===409?'База изменилась в другой вкладке. Обнови страницу и повтори импорт.':result.status===422?'Проверь поля, треки и количество по коробкам. Нельзя менять состав принятой или оплаченной посылки либо объединять трек разных аккаунтов. Покупки не изменены.':'Сервер отклонил импорт. Повтори попытку.';
    return
   }
   const done=await result.json();

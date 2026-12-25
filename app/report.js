@@ -145,7 +145,7 @@ function createRecipientViewer(){
   $('reportVariant').textContent=item.variant||'';
   $('reportVariant').hidden=!item.variant;
   $('reportQty').textContent=item.qty+' шт.';
-  setProductLink($('reportProductLink'),item.goodsId);
+  setProductLink($('reportProductLink'),item.goodsId,item.market);
   $('reportStatus').textContent=item.statusLabel;
   $('reportStatus').className='tag '+item.status;
   $('reportWeight').textContent=item.grams?grams(item.grams):'Нет данных';
@@ -179,7 +179,7 @@ function createRecipientViewer(){
   const item=items[index],img=el('img');
   img.alt=item.title;img.referrerPolicy='no-referrer';
   img.onerror=()=>{img.onerror=null;img.src=$('reportImage').querySelector('img').src};
-  img.src=item.url||'https://img.pddpic.com/'+(item.photo||item.path);
+  img.src=item.url||shopPhoto(item.photo||item.path);
   $('closeReportPhoto').replaceChildren(img);show(zoom)
  };
  $('closeReportPhoto').onclick=()=>dismiss(zoom);

@@ -108,7 +108,7 @@ function enableOrderSync(space){
  let syncTimeout;
  function reportSync(text){
   if(importDialog.open)importStatus.textContent=text;
-  else if(orderView.open&&inbox.dataset.order===currentOrder?.id){
+  else if(orderView.open&&currentOrder&&inbox.dataset.order===(currentOrder.line||currentOrder.id)){
    $('shopFeedback').hidden=false;$('shopFeedback').textContent=text
   }
   else notify(text)
@@ -118,11 +118,12 @@ function enableOrderSync(space){
   const order=inbox.dataset.order||'';
   const empty=order.includes(',')?'Выбранные заказы не найдены. Проверь аккаунт и версию расширения в этом браузере. Для нескольких заказов нужна версия 0.7.2 или новее.':
    order?'Выбранный заказ не найден в аккаунте.':'Нет заказов, которым требуется обновление.';
-  reportSync(({ok:'Проверь найденные заказы во вкладке Pinduoduo и передай их в Cargo XXL.',
+  reportSync(({ok:'Проверь найденные заказы во вкладке магазина и передай их в Cargo XXL.',
     mismatch:'Выбран другой аккаунт. Войди в исходный аккаунт и повтори передачу.',
     empty})[inbox.dataset.reply]||'Проверь соединение и адрес сервера в расширении.')
  });
- function sync(order=''){
+ function sync(order='',market='pdd',alias=''){
+  inbox.dataset.market=market;inbox.dataset.alias=alias;
   inbox.dataset.order=order;
   reportSync('Запрашиваю список через расширение…');
   clearTimeout(syncTimeout);
@@ -130,10 +131,13 @@ function enableOrderSync(space){
   document.dispatchEvent(new Event('cargo-xxl-refresh'))
  }
  $('syncPdd').onclick=()=>sync();
- $('syncSingle').onclick=()=>sync(currentOrder.id);
+ $('syncSingle').onclick=()=>sync(currentOrder.line||currentOrder.id,currentOrder.market,currentOrder.account);
  $('syncSelected').onclick=()=>{
-  const ids=actual.filter(o=>o.selected).map(o=>o.id);
-  if(ids.length)sync(ids.join(','))
+  const selected=actual.filter(o=>o.selected);
+  if(!selected.length)return;
+  const {market,account}=selected[0];
+  if(selected.some(o=>o.market!==market||o.account!==account))return notify('Выбери покупки одной площадки и одного аккаунта для обновления.');
+  sync([...new Set(selected.map(o=>o.line||o.id))].join(','),market,account)
  };
 }
 if(account){

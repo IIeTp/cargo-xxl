@@ -118,7 +118,7 @@ refreshOrderFilters();
 
 // A list owns its inputs and its selection. Only option labels and the popup
 // are shared, so changing one screen never changes another screen's query.
-function listFilters(prefix,change,{placeholder='Товар, трек или имя',fields,sort,host=$(prefix+'Filters')}){
+function listFilters(prefix,change,{placeholder='Товар, трек или имя',primary,fields,sort,host=$(prefix+'Filters')}){
  host.classList.add('list-filters');
  host.setAttribute('role','group');host.setAttribute('aria-label','Поиск и фильтры');
  const bar=el('div','filter-row'),more=el('div','filter-more');
@@ -149,9 +149,11 @@ function listFilters(prefix,change,{placeholder='Товар, трек или и�
   select.onchange=change;
   return wrap
  }
+ bar.append(box);
+ if(primary)bar.append(field(...primary));
  for(const spec of fields)more.append(field(...spec));
  more.append(reset);
- bar.append(box,toggle,more,field('sort','Сортировка',sort,'orderSort'));
+ bar.append(toggle,more,field('sort','Сортировка',sort,'orderSort'));
  host.replaceChildren(bar);
  const paint=connectFilters(host);
  function read(){

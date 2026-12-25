@@ -9,9 +9,9 @@ all: build/cargo public/index.html
 build/cargo.wasm: build-web.sh src/cargo.c src/web.c include/cargo.h
 	sh build-web.sh
 
-build/cargo: src/pdf-windows.h $(wildcard src/*.sql) src/server.c src/accounts.c src/ai.c src/store.c src/cargo.c src/statement.c include/cargo.h include/store.h include/statement.h include/accounts.h schema.sql
+build/cargo: src/pdf-windows.h $(wildcard src/*.sql) src/server.c src/accounts.c src/ai.c src/market.c src/store.c src/cargo.c src/statement.c include/cargo.h include/store.h include/statement.h include/accounts.h schema.sql
 	mkdir -p build
-	$(CC) -std=c23 $(CPPFLAGS) $(CFLAGS) $(WARN) src/server.c src/accounts.c src/ai.c src/store.c src/cargo.c src/statement.c $(LDFLAGS) $(LDLIBS) $(PLATFORM_LIBS) -pthread -o $@
+	$(CC) -std=c23 $(CPPFLAGS) $(CFLAGS) $(WARN) src/server.c src/accounts.c src/ai.c src/market.c src/store.c src/cargo.c src/statement.c $(LDFLAGS) $(LDLIBS) $(PLATFORM_LIBS) -pthread -o $@
 
 public/index.html: app/theme.css app/parcel.svg app/toolbar.svg PDD-LICENSES.txt OCR-LICENSES.txt $(wildcard app/*) web/delivery.js build/cargo.wasm build-page.py
 	python3 build-page.py

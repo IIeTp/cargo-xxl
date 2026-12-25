@@ -150,8 +150,13 @@ main[data-opening] :is(#accountTotal,#accountPaid,#accountDebt,#accountCredit):e
 @media(max-width:600px) and (display-mode:browser){
  :root{--nav-inset:0px}
 }
+@media(max-width:820px),(pointer:coarse) and (max-height:600px){
+ :root{scrollbar-gutter:auto}
+ :root,#pageScroll,dialog,dialog *{scrollbar-width:none}
+ :root::-webkit-scrollbar,#pageScroll::-webkit-scrollbar,dialog::-webkit-scrollbar,dialog *::-webkit-scrollbar{display:none}
+}
 @media(max-width:600px){
- :root{--barH:calc(65px + var(--nav-inset));--header:58px;scrollbar-gutter:auto;scrollbar-width:none}
+ :root{--barH:calc(65px + var(--nav-inset));--header:58px}
  /* Keep gestures inside the middle row. A fixed footer inside the sticky
     header otherwise follows the browser toolbar as the document scrolls. */
  :root:has(main:not([hidden])){overflow:hidden;overscroll-behavior-y:none}
@@ -166,10 +171,9 @@ main[data-opening] :is(#accountTotal,#accountPaid,#accountDebt,#accountCredit):e
  }
  #pageScroll{
   display:block;grid-area:2/1;overflow:auto;overscroll-behavior-y:contain;
-  scrollbar-width:none;scroll-padding-block:10px
+  scroll-padding-block:10px
  }
  body:has(dialog[open]) #pageScroll{overflow:hidden}
- :root::-webkit-scrollbar,#pageScroll::-webkit-scrollbar{display:none}
  .shell .brand{font-size:18px;gap:8px}
  .shell .brand svg{width:32px;height:32px}
  #storeStatus{width:auto;font-size:14px;gap:6px;white-space:normal;text-wrap:balance;line-height:1.25}

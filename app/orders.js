@@ -26,7 +26,7 @@ function previewPhoto(o){
 function chinaLine(item){
  const china=el('span','card-china');
  china.dataset.stage=item.stage||'';
- china.title='Pinduoduo · '+chinaStatus(item);
+ china.title=marketplaceName(item.market)+' · '+chinaStatus(item);
  china.append(el('span','','Китай'),el('b','',chinaStatus(item,true)));
  return china
 }
@@ -172,7 +172,7 @@ async function copyOrderText(button,text,fallback){
   range.selectNodeContents(fallback);selection.removeAllRanges();selection.addRange(range)
  }
 }
-$('numberCopy').onclick=()=>copyOrderText($('numberCopy'),currentOrder.id,$('numberCopy').querySelector('span'));
+$('numberCopy').onclick=()=>copyOrderText($('numberCopy'),shopNumber(currentOrder),$('numberCopy').querySelector('span'));
 function orderCaption(o){
  return [o.variant,o.qty+' шт.'].filter(Boolean).join(' · ')
 }
@@ -203,14 +203,15 @@ function showOrder(o,list=null,restoring=false){
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
  $('detailVariant').textContent=o.caption;
- $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId);
+ $('shopLabel').textContent='Заказ на '+marketplaceName(o.market);
+ $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId,o.market);
  $('syncSingle').hidden=$('syncPdd').hidden||o.amount===null;
  $('translateOrder').hidden=!initialState.account||o.amount===null;
  $('editOrder').hidden=$('translateOrder').hidden;
  $('detailDate').textContent=formatDay(o.date.slice(0,10));
  $('detailTime').textContent=o.date.slice(11,16);
  $('numberCopy').classList.remove('copied');
- $('numberCopy').querySelector('span').textContent='№ '+o.id;
+ $('numberCopy').querySelector('span').textContent='№ '+shopNumber(o)+(o.parts>1?' · '+o.part+' из '+o.parts:'');
  $('detailTrack').append(o.ui.track);
  $('detailShipment').append(o.ui.meta);
  $('shopStatus').textContent=chinaStatus(o);
@@ -310,8 +311,12 @@ function refreshOrderPeople(){
  select.replaceChildren(...personChoices.map(([value,label])=>optionFor(value,label,filterWho)))
 }
 function orderSearchText(o){
- return [o.title,o.original,o.variant,o.sku,o.id,o.tracking].join(' ').toLocaleLowerCase('ru')
+ return [o.title,o.original,o.variant,o.sku,shopNumber(o),marketplaceName(o.market),o.account,o.tracking].join(' ').toLocaleLowerCase('ru')
 }
+const shopFilter=$('shopFilter'),shops=new Set(orders.map(o=>o.market||'pdd'));
+for(const key of shops)shopFilter.append(optionFor(key,marketplaceName(key),false));
+$('marketField').hidden=shops.size<2;
+shopFilter.onchange=update;
 const chinaFilter=$('chinaFilter'),toggleFilters=$('toggleFilters');
 toggleFilters.onclick=()=>{
  const open=toggleFilters.getAttribute('aria-expanded')==='true';
@@ -355,7 +360,7 @@ function filterOrders(){
  const filters={china:chinaFilter.value,person:filterWho,load:scope};
  const search=$('orderSearch').value.trim().toLocaleLowerCase('ru');
  return orderedItems.filter(o=>{
-  if(!matchesOrder(o,filters))return false;
+  if((shopFilter.value&&shopFilter.value!==(o.market||'pdd'))||!matchesOrder(o,filters))return false;
   return !search||orderSearchText(o).includes(search)
  })
 }
@@ -413,7 +418,7 @@ function sortOrders(sort){
 }
 function update(){
  refreshOrderFilters();
- toggleFilters.classList.toggle('active',!!filterWho||scope!=='current'||chinaFilter.value!=='all');
+ toggleFilters.classList.toggle('active',!!shopFilter.value||!!filterWho||scope!=='current'||chinaFilter.value!=='all');
  const filtered=filterOrders();
  for(const [id,test] of Object.entries(orderFilters)){
   $(id).querySelector('span').textContent=filtered.filter(test).length;
@@ -424,7 +429,7 @@ function update(){
  const totals=totalsOf(shown);
  $('sum').textContent=totals.cny;$('sumBYN').textContent=totals.byn;
  $('pricedCount').textContent='Учтено '+totals.priced+' из '+totals.paid;
- $('orderCount').textContent='Pinduoduo · '+shown.length+' из '+orders.length;
+ $('orderCount').textContent=(shops.size>1&&!shopFilter.value?'Все площадки':marketplaceName(shopFilter.value||orders[0]?.market))+' · '+shown.length+' из '+orders.length;
  shownSet=new Set(shown);
  grid.hidden=!shown.length;
  orderGallery.set(orderedItems,shown);
@@ -433,7 +438,7 @@ function update(){
  empty.hidden=!!shown.length;
  if(!shown.length){
   empty.querySelector('strong').textContent=orders.length?'Покупок не найдено':'Здесь появятся покупки';
-  empty.querySelector('p').textContent=orders.length?'Измени условия поиска или сбрось фильтры.':'Добавь заказы через расширение Pinduoduo или импортируй файл JSON.';
+  empty.querySelector('p').textContent=orders.length?'Измени условия поиска или сбрось фильтры.':'Добавь заказы через расширение Cargo XXL или импортируй файл JSON.';
   const noActive=orders.length&&!actual.some(activeParcel)&&scope==='current';
   if(noActive){
    empty.querySelector('strong').textContent='Нет актуальных покупок';
@@ -445,7 +450,7 @@ function update(){
 }
 function showPersonOrders(name,keepScope=false){
  if(!keepScope){scope=name?'all':'current';refreshLoadFilter()}
- filterWho=name;$('orderSearch').value='';orderStatus='allOrders';chinaFilter.options[0].selected=true;
+ shopFilter.options[0].selected=true;filterWho=name;$('orderSearch').value='';orderStatus='allOrders';chinaFilter.options[0].selected=true;
  for(const option of $('orderPerson').options)if(option.value===name)option.selected=true;
  update();switchPage('Orders')
 }
