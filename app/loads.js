@@ -25,7 +25,7 @@ function parcels(items){
 function parcelItems(items){
  return parcels(items).flatMap(([o])=>normal(o.tracking)?matches(o.tracking):[o]).filter(o=>!refunded(o)||loadFor(o))
 }
-function matchesScope(o){
+function matchesScope(o,scope){
  const l=loadFor(o);
  if(scope==='current')return activeParcel(o);
  if(scope.startsWith('parcel:'))return parcelState(o)===scope.slice(7);
@@ -37,15 +37,20 @@ function optionFor(value,label,selected){
  const node=el('option','',label);
  node.value=String(value);node.selected=String(value)===String(selected);return node
 }
+let loadChoices=[];
 function refreshLoadFilter(){
  if(/^\d+$/.test(scope)&&!loads[scope])scope='current';
  const filter=$('loadFilter');
- filter.replaceChildren(...[['current','Актуальные покупки'],['free','Без груза'],['open','Собираются'],['closed','Закрытые грузы'],['delivered','Доставленные грузы'],['all','Все покупки']].map(([key,title])=>optionFor(key,title,scope)));
+ const common=[['current','Актуальные покупки'],['free','Без груза'],['open','Собираются'],['closed','Закрытые грузы'],['delivered','Доставленные грузы']];
+ const named=sortedLoads().map(l=>[String(l.id),loadName(l)]);
+ const statuses=Object.entries(parcelLabels).map(([key,title])=>['parcel:'+key,'Посылка · '+title]);
+ loadChoices=[['all','Все грузы'],...common,...statuses,...named];
+ filter.replaceChildren(...[...common,['all','Все покупки']].map(([key,title])=>optionFor(key,title,scope)));
  const states=el('optgroup');states.label='Статус посылки';
  for(const [key,label] of Object.entries(parcelLabels))states.append(optionFor('parcel:'+key,label,scope));
  filter.append(states);
  const groups=el('optgroup');groups.label='Сборные грузы';
- for(const l of sortedLoads())groups.append(optionFor(l.id,loadName(l),scope));
+ for(const [id,title] of named)groups.append(optionFor(id,title,scope));
  if(groups.children.length)filter.append(groups)
 }
 $('loadFilter').onchange=()=>{scope=$('loadFilter').value;orderStatus='allOrders';update()};
@@ -120,7 +125,10 @@ function switchLoadList(delivered){
   page.style.minBlockSize=Math.ceil(bottom-page.getBoundingClientRect().top)+'px';
   document.addEventListener('scroll',releaseLoadScroll,{capture:true,passive:true})
  }
- selectLoadList(delivered)
+ const stage=$('loadsStage');
+ if(stage.value!=='all'&&(stage.value==='delivered')!==delivered){
+  stage.options[0].selected=true;archive=delivered;renderLoads()
+ }else selectLoadList(delivered)
 }
 $('currentLoads').onclick=()=>switchLoadList(false);
 $('archivedLoads').onclick=()=>switchLoadList(true);
@@ -160,13 +168,28 @@ function loadRow(item){
  if(group.length&&done===archive)fillLoadPhotos(photos);
  return line
 }
+const loadsFilters=listFilters('loads',()=>{
+ const stage=$('loadsStage').value;
+ if(stage!=='all')archive=stage==='delivered';
+ renderLoads()
+},{
+ placeholder:'Груз, товар или трек',
+ fields:[personField,chinaField,['stage','Статус груза',[['all','Все статусы грузов'],...Object.entries(stages)]]],
+ sort:[['date','Сначала новые'],['old','Сначала старые'],['name','По названию'],['count','Больше позиций']]
+});
 function renderLoads(){
  const l=loads[selectedLoad];
  $('loadOverview').hidden=!!l;$('loadDetail').hidden=!l;
  $('freightPage').setAttribute('aria-labelledby',l?'loadTitle':'freightTitle');
  if(l){renderDetail(l);return}
  $('loadBatch').hidden=true;
- const all=sortedLoads(),current=all.filter(x=>x.status!=='delivered');
+ const filters=loadsFilters.read(),source=sortedLoads();
+ const all=source.filter(l=>(filters.stage==='all'||filters.stage===l.status)&&
+  matchesGroup(members(l.id),filters,l.name,loadDate(l.delivered||l.closed||l.created)));
+ if(filters.sort==='old')all.reverse();
+ if(filters.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
+ if(filters.sort==='count')all.sort((a,b)=>members(b.id).length-members(a.id).length);
+ const current=all.filter(x=>x.status!=='delivered');
  $('loadSummary').textContent='Собираются · '+current.filter(x=>x.status==='open').length+'   /   Закрыты · '+current.filter(x=>x.status==='closed').length;
  $('currentLoads').querySelector('span').textContent='· '+current.length;
  $('archivedLoads').querySelector('span').textContent='· '+(all.length-current.length);
@@ -176,7 +199,8 @@ function renderLoads(){
   gallery.clear();panel.replaceChildren();
   if(items.length){gallery.set(items);continue}
   const done=panel.id==='deliveredList',empty=el('div','empty');
-  empty.append(el('strong','',done?'Нет доставленных грузов':'Нет текущих грузов'),
+  if(source.some(item=>(item.status==='delivered')===done))empty.append(el('strong','','Грузы не найдены'),el('p','','Измени условия поиска или сбрось фильтры.'));
+  else empty.append(el('strong','',done?'Нет доставленных грузов':'Нет текущих грузов'),
    el('p','',done?'Здесь сохраняется история доставок.':'Создай груз или выбери посылки в разделе «Покупки».'));
   panel.append(empty)
  }
@@ -240,35 +264,44 @@ const loadCards=createGroupedGallery($('loadParcels'),({items,group,canMove,sync
  if(state==='transit'&&!item.tracking)desc.append(el('small','','Без трека'));
  return card
 },trackBand);
+const contentsFilters=listFilters('contents',()=>{
+ const l=loads[selectedLoad],group=members(selectedLoad);
+ renderLoadParcels(l,group,parcels(group))
+},{fields:[personField,chinaField,statusField],sort:productSort});
 function renderLoadParcels(l,group,boxes){
  const list=$('loadParcels'),bar=$('loadBatch'),all=$('allLoadParcels'),move=$('moveLoadParcels');
  if(bar.hidden||list.dataset.source!==String(l.id))loadPicks.clear();
+ if(list.dataset.source!==String(l.id))contentsFilters.clear();
  list.dataset.source=l.id;
- const ordered=boxes.flat();
- const rows=boxes.map(items=>({items,group:ordered,canMove:items.every(movable),sync}));
+ contentsFilters.host.hidden=!boxes.length;
+ const filters=contentsFilters.read();
+ const visible=sortProducts(boxes.filter(items=>matchesGroup(items,filters)),filters.sort,items=>items);
+ const ordered=visible.flat();
+ const rows=visible.map(items=>({items,group:ordered,canMove:items.every(movable),sync}));
  const allowed=new Set(rows.filter(r=>r.canMove).map(r=>r.items[0].id));
- for(const id of loadPicks)if(!allowed.has(id))loadPicks.delete(id);
+ const eligible=new Set(boxes.filter(items=>items.every(movable)).map(items=>items[0].id));
+ for(const id of loadPicks)if(!eligible.has(id))loadPicks.delete(id);
  function sync(){
   for(const check of list.querySelectorAll('.check input'))check.checked=loadPicks.has(check.value);
   const n=loadPicks.size;
   bar.hidden=!n;
-  syncSelectAll(all,n,allowed.size);
+  syncSelectAll(all,[...allowed].filter(id=>loadPicks.has(id)).length,allowed.size);
   move.textContent='Перенести · '+n;
   setGallerySelection(list,!!n)
  }
  function selectAll(checked){
-  loadPicks.clear();
-  if(checked)for(const id of allowed)loadPicks.add(id);
+  for(const id of allowed)if(checked)loadPicks.add(id);else loadPicks.delete(id);
   sync()
  }
  all.onchange=()=>selectAll(all.checked);
- $('clearLoadPicks').onclick=()=>selectAll(false);
+ $('clearLoadPicks').onclick=()=>{loadPicks.clear();sync()};
  move.onclick=()=>{
   const selected=boxes.filter(items=>loadPicks.has(items[0].id));
   if(selected.length)loadDialog('assign',selected.flat())
  };
  list.querySelector('.explain')?.remove();
  loadCards.set(rows);
+ if(group.length&&!visible.length)list.append(el('p','explain','Посылки не найдены. Измени условия поиска или сбрось фильтры.'));
  if(!group.length)list.append(el('p','explain','Добавь посылки без груза или перенеси их из «Покупок».'));
  sync()
 }
@@ -314,6 +347,7 @@ loadModal.oncancel=e=>{if(loadBusy)e.preventDefault()};
 // Hidden and offscreen parcels remain part of the selection.
 function createParcelPicker(){
  const pickList=$('pickParcels'),pickAll=$('pickAllParcels'),pickQuery=$('parcelQuery');
+ const filters=listFilters('freeParcel',filter,{fields:[personField,chinaField,statusField],sort:productSort});
  const marked=new Set();
  let rows=[],visible=[];
  const gallery=createGallery(pickList,({group,id})=>shipmentCard(group,{kind:'pick-parcel',select:{
@@ -322,7 +356,7 @@ function createParcelPicker(){
  function sync(){
   const total=marked.size,count=visible.length;
   syncSelectAll(pickAll,visible.filter(r=>marked.has(r.id)).length,count);
-  $('pickAllLabel').textContent=(pickQuery.value.trim()?'Все найденные':'Выбрать все')+' · '+count;
+  $('pickAllLabel').textContent=(visible.length<rows.length?'Все найденные':'Выбрать все')+' · '+count;
   $('clearParcelPicks').hidden=!total;
   $('pickEmpty').hidden=!!count;
   pickList.hidden=!count;
@@ -330,24 +364,21 @@ function createParcelPicker(){
   $('saveLoad').textContent=total?'Добавить в груз · '+total:'Добавить в груз'
  }
  function filter(){
-  const q=pickQuery.value.trim().toLocaleLowerCase('ru');
-  visible=q?rows.filter(r=>r.search.includes(q)):rows;
+  const state=filters.read();
+  const ordered=sortProducts([...rows],state.sort,row=>row.group);
+  visible=ordered.filter(row=>matchesGroup(row.group,state));
   pickList.scrollTop=0;
-  sync();gallery.set(rows,visible)
+  sync();gallery.set(ordered,visible)
  }
  function render(groups){
-  marked.clear();pickQuery.value='';
-  rows=groups.map(group=>({
-   id:group[0].id,group,
-   search:group.map(o=>orderSearchText(o)+' '+(whoKey(o)||'Без получателя').toLocaleLowerCase('ru')).join(' ')
-  }));
+  marked.clear();filters.clear();
+  rows=groups.map(group=>({id:group[0].id,group}));
   filter()
  }
- pickQuery.oninput=filter;
  pickQuery.onkeydown=e=>{
   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();pickQuery.blur()}
  };
- $('resetParcelQuery').onclick=()=>{pickQuery.value='';filter();pickQuery.focus()};
+ $('resetParcelQuery').onclick=()=>{filters.clear();filter();pickQuery.focus()};
  function refreshChecks(){
   for(const input of pickList.querySelectorAll('input'))input.checked=marked.has(input.value);
   sync()

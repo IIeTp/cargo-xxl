@@ -16,7 +16,7 @@
 .ledger-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:18px}
 .ledger-tabs{display:flex;flex-wrap:wrap;max-width:100%}
 .ledger-tabs button{font-size:14px;white-space:nowrap}
-.ledger-tools .order-search{flex:1 1 232px;max-width:316px}
+.ledger-tools .list-filters{flex:1 0 100%}
 #ledgerSearch{padding-left:40px;font-size:14px}
 #ledgerStatus{margin-top:14px}
 #statementRows{margin-top:16px}
@@ -52,7 +52,6 @@
 .ledger-parcel .ledger-track{font-size:var(--card-note);color:var(--ink)}
 .ledger-counterpart .ledger-difference{color:var(--ink);font-weight:600}
 @media(max-width:920px){
- .ledger-tools .order-search{max-width:none}
 }
 @media(max-width:800px){
  .ledger-tabs{width:100%;display:grid;grid-template-columns:1fr 1fr}

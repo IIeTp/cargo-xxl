@@ -95,6 +95,12 @@ try{
  assert.equal(contents.querySelectorAll('.gallery-group').length,2);
  assert.match(contents.querySelector('.track-band').textContent,/Общая посылка.*YT000001/);
  assert.deepEqual([...contents.querySelectorAll('.item-name')].map(e=>e.textContent),['Товар 0','Товар 1']);
+ $('contentsSearch').value='товар 1';$('contentsSearch').oninput();
+ assert.equal(contents.querySelectorAll('.gallery-group').length,2,'a matching item keeps its entire parcel');
+ $('contentsSearch').value='нет такого товара';$('contentsSearch').oninput();
+ assert.equal(contents.querySelectorAll('.load-parcel').length,0);
+ assert.match($('loadStats').textContent,/2 из 2/);
+ $('contentsResetFilters').onclick();
  const linked=[...contents.querySelectorAll('.check input')];
  linked[1].checked=true;linked[1].onchange();
  assert.ok(linked.every(box=>box.checked));
@@ -112,10 +118,13 @@ try{
  assert.equal($('arrivalScope'),null);
  assert.equal($('flowPanel').hidden,false);
  assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
+ $('arrivalSearch').value='YT000001';$('arrivalSearch').oninput();
+ assert.equal($('arrivalList').querySelectorAll('.arrival-card').length,1);
  $('track').value='yt-000 002';await $('searchBox').onsubmit(event);
  assert.equal($('eventKind').textContent,'Посылка прибыла');
  assert.match($('eventDetail').textContent,/^Без груза · Товар 2/);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
+ $('arrivalResetFilters').onclick();
  $('showReceived').onclick();
  const undoExternal=$('arrivalList').querySelector('.undo-arrival');
  await undoExternal.onclick();await undoExternal.onclick();

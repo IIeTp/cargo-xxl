@@ -44,10 +44,28 @@ function comparePdd(rows,orders){
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
 function importSelected(){return pddItems.filter(x=>x.selected)}
+let pddMatches=[];
+const incomingFilters=listFilters('incoming',()=>showImportGroup(pddGroup),{
+ fields:[['person','Получатель',()=>[['','Все получатели'],[noWho,'Без получателя'],...[...pddNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>[name,name])],'orderPerson'],
+  chinaField,['track','Трек',[['all','Все треки'],['known','Есть трек'],['missing','Без трека']]]],
+ sort:[['default','По порядку'],['new','Сначала новые'],...productSort.slice(1,3)]
+});
+function matchesImport(item,filters){
+ const {row,old}=item,person=old?whoKey(old):item.who||'';
+ if(filters.person&&filters.person!==(person||noWho))return false;
+ const track=row.tracking||old?.tracking,stage=row.stage||old?.stage||'unknown';
+ if(filters.track!=='all'&&!!track!==(filters.track==='known'))return false;
+ if(filters.china==='pending'){
+  if(!['waiting','transit'].includes(stage)||old&&(!activeParcel(old)||arrivedOrder(old)))return false
+ }else if(filters.china!=='all'&&stage!==filters.china)return false;
+ return filterText(filters.query,row.id,track,person,row.original,row.sku,incomingTitle(row),old?.title,
+  importTitle(item),item.translation?.title,item.translation?.variant)
+}
 function importTotals(){
  const chosen=importSelected(),adds=chosen.filter(x=>x.kind==='add'),forced=chosen.filter(x=>x.kind==='force').length;
- const group=pddItems.filter(x=>x.kind===pddGroup);
+ const group=pddMatches;
  const count=group.filter(x=>x.selected).length;
+ $('pddAll').disabled=!group.length;
  $('pddAll').checked=count>0&&count===group.length;
  $('pddAll').indeterminate=count>0&&count<group.length;
  const totals=[];
@@ -56,6 +74,8 @@ function importTotals(){
  if(adds.length>purchases.length)totals.push('Возвраты · '+(adds.length-purchases.length));
  if(chosen.length>adds.length+forced)totals.push('Обновить '+(chosen.length-adds.length-forced));
  if(forced)totals.push('Принудительно '+forced);
+ const hidden=pddItems.filter(item=>item.selected&&item.kind===pddGroup).length-count;
+ if(hidden)totals.push('Выбрано вне фильтра · '+hidden);
  $('pddTotal').textContent=totals.join(' · ')||'Ничего не выбрано';
  const remaining=adds.filter(x=>!x.translation).length;
  const offer=!!initialState.account?.aiReady&&remaining>0;
@@ -89,7 +109,7 @@ function openImport(){
 }
 function pddReset(){
  pddTask=null;pddTranslations.clear();$('pddAi').checked=true;
- pddItems=[];pddVisible=[];pddNames=new Set(recipientNames);
+ pddItems=[];pddVisible=[];pddMatches=[];pddNames=new Set(recipientNames);incomingFilters.clear();
  importGallery.clear();$('pddIntro').hidden=false;
  $('pddSummary').hidden=$('pddCommit').hidden=true;
  importStatus.textContent='Подходят оплаченные заказы с одной товарной позицией. Можно выбрать заказы сразу на всех страницах.'
@@ -172,7 +192,10 @@ function renderImportItem(item){
 }
 function showImportGroup(group,page=0){
  pddGroup=group;pddPage=page;
- const list=pddItems.filter(x=>x.kind===group);
+ const filters=incomingFilters.read();
+ const list=pddItems.filter(x=>x.kind===group&&matchesImport(x,filters));
+ if(filters.sort==='new')list.sort((a,b)=>b.row.date.localeCompare(a.row.date));
+ pddMatches=sortByAmount(list,filters.sort,item=>item.row.cny);
  for(const [key,[id,label]] of Object.entries(importGroups)){
   const count=pddItems.filter(x=>x.kind===key).length,button=$(id);
   button.textContent=label+' · '+count;button.disabled=!count;
@@ -185,8 +208,8 @@ function showImportGroup(group,page=0){
  $('pddPages').hidden=list.length<=pddPageSize;
  $('pddPrev').disabled=!page;$('pddNext').disabled=from+pddPageSize>=list.length;
  $('pddPage').textContent=(from+1)+'–'+(from+pddVisible.length)+' из '+list.length;
- $('pddAllText').textContent=importGroups[group][2]+(list.length>pddPageSize?' на всех страницах':'');
- $('pddGuide').textContent=importGroups[group][3];
+ $('pddAllText').textContent=importGroups[group][2]+(filters.filtered||filters.query?' · '+list.length:'')+(list.length>pddPageSize?' на всех страницах':'');
+ $('pddGuide').textContent=list.length?importGroups[group][3]:'Заказы не найдены. Измени условия поиска или сбрось фильтры.';
  $('pddSummary').hidden=$('pddCommit').hidden=false;
  importTotals()
 }
@@ -223,7 +246,7 @@ importDialog.oncancel=e=>{if(importBusy)e.preventDefault()};
 importDialog.onclose=pddReset;
 $('pddAi').onchange=importTotals;
 $('pddAll').onchange=()=>{
- for(const item of pddItems)if(item.kind===pddGroup){
+ for(const item of pddMatches){
   item.selected=$('pddAll').checked;
   if(item.check)item.check.checked=item.selected
  }
@@ -237,6 +260,7 @@ $('pddFile').onchange=async()=>{
  try{previewPdd(await file.text())}catch{importStatus.textContent='Не удалось прочитать файл.'}
 };
 function reviewNewOrder(item){
+ incomingFilters.clear();
  const index=pddItems.filter(x=>x.kind==='add').indexOf(item);
  showImportGroup('add',Math.floor(index/pddPageSize));
  importGallery.reveal(item)

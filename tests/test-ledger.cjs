@@ -8,6 +8,8 @@ function example(){
  const day='2024-01-31';
  const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
   membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
+ state.loads[1].waybill={number:'01-31-TEST-1',date:'01.31',pieces:1,gross:1000,volume:10,density:10000,
+  rate:350,packing:100,value:2000,insurancePct:300,insurance:60,landing:10,advance:0,discount:0,vat:0,inspection:0,total:520};
  const add=(i,title,payment,cny,share,kind,stage='completed')=>{
   const id='240131-'+String(10000000000000+i);
   state.orders.push([day+' 14:29:00',id,title,'Кремовый, размер L','PDD','',1,cny,'',i===2?'':'TRACK000'+i,'demo/'+i+'.png']);
@@ -100,6 +102,17 @@ async function checkRecipient(browser,engine){
   await p.locator('#reportPicture').tap();await zoom.waitFor();
   await p.locator('#closeReportPhoto').tap();await zoom.waitFor({state:'hidden'});
   await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  await p.locator('#myToggle').tap();await p.locator('#myWeightButton').tap();
+  await p.locator('#orderOptions [data-value="unknown"]').tap();
+  assert.equal(await cards.count(),1);
+  assert.equal(await p.locator('#myItems h2').innerText(),'Покупки · 1 из 3');
+  assert.match(await p.locator('#myBalance').innerText(),/13,00 BYN/);
+  await cards.first().tap();await dialog.waitFor();
+  assert.equal(await p.locator('#reportTitle').innerText(),'Чашки');
+  assert.equal(await p.locator('#reportStep').innerText(),'1 из 1');
+  await p.locator('#leaveReportItem').tap();await dialog.waitFor({state:'hidden'});
+  await p.locator('#myResetFilters').tap();
+  assert.equal(await cards.count(),3);
   assert.deepEqual(requests,['/api/report']);
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
@@ -145,6 +158,15 @@ async function check(engine){
   const title=async text=>{await dialog.waitFor();assert.equal(await el('detailTitle').textContent(),text)};
   await p.goto(origin+'/#statement');
   await rows.first().waitFor();
+  assert.equal(await rows.count(),22);
+  await el('ledgerPersonButton').click();
+  await p.locator('#orderOptions [data-value="Тест А"]').click();
+  assert.equal(await rows.count(),2,'keep both shares even when only one recipient matches');
+  assert.equal(await el('filterMatch').innerText(),'Сопоставлены · 1');
+  await el('ledgerChinaButton').click();
+  await p.locator('#orderOptions [data-value="pending"]').click();
+  assert.equal(await rows.count(),0);
+  await el('ledgerResetFilters').click();
   assert.equal(await rows.count(),22);
   assert.match(await p.locator('.ledger-batch').innerText(),/9,01 BYN · 20,00 ¥/);
   assert.equal(await rows.first().locator('.ledger-amount b').innerText(),'−4,51 BYN');
@@ -217,6 +239,10 @@ async function check(engine){
     const {left,right,bottom}=band.getBoundingClientRect();
     const parts=[...grid.querySelectorAll('.gallery-group')];
     const background=getComputedStyle(parts[0],'::before').backgroundColor;
+    const rounded=parts.every(part=>{
+     const surface=getComputedStyle(part.querySelector('.ledger-item'),'::before');
+     return parseFloat(surface.borderBottomLeftRadius)>0&&parseFloat(surface.bottom)===band.offsetHeight
+    });
     const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
     const fits=band.scrollWidth<=band.clientWidth+1;
     band.hidden=true;
@@ -224,10 +250,11 @@ async function check(engine){
     const plain=boxes();
     for(const part of parts)part.classList.add('gallery-group');
     band.hidden=false;
-    return {painted,plain,columns,left,right,bottom,background,fits}
+    return {painted,plain,columns,left,right,bottom,background,fits,rounded}
    });
    const {painted,plain,columns,left,right,bottom,background,fits}=geometry;
    assert.deepEqual(painted,plain,'Background must not move any card at '+width);
+   assert.ok(geometry.rounded,'Rounded card surfaces must end at the payment band');
    assert.notEqual(background,'rgba(0, 0, 0, 0)');
    assert.ok(fits&&Math.abs(left-painted[0][0])<1&&Math.abs(right-painted[1][0]-painted[1][2])<1);
    assert.ok(Math.abs(bottom-painted[0][1]-painted[0][3])<1,'Total stays inside the card');
@@ -333,6 +360,25 @@ async function check(engine){
   await el('freightPage').waitFor();
   assert.equal(await p.evaluate(()=>location.hash),'#freight');
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
+  const bill=el('billSummary');
+  await bill.locator('summary').click();
+  assert.equal(await bill.locator('.bill-total dd').innerText(),'5,20 USD');
+  assert.deepEqual(await bill.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
+  for(const width of [1280,320,390]){
+   await p.setViewportSize({width,height:1280});
+   const shape=await bill.evaluate(panel=>{
+    const [a,b]=[...panel.querySelectorAll('dl')].map(t=>t.getBoundingClientRect());
+    const rows=[...panel.querySelectorAll('.bill-line')];
+    return {columns:a.top===b.top?2:1,overflow:panel.scrollWidth-panel.clientWidth,
+     aligned:rows.every(r=>r.querySelector('dt').getBoundingClientRect().right<=r.querySelector('dd').getBoundingClientRect().left),
+     maxWidth:Math.max(...rows.map(r=>r.clientWidth))}
+   });
+   assert.ok(shape.aligned&&shape.columns===(width>600?2:1)&&shape.overflow<=1&&shape.maxWidth<=560,JSON.stringify(shape));
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'&&width!==320)
+    await bill.locator('.bill-breakdown').screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
+  }
+  await bill.locator('summary').click();
+  await p.setViewportSize({width:390,height:844});
   await el('goOrders').click();
   await el('orderSearch').fill('кубик');
   assert.equal(await cards.count(),2);

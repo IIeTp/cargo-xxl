@@ -15,7 +15,7 @@
 .gallery .check input:focus-visible::before{outline:3px solid var(--focus,#b75b21);outline-offset:2px}
 @media(hover:hover){.gallery .check input:hover::before{border-color:var(--accent)}}
 .gallery .parcel-card:has(>.check input:checked){border-color:var(--accent)}
-.gallery .parcel-card:has(>.check input:checked)::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 2px var(--accent)}
+.gallery .parcel-card:has(>.check input:checked)::after{content:'';position:absolute;inset:0 0 var(--band-height,0px);border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 2px var(--accent)}
 .gallery.selecting .parcel-card{user-select:none;-webkit-user-select:none}
 .gallery.selecting .parcel-card :is(.photo,.card-content,.card-body){pointer-events:none}
 
@@ -106,7 +106,7 @@
 .gallery-cell{display:contents}
 /* Paint into the gaps without changing any track size or intercepting card taps. */
 .gallery-group{
- display:grid;position:relative;min-width:0;--group-fill:#f5dfcd;--rim:5px;
+ display:grid;position:relative;min-width:0;--group-fill:#f5dfcd;--rim:5px;--band-height:29px;
  --band-width:calc(100% * var(--span) + var(--gap) * (var(--span) - 1))
 }
 .gallery-group:has(>.gallery-band)::before,.gallery-band{
@@ -118,7 +118,7 @@
 }
 .gallery-band{
  z-index:1;container-type:inline-size;display:flex;justify-content:space-between;align-items:center;gap:5px;
- height:29px;padding-inline:10px;border-radius:0 0 16px 16px;
+ height:var(--band-height);padding-inline:10px;border-radius:0 0 16px 16px;
  color:#793612;font-size:14px;line-height:1.2;font-weight:600;white-space:nowrap
 }
 .band-label{display:flex;align-items:center;gap:6px}
@@ -130,7 +130,8 @@
  .band-label{gap:3px}
 }
 @media(max-width:700px){
- .gallery-band{height:25px;font-size:13px;padding-inline:7px}
+ .gallery-group{--band-height:25px}
+ .gallery-band{font-size:13px;padding-inline:7px}
 }
 @media(max-width:600px){
  .grouped-gallery{--gap:3px}
@@ -141,6 +142,14 @@
 .product-gallery .parcel-card{
  --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
 }
+/* The band occupies the last line. Round the painted surface above it,
+   keeping the hit area, measured height and grid placement unchanged. */
+.product-gallery .gallery-group>.parcel-card{isolation:isolate;background:transparent;box-shadow:none}
+.product-gallery .gallery-group>.parcel-card::before{
+ content:'';position:absolute;z-index:-1;inset:0 0 var(--band-height);
+ border-radius:inherit;background:var(--surface);pointer-events:none
+}
+.product-gallery .gallery-group>button.parcel-card:hover::before{background:var(--soft)}
 .product-gallery .parcel-card>:is(.photo,.parcel-cover){
  aspect-ratio:3/4;border-radius:var(--corners) var(--corners) 0 0;background:var(--soft)
 }

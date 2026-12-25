@@ -45,7 +45,7 @@ function loginPage({setup,closed=false}){
   password.autocomplete=login?'current-password':'new-password';
   $('confirmField').hidden=login;repeat.disabled=login;repeat.required=!login;
   submit.textContent=setup?'Создать суперадминистратора':login?'Войти':'Зарегистрироваться';
-  toggle.hidden=setup||closed;toggle.textContent=login?'Регистрация администратора':'У меня уже есть аккаунт'
+  toggle.hidden=setup||closed;toggle.textContent=login?'Регистрация':'У меня уже есть аккаунт'
  }
  toggle.onclick=()=>{mode=mode==='login'?'register':'login';draw()};
  $('loginForm').onsubmit=async e=>{
@@ -90,6 +90,7 @@ async function myPage(token){
   renderPurchases(result)
  }catch(err){$('myName').textContent=err.message==='404'?'Ссылка недействительна или заменена.':'Не удалось загрузить покупки. Обнови страницу.'}
 }
+const connectFilters=setupOrderFilters();
 const personalPrefix='#recipient-';
 if(typeof location!=='undefined'){
  const personalView=location.hash.startsWith(personalPrefix);

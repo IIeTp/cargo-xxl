@@ -201,6 +201,11 @@ async function check(engine){
     });
     const highlighted=boxes(),parts=grid.querySelectorAll('.gallery-group');
     const bands=grid.querySelectorAll('.track-band');
+    const rounded=[...parts].every(part=>{
+     const surface=getComputedStyle(part.querySelector('.load-parcel'),'::before');
+     return parseFloat(surface.borderBottomLeftRadius)>0&&parseFloat(surface.borderBottomRightRadius)>0&&
+      parseFloat(surface.bottom)===bands[0].offsetHeight
+    });
     const fit=[...bands].every(band=>band.scrollWidth<=band.clientWidth+1&&
      band.getBoundingClientRect().top>=band.parentNode.querySelector('.item-foot').getBoundingClientRect().bottom-1);
     for(const band of bands)band.hidden=true;
@@ -208,7 +213,7 @@ async function check(engine){
     const plain=boxes();
     for(const part of parts)part.classList.add('gallery-group');
     for(const band of bands)band.hidden=false;
-    return fit&&JSON.stringify(plain)===JSON.stringify(highlighted)
+    return rounded&&fit&&JSON.stringify(plain)===JSON.stringify(highlighted)
    }),'track bands must fit and preserve every cell at '+width);
    if(process.env.GITHUB_EVENT_NAME==='pull_request'){
     await bands.last().evaluate(n=>n.scrollIntoView({block:'end',behavior:'instant'}));
@@ -264,6 +269,10 @@ async function check(engine){
   assert.equal(await contents.locator('.check input').count(),7);
   await together.last().locator('.check input').tap();
   assert.equal(await picks.count(),2);
+  assert.ok(await together.evaluateAll(cards=>cards.every(card=>{
+   const outline=getComputedStyle(card,'::after'),surface=getComputedStyle(card,'::before');
+   return outline.bottom===surface.bottom&&outline.borderBottomLeftRadius===surface.borderBottomLeftRadius
+  })));
   assert.equal(await move.textContent(),'Перенести · 1');
   await move.tap();await dialog.waitFor();
   assert.match(await el('loadPrompt').textContent(),/Посылок · 1.*Позиций · 2/);
@@ -315,6 +324,15 @@ async function check(engine){
   assert.ok(await rows.count()<40);
   assert.ok(await rows.locator('img').count()<50);
   assert.ok(await save.isDisabled());
+  if(await el('freeParcelToggle').isVisible())await el('freeParcelToggle').click();
+  await el('freeParcelPersonButton').click();
+  await dialog.getByRole('option',{name:'Без получателя',exact:true}).click();
+  assert.equal(await rows.filter({visible:true}).count(),1);
+  await all.click();assert.equal(await count(),1);
+  await el('freeParcelResetFilters').click();
+  assert.match(await el('pickAllLabel').textContent(),/89$/);
+  assert.equal(await count(),1);
+  await el('clearParcelPicks').click();
   await page.waitForFunction(()=>document.querySelector('.pick-parcel img')?.naturalWidth>0);
   await first.locator('img').click();assert.equal(await count(),1);
   assert.ok(await all.evaluate(e=>e.indeterminate));

@@ -4,6 +4,7 @@
 .account-totals strong,.account-panel small{display:block}
 .account-totals strong{font-size:22px;margin-top:3px;overflow-wrap:anywhere}
 #accountHint{margin-bottom:16px}
+#peopleFilters{margin-bottom:16px}
 #accountDebt,.outstanding{color:var(--accent)}
 #personError,#removePerson{color:var(--alert)}
 #accountPaid,.account-due{color:var(--ok)}

@@ -218,11 +218,23 @@ function billBreakdown(b,group){
  const {freight,other,sum}=billMath(b);
  const info=el('details'),rows=el('div','bill-breakdown');
  info.append(el('summary','','Все данные накладной'),rows);
+ function column(title){
+  const section=el('section'),table=el('dl');
+  section.append(el('h3','',title),table);rows.append(section);
+  return table
+ }
+ function line(table,label,value,total=false){
+  const row=el('div',total?'bill-line bill-total':'bill-line');
+  row.append(el('dt','',label),el('dd','',value||'—'));
+  table.append(row)
+ }
+ const parcel=column('Груз и страховка'),delivery=column('Доставка и сборы');
  for(const [key,title,places] of billFields){
   const money=places===2&&!['density','insurancePct'].includes(key);
   const text=money?(key==='landing'&&b.landingMicros!==undefined?billFieldText(b,key,places)+' USD':billUSD(b[key])):billFieldText(b,key,places);
-  rows.append(el('div','',title),el('b','',text||'—'));
-  if(key==='rate')rows.append(el('div','','Перевозка по весу'),el('b','',billUSD(freight)))
+  const cargo=!money||key==='value'||key==='insurance';
+  line(cargo?parcel:delivery,title,text,key==='total');
+  if(key==='rate')line(delivery,'Перевозка по весу',billUSD(freight))
  }
  if(!group.length||!group.every(weightOf)||weighed(group)>b.gross)return info;
  const totals=new Map();

@@ -2,6 +2,39 @@
 // Keep this independent of the authenticated order list, including in the viewer.
 const recipientStatuses={waiting:'Ждёт отправки',transit:'В пути',signed:'Вручено в Китае',completed:'Сделка закрыта',
   delivered:'Доставлена',arrived:'Прибыла',returned:'Возврат',lost:'Утеряна',cancelled:'Отменена'};
+// The filtered sequence is also the viewer's navigation order. Never filter
+// the underlying balance or the full downloadable statement.
+function reportGallery(host,list,cards,kind){
+ host.replaceChildren();host.hidden=!cards.length;
+ const filters=listFilters(host.id.replace(/Filters$/,''),draw,{
+  host,placeholder:'Товар или вариант',
+  fields:[['status','Статус покупки',[['all','Все статусы'],...Object.entries(recipientStatuses)],'chinaFilter'],
+   ['cost','Цена',[['all','Все цены'],['unknown','Без цены'],['delivery','С доставкой'],['pending','Доставка уточняется']]],
+   ['weight','Фактический вес',[['all','Любой вес'],['known','Взвешены'],['unknown','Без веса']]]],
+  sort:[['default','По порядку'],['price','Сначала дорогие, BYN'],['low','Сначала дешёвые, BYN']]
+ });
+ const empty=el('p','filter-empty','Покупки не найдены. Измени условия поиска или сбрось фильтры.');
+ host.append(empty);
+ let visible=[];
+ const gallery=createGallery(list,(_,index)=>recipientCard(visible,index,kind));
+ function draw(){
+  const {query,status,cost,weight,sort}=filters.read();
+  visible=cards.filter(item=>{
+   if(status!=='all'&&item.status!==status)return false;
+   if(weight!=='all'&&!!item.grams!==(weight==='known'))return false;
+   if(cost==='unknown'&&item.cost!==null||cost==='delivery'&&item.total===null||
+    cost==='pending'&&(!item.charged||item.shipping!==null))return false;
+   return filterText(query,item.title,item.variant)
+  });
+  sortByAmount(visible,sort,item=>item.total??item.cost);
+  const heading=list.querySelector('h2');
+  if(heading)heading.textContent='Покупки · '+visible.length+(visible.length===cards.length?'':' из '+cards.length);
+  empty.hidden=!!visible.length;
+  gallery.clear();gallery.set(visible)
+ }
+ draw();
+ return gallery
+}
 let purchaseGallery;
 function renderPurchases(result){
  purchaseGallery?.clear();
@@ -18,8 +51,7 @@ function renderPurchases(result){
    if(item.shipping!==null){shipping+=item.shipping;rated++}
   }
  }
- purchaseGallery=createGallery(list,(_,index)=>recipientCard(cards,index,'my-item'));
- purchaseGallery.set(cards);
+ purchaseGallery=reportGallery($('myFilters'),list,cards,'my-item');
  const due=goods+shipping-result.paid,totals=el('div','account-totals');
  for(const [label,n] of [['Товары',billableItems&&!priced?null:goods],['Доставка',billableItems&&!rated?null:shipping],['Внесено',result.paid],[due<0?'Аванс':'К доплате',Math.abs(due)]]){
   const block=el('div');block.append(el('small','',label),el('strong',label==='К доплате'?'outstanding':'',byn(n)));totals.append(block)

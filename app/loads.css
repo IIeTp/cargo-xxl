@@ -132,8 +132,6 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 .collecting #cancelLoad{grid-area:1/2/3/3}
 .collecting #loadPrompt{grid-column:1}
 #loadChoices{display:flex;flex-direction:column;min-height:110px;flex:auto}
-.pick-search{position:relative}
-.pick-search svg{position:absolute;top:50%;left:13px;transform:translateY(-50%);width:18px;color:var(--muted);pointer-events:none}
 #parcelQuery{padding-left:40px}
 .pick-tools{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-block:4px 2px}
 .pick-tools label,.pick-parcel{cursor:pointer;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;margin:0}
@@ -156,7 +154,6 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
  .collecting #loadDialogTitle{font-size:17px}
  .pick-tools label{gap:8px}
  #parcelQuery{padding-left:34px}
- .pick-search svg{left:10px;width:16px}
 }
 @media(max-height:440px){
  #loadDialog.collecting{--pad:10px}

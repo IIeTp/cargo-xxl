@@ -81,9 +81,27 @@ function balanceLabel(a,due=a.due){
  if(due<0)return (a.partial||!a.items.length?'Аванс ':'Переплата ')+byn(-due);
  return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
 }
+const peopleFilters=listFilters('people',renderPeople,{
+ placeholder:'Имя или товар',
+ fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField,loadField],
+ sort:[['name','По имени'],['due','Больше долг'],['credit','Больше аванс'],['count','Больше покупок']]
+});
+function matchesBalance(a,key){
+ if(key==='due')return a.due>0;
+ if(key==='credit')return a.due<0;
+ if(key==='paid')return !!a.items.length&&!a.partial&&!a.due;
+ if(key==='partial')return a.partial;
+ if(key==='empty')return !a.items.length;
+ return true
+}
 function renderPeople(){
  const rows=$('accountRows');rows.replaceChildren();
- const users=[...recipientNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>balanceFor(name));
+ const filters=peopleFilters.read();
+ const users=[...recipientNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>balanceFor(name))
+  .filter(a=>matchesBalance(a,filters.balance)&&matchesGroup(a.items,filters,a.name,personalName(a.name)));
+ if(filters.sort==='due')users.sort((a,b)=>b.due-a.due);
+ if(filters.sort==='credit')users.sort((a,b)=>a.due-b.due);
+ if(filters.sort==='count')users.sort((a,b)=>b.items.length-a.items.length);
  let total=0,paid=0,debt=0,credit=0;
  for(const a of users){
   total+=a.total;paid+=a.paid;debt+=Math.max(0,a.due);credit+=Math.max(0,-a.due);
@@ -142,7 +160,8 @@ function renderPeople(){
  document.querySelector('.account-head').hidden=!users.length;
  if(!users.length){
   const empty=el('div','empty');
-  empty.append(el('strong','','Пока нет пользователей'),el('p','','Добавь получателя здесь или назначь его при импорте покупок. Взнос можно записать до первого заказа.'));
+  if(recipientNames.size)empty.append(el('strong','','Пользователи не найдены'),el('p','','Измени условия поиска или сбрось фильтры.'));
+  else empty.append(el('strong','','Пока нет пользователей'),el('p','','Добавь получателя здесь или назначь его при импорте покупок. Взнос можно записать до первого заказа.'));
   rows.append(empty)
  }
 }
