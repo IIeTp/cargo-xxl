@@ -526,3 +526,5 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 @media(max-height:560px){
  #freeParcelFilters .filter-more,#incomingFilters .filter-more{max-height:100px;overflow:auto}
 }
+.list-filters.search-only .filter-row{display:block}
+.list-filters.search-only .filter-row :is(.filter-more,.filter-toggle,.order-sort){display:none}

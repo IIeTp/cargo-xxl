@@ -8,6 +8,8 @@ function example(){
  const day='2024-01-31';
  const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
   membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
+ state.loads[1].waybill={number:'01-31-TEST-1',date:'01.31',pieces:1,gross:1000,volume:10,density:10000,
+  rate:350,packing:100,value:2000,insurancePct:300,insurance:60,landing:10,advance:0,discount:0,vat:0,inspection:0,total:520};
  const add=(i,title,payment,cny,share,kind,stage='completed')=>{
   const id='240131-'+String(10000000000000+i);
   state.orders.push([day+' 14:29:00',id,title,'Кремовый, размер L','PDD','',1,cny,'',i===2?'':'TRACK000'+i,'demo/'+i+'.png']);
@@ -351,6 +353,25 @@ async function check(engine){
   await el('freightPage').waitFor();
   assert.equal(await p.evaluate(()=>location.hash),'#freight');
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
+  const bill=el('billSummary');
+  await bill.locator('summary').click();
+  assert.equal(await bill.locator('.bill-total dd').innerText(),'5,20 USD');
+  assert.deepEqual(await bill.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
+  for(const width of [1280,320,390]){
+   await p.setViewportSize({width,height:1280});
+   const shape=await bill.evaluate(panel=>{
+    const [a,b]=[...panel.querySelectorAll('dl')].map(t=>t.getBoundingClientRect());
+    const rows=[...panel.querySelectorAll('.bill-line')];
+    return {columns:a.top===b.top?2:1,overflow:panel.scrollWidth-panel.clientWidth,
+     aligned:rows.every(r=>r.querySelector('dt').getBoundingClientRect().right<=r.querySelector('dd').getBoundingClientRect().left),
+     maxWidth:Math.max(...rows.map(r=>r.clientWidth))}
+   });
+   assert.ok(shape.aligned&&shape.columns===(width>600?2:1)&&shape.overflow<=1&&shape.maxWidth<=560,JSON.stringify(shape));
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'&&width!==320)
+    await bill.locator('.bill-breakdown').screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
+  }
+  await bill.locator('summary').click();
+  await p.setViewportSize({width:390,height:844});
   await el('goOrders').click();
   await el('orderSearch').fill('кубик');
   assert.equal(await cards.count(),2);

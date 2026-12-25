@@ -43,7 +43,8 @@ function refreshLoadFilter(){
  const filter=$('loadFilter');
  const common=[['current','Актуальные покупки'],['free','Без груза'],['open','Собираются'],['closed','Закрытые грузы'],['delivered','Доставленные грузы']];
  const named=sortedLoads().map(l=>[String(l.id),loadName(l)]);
- loadChoices=[['all','Все грузы'],...common,...named];
+ const statuses=Object.entries(parcelLabels).map(([key,title])=>['parcel:'+key,'Посылка · '+title]);
+ loadChoices=[['all','Все грузы'],...common,...statuses,...named];
  filter.replaceChildren(...[...common,['all','Все покупки']].map(([key,title])=>optionFor(key,title,scope)));
  const states=el('optgroup');states.label='Статус посылки';
  for(const [key,label] of Object.entries(parcelLabels))states.append(optionFor('parcel:'+key,label,scope));
@@ -124,7 +125,10 @@ function switchLoadList(delivered){
   page.style.minBlockSize=Math.ceil(bottom-page.getBoundingClientRect().top)+'px';
   document.addEventListener('scroll',releaseLoadScroll,{capture:true,passive:true})
  }
- selectLoadList(delivered)
+ const stage=$('loadsStage');
+ if(stage.value!=='all'&&(stage.value==='delivered')!==delivered){
+  stage.options[0].selected=true;archive=delivered;renderLoads()
+ }else selectLoadList(delivered)
 }
 $('currentLoads').onclick=()=>switchLoadList(false);
 $('archivedLoads').onclick=()=>switchLoadList(true);
@@ -164,7 +168,11 @@ function loadRow(item){
  if(group.length&&done===archive)fillLoadPhotos(photos);
  return line
 }
-const loadsFilters=listFilters('loads',renderLoads,{
+const loadsFilters=listFilters('loads',()=>{
+ const stage=$('loadsStage').value;
+ if(stage!=='all')archive=stage==='delivered';
+ renderLoads()
+},{
  placeholder:'Груз, товар или трек',
  fields:[personField,chinaField,['stage','Статус груза',[['all','Все статусы грузов'],...Object.entries(stages)]]],
  sort:[['date','Сначала новые'],['old','Сначала старые'],['name','По названию'],['count','Больше позиций']]
@@ -177,7 +185,7 @@ function renderLoads(){
  $('loadBatch').hidden=true;
  const filters=loadsFilters.read(),source=sortedLoads();
  const all=source.filter(l=>(filters.stage==='all'||filters.stage===l.status)&&
-  matchesGroup(members(l.id),filters,l.name,loadDate(l.created)));
+  matchesGroup(members(l.id),filters,l.name,loadDate(l.delivered||l.closed||l.created)));
  if(filters.sort==='old')all.reverse();
  if(filters.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
  if(filters.sort==='count')all.sort((a,b)=>members(b.id).length-members(a.id).length);

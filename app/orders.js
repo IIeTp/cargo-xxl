@@ -327,7 +327,7 @@ function optionPairs(select){
 }
 const personField=['person','Получатель',()=>personChoices,'orderPerson'];
 const chinaField=['china','Доставка по Китаю',optionPairs(chinaFilter),'chinaFilter'];
-const loadField=['load','Сборный груз',()=>loadChoices];
+const loadField=['load','Груз и статус посылки',()=>loadChoices];
 const statusField=['status','Статус покупки',[
  ['allOrders','Все покупки'],['onTheWay','В пути'],['receivedOrders','Прибыли'],['missingOnly','Без цены'],
  ['unweighed','Без веса'],['weighed','Взвешены']
@@ -343,7 +343,8 @@ function matchesGroup(items,filters,...labels){
  // The same item must satisfy all conditions. A hit keeps the whole parcel.
  const {query}=filters;
  const groupHit=filterText(query,...labels);
- if(groupHit&&!filters.person&&(!filters.china||filters.china==='all')&&(!filters.load||filters.load==='all')&&(!filters.status||filters.status==='allOrders'))return true;
+ if(groupHit&&!filters.filtered)return true;
+ if(!items.length)return groupHit&&!filters.person&&filters.china==='all'&&(!filters.load||filters.load==='all');
  return items.some(o=>matchesOrder(o,filters)&&(groupHit||filterText(query,orderSearchText(o),whoKey(o)||'Без получателя',o.carrier)))
 }
 function sortProducts(rows,key,items){

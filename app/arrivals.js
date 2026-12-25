@@ -148,6 +148,8 @@ function renderArrivals(){
   noCode?'Без трека · '+noCode+'. Обнови данные из Pinduoduo, чтобы их отсканировать.':'Один трек считается одной посылкой.';
  // The scanner and progress above always use every parcel, even with a filter.
  const filters=arrivalFilters.read();
+ // An unknown track has no linked purchase, recipient or price.
+ arrivalFilters.host.classList.toggle('search-only',receiptTab==='Unknown');
  const pending=waiting.filter(row=>matchesGroup(row,filters));
  const arrived=received.filter(row=>matchesGroup(row,filters));
  const unknown=[...unknownTracks].reverse().filter(([code])=>filterText(filters.query,code));

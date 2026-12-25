@@ -315,6 +315,15 @@ async function check(engine){
   assert.ok(await rows.count()<40);
   assert.ok(await rows.locator('img').count()<50);
   assert.ok(await save.isDisabled());
+  if(await el('freeParcelToggle').isVisible())await el('freeParcelToggle').click();
+  await el('freeParcelPersonButton').click();
+  await dialog.getByRole('option',{name:'Без получателя',exact:true}).click();
+  assert.equal(await rows.filter({visible:true}).count(),1);
+  await all.click();assert.equal(await count(),1);
+  await el('freeParcelResetFilters').click();
+  assert.match(await el('pickAllLabel').textContent(),/89$/);
+  assert.equal(await count(),1);
+  await el('clearParcelPicks').click();
   await page.waitForFunction(()=>document.querySelector('.pick-parcel img')?.naturalWidth>0);
   await first.locator('img').click();assert.equal(await count(),1);
   assert.ok(await all.evaluate(e=>e.indeterminate));
