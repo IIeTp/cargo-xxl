@@ -27,6 +27,8 @@ function reportGallery(host,list,cards,kind){
    return filterText(query,item.title,item.variant)
   });
   sortByAmount(visible,sort,item=>item.total??item.cost);
+  const heading=list.querySelector('h2');
+  if(heading)heading.textContent='Покупки · '+visible.length+(visible.length===cards.length?'':' из '+cards.length);
   empty.hidden=!!visible.length;
   gallery.clear();gallery.set(visible)
  }

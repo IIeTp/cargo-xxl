@@ -148,8 +148,16 @@ const ledgerFilters=listFilters('ledger',filterStatement,{
 function filterStatement(){
  const filters=ledgerFilters.read(),{query,filtered,sort}=filters;
  const amount=query.replace(/^(\d+)\.(\d{1,2})$/,'$1,$2');
- const matches=statementEntries.filter(({search,items})=>
+ const found=statementEntries.filter(({search,items})=>
   (!query||search.includes(query)||search.includes(amount))&&(!filtered||items.some(o=>matchesOrder(o,filters))));
+ const counts={All:found.length};
+ for(const {r} of found)counts[r.group]=(counts[r.group]||0)+1;
+ for(const [id,title] of Object.entries(pdfTabs)){
+  const btn=$('filter'+id);
+  btn.setAttribute('aria-pressed',String(pdfFilter===id));
+  btn.textContent=title+' · '+(counts[id]||0)
+ }
+ const matches=pdfFilter==='All'?found:found.filter(({r})=>r.group===pdfFilter);
  if(sort==='old'||sort==='new')matches.sort((a,b)=>(sort==='new'?-1:1)*a.r.date.localeCompare(b.r.date));
  sortByAmount(matches,sort,entry=>Math.abs(entry.r.byn));
  const rows=matches.map(entry=>entry.r);
@@ -166,18 +174,13 @@ function filterStatement(){
 }
 function refreshStatement(){
  if(!ledger.length||$('statement').hidden||$('bankPage').hidden)return;
- for(const [id,title] of Object.entries(pdfTabs)){
-  const btn=$('filter'+id);
-  btn.setAttribute('aria-pressed',String(pdfFilter===id));
-  btn.textContent=title+' · '+(id==='All'?ledger.length:ledger.filter(r=>r.group===id).length)
- }
- statementEntries=ledger.filter(r=>pdfFilter==='All'||r.group===pdfFilter).map(r=>{
+ statementEntries=ledger.map(r=>{
   return {r,items:ledgerItems(r),search:statementSearch(r)}
  });
  filterStatement()
 }
 for(const id of Object.keys(pdfTabs))$('filter'+id).onclick=()=>{
- pdfFilter=id;refreshStatement();
+ pdfFilter=id;filterStatement();
  if(typeof history!=='undefined'&&(id==='Refund'||location.hash==='#statement-refunds'))
   history.replaceState(null,'',id==='Refund'?'/#statement-refunds':'/#statement')
 };

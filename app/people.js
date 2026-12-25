@@ -82,7 +82,7 @@ function balanceLabel(a,due=a.due){
  return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
 }
 const peopleFilters=listFilters('people',renderPeople,{
- placeholder:'Имя, товар или трек',
+ placeholder:'Имя или товар',
  fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField,loadField],
  sort:[['name','По имени'],['due','Больше долг'],['credit','Больше аванс'],['count','Больше покупок']]
 });
