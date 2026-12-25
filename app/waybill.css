@@ -86,7 +86,7 @@
 .load-overview.box{padding:0;overflow:clip;margin-bottom:28px}
 .load-overview #editShipment{border:0;border-radius:inherit}
 #editShipment:focus-visible{outline-offset:-4px}
-#shipmentFacts,.shipment-art,.shipment-caption,#editShipment .shipment-edit,
+#shipmentCharges,#shipmentFacts,.shipment-art,.shipment-caption,#editShipment .shipment-edit,
 .has-bill #editShipment>.section-icon,.has-bill #shipmentSummary{display:none}
 .load-overview.has-bill{
  --pad:clamp(20px,2vw,32px);--heading:20px;--fine:14px;--row:15px;--rule:#e9e3dc;
@@ -94,9 +94,10 @@
  display:grid;grid-template-columns:minmax(295px,27%) minmax(0,1fr)
 }
 .has-bill #editShipment{
- display:flex;flex-direction:column;align-items:flex-start;gap:0;isolation:isolate;
+ grid-template-columns:minmax(0,1fr) clamp(74px,7vw,106px);grid-template-rows:auto auto auto 1fr auto;
+ align-items:start;gap:0;
  padding:var(--pad);border-radius:0;background:#f7ece1;border-right:1px solid #ecded1;
- position:relative;min-width:0;white-space:normal
+ min-width:0;white-space:normal
 }
 .has-bill #editShipment .shipment-edit{
  display:block;margin-left:auto;width:40px;height:40px;padding:10px;
@@ -116,11 +117,30 @@
 .has-bill .shipment-caption,#billSummary .dim{
  display:block;color:var(--muted);font-size:var(--fine);line-height:1.4;margin-top:5px;font-weight:460
 }
-.has-bill .shipment-caption{padding-bottom:32px}
 .has-bill #editShipment>.shipment-art{
- display:block;width:clamp(82px,8vw,130px);height:auto;position:absolute;right:4%;top:26%;z-index:-1
+ display:block;grid-area:2/2/4/3;align-self:end;width:100%;height:auto
 }
-#shipmentFacts:not(:empty){display:block;width:100%;margin-top:auto;border-top:1px solid #e3cfc0;padding-top:10px}
+@media(min-width:1000px){
+ .has-bill .delivery-title,.has-bill #shipmentFacts{grid-column:1/-1}
+ .has-bill #shipmentCharges{
+  display:grid;grid-column:1/-1;align-self:center;gap:14px;padding-block:16px;
+  color:var(--muted);font-size:var(--fine);line-height:1.4;font-weight:460
+ }
+ #shipmentCharges>span{
+  display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  padding-left:18px;position:relative;overflow-wrap:anywhere
+ }
+ #shipmentCharges>span::before{
+  content:"";position:absolute;top:.7em;left:0;transform:translateY(-50%);
+  box-sizing:border-box;width:8px;height:8px;border:2px solid var(--accent);border-radius:50%
+ }
+ #shipmentCharges>span:first-child::after{
+  content:"";position:absolute;left:3px;top:calc(.7em + 6px);height:calc(100% + 2px);
+  border-left:2px dotted #cd9979
+ }
+ #shipmentCharges>span:last-child::before{background:var(--accent)}
+}
+#shipmentFacts:not(:empty){display:block;width:100%;border-top:1px solid #e3cfc0;padding-top:10px}
 #shipmentFacts>span,.bill-fact,.bill-amount{
  display:flex;justify-content:space-between;align-items:baseline;gap:10px;
  color:var(--muted);font-weight:460;font-size:var(--row);line-height:1.4;
@@ -129,7 +149,7 @@
 #shipmentFacts>span{min-height:40px;padding-block:9px}
 #shipmentFacts>span+span{border-top:1px solid #e9d8ca}
 .bill-fact+.bill-fact,.bill-extras{border-top:1px solid var(--rule)}
-#shipmentFacts b,.bill-fact dd{
+#shipmentCharges b,#shipmentFacts b,.bill-fact dd{
  margin:0;font-weight:590;text-align:right;color:var(--ink);max-width:60%;font-variant-numeric:tabular-nums
 }
 .bill-fact .bill-insured{color:var(--ok);font-weight:620}
@@ -182,17 +202,15 @@
 @media(min-width:1500px){
  .load-overview.has-bill{--heading:22px;--fine:15px;--row:16px}
  #shipmentFacts>span,.bill-fact{min-height:42px}
- .has-bill #editShipment>.shipment-art{right:6%}
 }
 @media(max-width:999px){
  .load-overview.has-bill{display:block}
  .has-bill #editShipment{
-  display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.6fr);gap:0 40px;
+  grid-template-columns:minmax(200px,1fr) minmax(0,1.6fr);grid-template-rows:auto;align-items:center;gap:0 40px;
   border-right:none;border-bottom:1px solid var(--rule)
  }
  .has-bill #editShipment>.shipment-art{display:none}
  .has-bill #shipmentCost{margin-top:8px}
- .has-bill .shipment-caption{padding:0}
  #shipmentFacts:not(:empty){grid-area:1/2/4/3;border:0;margin:0;padding:0}
  #shipmentFacts>span{min-height:32px;padding:5px 0}
 }
@@ -204,7 +222,7 @@
  .has-bill #editShipment .shipment-edit{width:36px;height:36px;border:none;background:none;margin:0}
  .has-bill #shipmentCost{margin-top:4px;font-size:30px}
  .has-bill #editShipment>.shipment-art{
-  display:block;position:static;grid-area:1/2/4/3;align-self:center;width:98px
+  display:block;grid-area:1/2/4/3;align-self:center;width:98px
  }
  #shipmentFacts:not(:empty){
   grid-area:4/1/5/3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;

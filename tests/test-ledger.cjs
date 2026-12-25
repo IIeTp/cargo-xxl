@@ -7,7 +7,7 @@ const html=path.resolve(__dirname,'../public/index.html');
 function example(){
  const day='2024-01-31';
  const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],saved:{},ledger:[],pdd:{},bankLinks:{},delivery:{},payments:[],recipients:['Тест А'],
-  membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900}}};
+  membership:{},loads:{1:{id:1,name:'11-16-TEST-2',status:'open',created:day+' 10:11:12',gross:1000,tare:100,charge:900,localCharge:150}}};
  state.loads[1].waybill={number:'01-31-TEST-1',date:'01.31',pieces:1,gross:1000,volume:10,density:10000,
   rate:350,packing:100,value:2000,insurancePct:300,insurance:60,landing:10,advance:0,discount:0,vat:0,inspection:0,total:520};
  const add=(i,title,payment,cny,share,kind,stage='completed')=>{
@@ -404,12 +404,17 @@ async function check(engine){
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
   const bill=el('billSummary');
   const overview=p.locator('.load-overview.has-bill');
+  assert.equal(await el('shipmentCost').textContent(),'9,00 BYN');
+  assert.equal(await el('cargoAmount').textContent(),'7,50 BYN');
+  assert.equal(await el('localAmount').textContent(),'1,50 BYN');
   for(const width of [2547,1440,1280,1157,1024,768,390,320]){
    await p.setViewportSize({width,height:1024});
    const shape=await overview.evaluate(panel=>{
-    const expense=panel.querySelector('#editShipment').getBoundingClientRect();
-    const invoice=panel.querySelector('#billSummary').getBoundingClientRect();
-    return {stacked:invoice.top>=expense.bottom-1,overflow:panel.scrollWidth-panel.clientWidth,
+    const rect=selector=>panel.querySelector(selector).getBoundingClientRect();
+    const expense=rect('#editShipment'),invoice=rect('#billSummary'),split=rect('#shipmentCharges');
+    const fits=split.top>=Math.max(rect('.shipment-caption').bottom,rect('.shipment-art').bottom)-1&&
+     split.bottom<=rect('#shipmentFacts').top+1&&rect('#shipmentCost').right<=rect('.shipment-art').left+1;
+    return {split:split.height>0,fits,stacked:invoice.top>=expense.bottom-1,overflow:panel.scrollWidth-panel.clientWidth,
      width:panel.clientWidth,inner:Math.max(...[...panel.querySelectorAll('#billSummary,#editShipment')].map(e=>e.scrollWidth-e.clientWidth))}
    });
    if(process.env.GITHUB_EVENT_NAME==='pull_request'){
@@ -418,6 +423,7 @@ async function check(engine){
     await p.screenshot({path:'/tmp/parcel-tour/freight-'+engine.name()+'-'+width+'.png'})
    }
    assert.ok(shape.stacked===(width<1000)&&shape.width<=1584&&shape.overflow<=1&&shape.inner<=1,JSON.stringify({width,shape}));
+   assert.ok(shape.split===(width>=1000)&&(!shape.split||shape.fits),JSON.stringify({width,shape}));
    const caption=await el('contentsFilters').evaluate(host=>{
     const title=document.getElementById('loadTitle').getBoundingClientRect();
     const stage=document.getElementById('loadStage').getBoundingClientRect();

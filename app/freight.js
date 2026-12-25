@@ -168,10 +168,11 @@ function refreshOrderCard(o){
 }
 function refreshForm(){
  const l=loads[selectedLoad];if(!l)return;
- const money=n=>(n/100).toFixed(2).replace('.',','),local=l.localCharge??0;
+ const {cargo,local}=deliveryCharges(l);
+ const money=n=>n==null?'':(n/100).toFixed(2).replace('.',',');
  $('gross').value=l.gross??l.waybill?.gross??'';$('tare').value=l.tare??'';
- $('charge').value=configured(l)?money(l.charge-local):'';
- $('localCharge').value=configured(l)?money(local):'';
+ $('charge').value=money(cargo);
+ $('localCharge').value=money(local);
  $('deliveryTotal').textContent=byn(l.charge);
  for(const id of ['gross','tare','charge','localCharge'])$(id).readOnly=l.status==='delivered';
  $('saveShipment').hidden=l.status==='delivered';$('paramsHint').textContent=''

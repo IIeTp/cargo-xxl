@@ -6,6 +6,11 @@ const loadFor=o=>loads[membership[o.id]];
 const delivered=o=>loadFor(o)?.status==='delivered';
 const movable=o=>o.amount!==null&&(!loadFor(o)?!refunded(o):loadFor(o).status==='open');
 const configured=l=>l&&Number.isSafeInteger(l.gross);
+function deliveryCharges(l){
+ if(!configured(l))return {cargo:null,local:null};
+ const local=l.localCharge??0;
+ return {cargo:l.charge-local,local}
+}
 // A saved payment and a known gross weight need not imply a rate yet.
 const hasDeliveryRate=l=>configured(l)&&Number.isSafeInteger(l.tare);
 const net=l=>l.gross-(l.tare??0);
@@ -234,6 +239,9 @@ function renderDetail(l){
  const facts=$('shipmentFacts');
  facts.replaceChildren();
  if(l.waybill){
+  const {cargo,local}=deliveryCharges(l);
+  $('cargoAmount').textContent=byn(cargo);
+  $('localAmount').textContent=byn(local);
   const kg=n=>(n/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})+' кг';
   const known=hasDeliveryRate(l);
   const fields=[['Общий вес',kg(gross)],['Упаковка',known?kg(l.tare):'Не указана'],
