@@ -219,7 +219,7 @@ function trackBand({items},index,end){
  const track=normal(items[0].tracking),count=items.length;
  const band=el('div','track-band');
  const range=(index+1===end?end:index+1+'–'+end)+' из '+count;
- const label=end-index===count?'Одна посылка · '+count:end-index===1?end+'/'+count:'Одна посылка · '+range;
+ const label=end-index===count?'Одна посылка':end-index===1?end+'/'+count:range;
  band.setAttribute('aria-label','Одна посылка · '+track+' · '+range);
  band.append(el('span','band-label',label),el('span','band-track',track));
  return band

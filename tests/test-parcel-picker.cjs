@@ -11,7 +11,7 @@ function fixture(){
  for(let i=0;i<102;i++){
   const id='261105-'+String(10000000000000+i);
   const title=i===6?'Комнатная лампа с длинным названием '+ 'A'.repeat(78):titles[i%4];
-  const track=i===101?'lo-ad 100':i===97||i===98?'':i>=95?'LOAD'+i:'TEST700000'+(i>=89?i-80:i);
+  const track=i===101?'lo-ad 10000000001':i===100?'LOAD10000000001':i===97||i===98?'':i>=95?'LOAD'+i:'TEST700000'+(i>=89?i-80:i);
   const variant=i>=95?'Вариант '+i:'';
   state.orders.push(['2026-11-16 11:00:00',id,title,variant,'PDD','',1,3990,'ZTO',track,'sample/'+i%4+'.png']);
   state.saved[id]={who:i?state.recipients[i%2]:'',cost:1816,currency:'BYN'}
@@ -191,7 +191,7 @@ async function check(engine){
    await page.setViewportSize({width,height:844});
    const bands=contents.locator('.track-band');
    await page.waitForFunction(count=>document.querySelectorAll('#loadParcels .track-band').length===count,width===1440?1:2);
-   for(const text of await bands.allTextContents())assert.match(text,/LOAD100/);
+   for(const text of await bands.allTextContents())assert.match(text,/LOAD10000000001/);
    assert.ok(await contents.evaluate(grid=>{
     const boxes=()=>[...grid.querySelectorAll('.load-parcel')].map(card=>{
      const {x,y,width,height}=card.getBoundingClientRect();
@@ -209,14 +209,14 @@ async function check(engine){
     return fit&&JSON.stringify(plain)===JSON.stringify(highlighted)
    }),'track bands must fit and preserve every cell at '+width);
    if(process.env.GITHUB_EVENT_NAME==='pull_request'){
-    await bands.last().evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    await bands.last().evaluate(n=>n.scrollIntoView({block:'end',behavior:'instant'}));
+    await page.evaluate(()=>{const frame=document.getElementById('pageScroll');(frame.clientHeight?frame:window).scrollBy(0,100)});
     await page.screenshot({path:'/tmp/parcel-tour/shared-track-'+engine.name()+'-'+width+'.png'})
    }
   }
   await page.setViewportSize({width:1440,height:940});
   assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
   for(const cost of await together.locator('.cardcost').allTextContents())assert.match(cost,/18,16 BYN.*39,90 ¥/);
-  await page.evaluate(()=>{window.scrollTo(0,0);document.getElementById('pageScroll').scrollTop=0});
   const menu=el('loadMenu'),editor=el('deliveryDialog');
   const positions=()=>page.evaluate(()=>['manageLoad','editShipment','collectParcels','loadParcels'].map(id=>{
    const {x,y,width}=document.getElementById(id).getBoundingClientRect();
@@ -224,6 +224,9 @@ async function check(engine){
   }));
   for(const width of [1440,390,320]){
    await page.setViewportSize({width,height:width===320?568:844});
+   // The track screenshots scrolled both the desktop page and the separate
+   // phone viewport. Measure menu stability with its trigger already in view.
+   await page.evaluate(()=>{window.scrollTo(0,0);document.getElementById('pageScroll').scrollTop=0});
    const before=await positions();
    assert.ok(before[1].y<before[2].y&&before[2].y<before[3].y);
    assert.equal(await el('loadDetail').locator('.topline button:visible').count(),2);
