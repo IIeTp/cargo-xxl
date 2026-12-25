@@ -361,6 +361,19 @@ async function check(engine){
   assert.equal(await p.evaluate(()=>location.hash),'#freight');
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
   const bill=el('billSummary');
+  const overview=p.locator('.load-overview.has-bill');
+  for(const width of [2547,1280,768,390,320]){
+   await p.setViewportSize({width,height:1024});
+   const shape=await overview.evaluate(panel=>{
+    const expense=panel.querySelector('#editShipment').getBoundingClientRect();
+    const invoice=panel.querySelector('#billSummary').getBoundingClientRect();
+    return {stacked:invoice.top>=expense.bottom-1,overflow:panel.scrollWidth-panel.clientWidth,
+     width:panel.clientWidth,inner:Math.max(...[...panel.querySelectorAll('#billSummary,#editShipment')].map(e=>e.scrollWidth-e.clientWidth))}
+   });
+   if(process.env.GITHUB_EVENT_NAME==='pull_request')
+    await overview.screenshot({path:'/tmp/parcel-tour/overview-'+engine.name()+'-'+width+'.png'});
+   assert.ok(shape.stacked===(width<=1050)&&shape.width<=1584&&shape.overflow<=1&&shape.inner<=1,JSON.stringify({width,shape}));
+  }
   await bill.locator('summary').click();
   assert.equal(await bill.locator('.bill-total dd').innerText(),'5,20 USD');
   assert.deepEqual(await bill.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);

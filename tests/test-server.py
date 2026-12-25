@@ -564,6 +564,10 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     import hashlib
     path=Path(tmp)/'market.sqlite3'
+    fresh=sqlite3.connect(path)
+    fresh.executescript((root/'schema.sql').read_text())
+    fresh.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
+    fresh.commit();fresh.close()
     def purchase(market,alias,line,**kw):
         raw=f'{market}/{alias}/10000001/{line}'
         prefix='a8' if market=='1688' else 'tb'
