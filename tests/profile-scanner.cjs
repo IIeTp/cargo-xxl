@@ -1,4 +1,4 @@
-// Run both builds against the very same portrait video, including two short
+// Run both builds against the same 1080p30 portrait video, including two short
 // labels away from the guide centre. No camera, user data or external requests.
 const {chromium,firefox}=require('playwright');
 const {execFileSync}=require('node:child_process');
@@ -32,16 +32,17 @@ async function profile(browser,html,mode){
  await page.locator('main:not([inert])').waitFor();
  await page.evaluate(async labels=>{
   const images=await Promise.all(labels.map(async src=>{const img=new Image();img.src=src;await img.decode();return img}));
-  const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1600;
+  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
   const g=canvas.getContext('2d');
+  g.scale(canvas.width/900,canvas.height/1600);
   window.present=i=>{
    g.fillStyle='white';g.fillRect(0,0,900,1600);
    if(i>=0)g.drawImage(images[i],100,i<4?700:i===4?672:886,700,i<4?200:42)
   };
   window.present(-1);
   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
-   const stream=canvas.captureStream(12);
-   const id=setInterval(()=>stream.active?g.fillRect(0,0,2,2):clearInterval(id),80);
+   const stream=canvas.captureStream(30);
+   const id=setInterval(()=>stream.active?g.fillRect(0,0,2,2):clearInterval(id),33);
    return stream
   }}});
   const now=()=>performance.now();
@@ -56,7 +57,10 @@ async function profile(browser,html,mode){
    const image=read.apply(this,args);
    if(drawAt!==undefined){
     if(stats.ackToCue.length>stats.ended)stats.overlap++;
-    stats.read.push(now()-drawAt);stats.pixels=image.width*image.height;drawAt=undefined
+    stats.read.push(now()-drawAt);
+    stats.pixels=Math.max(stats.pixels,image.width*image.height);
+    stats.width=image.width;
+    drawAt=undefined
    }
    return image
   };
@@ -110,6 +114,8 @@ async function profile(browser,html,mode){
  }
  console.log('SCAN_PROFILE',browser.browserType().name(),html,mode,JSON.stringify(results,(_,v)=>typeof v==='number'?+v.toFixed(2):v))
  if(html==='public/index.html'){
+  assert.ok(metrics.width>=800,'keep horizontal detail across the barcode');
+  assert.ok(metrics.pixels<=100000,'bound readback independently of preview resolution');
   assert.equal(metrics.overlap,0,'no pixel read while playback is pending');
   assert.equal(metrics.hidden,0,'no hidden gallery updates');
   assert.equal(metrics.formAtCue,0,'no keyboard at the start of playback')

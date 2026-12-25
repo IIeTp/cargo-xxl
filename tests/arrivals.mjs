@@ -94,10 +94,20 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal(pending(),3,'reconcile hidden purchases when leaving the camera');
  assert.equal(capture[0].audio,false);
  const {width,height,frameRate}=capture[0].video;
- assert.ok(width.ideal*height.ideal<=1280*720&&frameRate.max<=15,'limit requested live video bandwidth');
+ assert.equal(width.ideal,1920);
+ assert.equal(height.ideal,1080);
+ assert.equal(frameRate.ideal,30);
+ assert.equal(frameRate.max,30);
+ for(const constraint of [width,height,frameRate]){
+  assert.equal(constraint.min,undefined,'allow a lower resolution or frame rate');
+  assert.equal(constraint.exact,undefined,'allow a lower resolution or frame rate')
+ }
  assert.equal($('result').querySelector('.weigh'),null);
  await frame(blank,1);await frame(first,2);assert.equal(calls.length,1);
- await frame(blank,3);await frame(first,4);
+ const blankStart=now;
+ await frame(blank,3);
+ assert.ok(now-blankStart>=0.449,'decode at most once per 150 ms while searching');
+ await frame(first,4);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(cues.length,2);assert.notEqual(cues[0],cues[1]);
  assert.equal($('cameraTitle').textContent,'Прибыло 1 из 2');

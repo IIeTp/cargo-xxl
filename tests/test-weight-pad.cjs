@@ -89,7 +89,7 @@ async function check(engine){
   await p.locator('#weighMode').tap();
   await p.evaluate(async data=>{
    const label=new Image();label.src=data;await label.decode();
-   const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1600;
+   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
    const ctx=canvas.getContext('2d');
    window.reads=0;window.largestRead=0;window.cueEvents=[];
    const start=AudioBufferSourceNode.prototype.start;
@@ -108,11 +108,11 @@ async function check(engine){
     window.reads++;return getPixels.apply(this,args)
    };
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
-    window.stream=canvas.captureStream(12);
+    window.stream=canvas.captureStream(30);
     const paint=()=>{
      if(!window.stream.active)return;
-     ctx.fillStyle='white';ctx.fillRect(0,0,900,1600);
-     ctx.drawImage(label,100,700,700,200);requestAnimationFrame(paint)
+     ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+     ctx.drawImage(label,120,840,840,240);requestAnimationFrame(paint)
     };
     paint();return window.stream
    }}})
