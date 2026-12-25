@@ -214,6 +214,7 @@ async function checkSignup(browser){
  try{
   await page.goto(origin);
   const toggle=page.locator('#changeLoginMode');
+  await toggle.waitFor();
   assert.equal(await toggle.innerText(),'Регистрация');
   await toggle.click();
   assert.equal(await page.locator('#gateTitle').innerText(),'Регистрация');
