@@ -197,10 +197,10 @@ function findCode(src,live){
  if(!cropW||!cropH)return '';
  const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
  const width=Math.max(1,Math.round(cropW*scale));
- // Live linear codes are read horizontally. Keep every bar across the
- // guide, sampling fewer rows over its full height. Photos can be rotated.
+ // Keep horizontal barcode detail and sample the full guide height.
+ // Cap live RGBA readback at 384 KiB even for high-resolution cameras.
  const rows=Math.max(1,Math.round(cropH*scale));
- const height=live?Math.min(rows,128):rows;
+ const height=live?Math.min(rows,128,Math.floor(96*1024/width)):rows;
  const canvas=frame||(frame=document.createElement('canvas'));
  if(canvas.width!==width)canvas.width=width;
  if(canvas.height!==height)canvas.height=height;
@@ -233,12 +233,12 @@ $('live').onclick=async()=>{
  cameraTitle();$('cameraHint').textContent='Разреши доступ к камере';
  $('cameraHint').before($('scanEvent'));camera.showModal();
  try{
-  // The decoder samples at most once per 150 ms. Avoid streaming a
-  // high-resolution 30/60 fps preview just to discard most frames.
-  const video={facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}};
+  // The video element previews at camera speed. scheduleFrame controls
+  // barcode reads independently of the negotiated resolution and rate.
+  const video={facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}};
   let stream;
   try{
-   stream=await navigator.mediaDevices.getUserMedia({video:{...video,frameRate:{ideal:12,max:15}},audio:false})
+   stream=await navigator.mediaDevices.getUserMedia({video:{...video,frameRate:{ideal:30,max:30}},audio:false})
   }catch(error){
    if(token!==epoch||error.name!=='OverconstrainedError')throw error;
    stream=await navigator.mediaDevices.getUserMedia({video,audio:false})
