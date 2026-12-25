@@ -225,14 +225,14 @@ async function scanPhoto(url){
  finally{if(url.startsWith('blob:'))URL.revokeObjectURL(url)}
 }
 const gallery=$('gallery');
-// Firefox for Android adds a camera intent for every image/ MIME filter,
-// even without capture. Extension filters use its saved-file path instead.
-if(/Android.*Firefox\//i.test(navigator.userAgent)){
- gallery.setAttribute('accept','.jpg,.jpeg,.jfif,.png,.webp,.avif,.heic,.heif,.gif,.bmp')
-}
 $('choose').onclick=()=>{
  if(scanningReceipt)return;
  prepareSound();
+ // Firefox for Android adds a camera intent for every image/ MIME filter,
+ // even without capture. Extension filters use its saved-file path instead.
+ if(/Android.*Firefox\//i.test(navigator.userAgent)){
+  gallery.setAttribute('accept','.jpg,.jpeg,.jfif,.png,.webp,.avif,.heic,.heif,.gif,.bmp')
+ }
  gallery.click()
 };
 // Leave the current scan intact on cancel or an empty change. Only scanPhoto
