@@ -11,7 +11,7 @@ function fixture(){
  for(let i=0;i<102;i++){
   const id='261105-'+String(10000000000000+i);
   const title=i===6?'Комнатная лампа с длинным названием '+ 'A'.repeat(78):titles[i%4];
-  const track=i>=95?'LOAD'+Math.min(i,100):'TEST700000'+(i>=89?i-80:i);
+  const track=i===101?'lo-ad 100':i===97||i===98?'':i>=95?'LOAD'+i:'TEST700000'+(i>=89?i-80:i);
   const variant=i>=95?'Вариант '+i:'';
   state.orders.push(['2026-11-16 11:00:00',id,title,variant,'PDD','',1,3990,'ZTO',track,'sample/'+i%4+'.png']);
   state.saved[id]={who:i?state.recipients[i%2]:'',cost:1816,currency:'BYN'}
@@ -177,15 +177,46 @@ async function check(engine){
   }
   await el('loadRow-1').click();
   const contents=el('loadParcels'),card=contents.locator('.load-parcel').first();
-  assert.equal(await contents.locator('.load-parcel').count(),6);
+  assert.equal(await contents.locator('.load-parcel').count(),7);
+  const together=contents.locator('.gallery-group .load-parcel');
+  assert.equal(await together.count(),2,'untracked goods stay independent');
+  assert.deepEqual(await together.locator('.parcel-variant').allTextContents(),['Вариант 100','Вариант 101']);
+  assert.equal(await contents.locator('.group-cover').count(),0);
   for(const width of widths){
    await page.setViewportSize({width,height:844});
    compareLayout(await geometry(contents),purchases.get(width),width);
    await checkType(card,{...parcelType(width),'.item-foot':17})
   }
+  for(const width of [1440,390,320]){
+   await page.setViewportSize({width,height:844});
+   const bands=contents.locator('.track-band');
+   await page.waitForFunction(count=>document.querySelectorAll('#loadParcels .track-band').length===count,width===1440?1:2);
+   for(const text of await bands.allTextContents())assert.match(text,/LOAD100/);
+   assert.ok(await contents.evaluate(grid=>{
+    const boxes=()=>[...grid.querySelectorAll('.load-parcel')].map(card=>{
+     const {x,y,width,height}=card.getBoundingClientRect();
+     return [x,y,width,height]
+    });
+    const highlighted=boxes(),parts=grid.querySelectorAll('.gallery-group');
+    const bands=grid.querySelectorAll('.track-band');
+    const fit=[...bands].every(band=>band.scrollWidth<=band.clientWidth+1&&
+     band.getBoundingClientRect().top>=band.parentNode.querySelector('.item-foot').getBoundingClientRect().bottom-1);
+    for(const band of bands)band.hidden=true;
+    for(const part of parts)part.classList.remove('gallery-group');
+    const plain=boxes();
+    for(const part of parts)part.classList.add('gallery-group');
+    for(const band of bands)band.hidden=false;
+    return fit&&JSON.stringify(plain)===JSON.stringify(highlighted)
+   }),'track bands must fit and preserve every cell at '+width);
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'){
+    await bands.last().evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.screenshot({path:'/tmp/parcel-tour/shared-track-'+engine.name()+'-'+width+'.png'})
+   }
+  }
   await page.setViewportSize({width:1440,height:940});
   assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
-  assert.match(await contents.locator('.group-cover').locator('..').locator('.cardcost').textContent(),/36,32 BYN.*79,80 ¥/);
+  for(const cost of await together.locator('.cardcost').allTextContents())assert.match(cost,/18,16 BYN.*39,90 ¥/);
+  await el('manageLoad').scrollIntoViewIfNeeded();
   const menu=el('loadMenu'),editor=el('deliveryDialog');
   const positions=()=>page.evaluate(()=>['manageLoad','editShipment','collectParcels','loadParcels'].map(id=>{
    const {x,y,width}=document.getElementById(id).getBoundingClientRect();
@@ -216,12 +247,25 @@ async function check(engine){
    await checkGallery(contents)
   }
   assert.ok(await card.locator('.parcel-variant').isVisible());
-  assert.equal(await contents.locator('.load-parcel:has(.group-cover) .parcel-variant').count(),0);
+  await together.last().locator('.photo').tap();await el('orderView').waitFor();
+  assert.match(await el('detailVariant').textContent(),/Вариант 101/);
+  await el('previousOrder').tap();
+  assert.match(await el('detailVariant').textContent(),/Вариант 100/);
+  await page.goBack();await el('orderView').waitFor({state:'hidden'});
   await card.locator('.item-name').tap();await el('orderView').waitFor();
   assert.equal(await el('detailTitle').textContent(),await card.locator('.item-name').textContent());
   await page.goBack();await el('orderView').waitFor({state:'hidden'});
   const batch=el('loadBatch'),move=el('moveLoadParcels'),picks=contents.locator('input:checked');
-  assert.equal(await contents.locator('.check input').count(),6);
+  assert.equal(await contents.locator('.check input').count(),7);
+  await together.last().locator('.check input').tap();
+  assert.equal(await picks.count(),2);
+  assert.equal(await move.textContent(),'Перенести · 1');
+  await move.tap();await dialog.waitFor();
+  assert.match(await el('loadPrompt').textContent(),/Посылок · 1.*Позиций · 2/);
+  await el('cancelLoad').click();
+  await together.first().tap({position:{x:70,y:80}});
+  assert.equal(await picks.count(),0);
+  assert.ok(await el('orderView').isHidden());
   assert.equal(await contents.locator('.item-foot button').count(),0);
   assert.equal(await card.locator('.item-foot').textContent(),'Без веса');
   for(const width of [320,390,1440]){
@@ -245,7 +289,7 @@ async function check(engine){
    assert.ok(await el('loadTarget').isVisible());
    await el('cancelLoad').click();assert.equal(await picks.count(),2);
    await second.tap({position:{x:70,y:80}});assert.equal(await picks.count(),1);
-   await el('allLoadParcels').click();assert.equal(await picks.count(),6);
+   await el('allLoadParcels').click();assert.equal(await picks.count(),7);
    await move.click();assert.match(await el('loadPrompt').textContent(),/Посылок · 6.*Позиций · 7/);
    await el('cancelLoad').click();await el('clearLoadPicks').tap();
    assert.equal(await picks.count(),0);assert.ok(await batch.isHidden());

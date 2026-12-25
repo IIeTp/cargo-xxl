@@ -215,14 +215,14 @@ async function check(engine){
     });
     const painted=boxes(),band=grid.querySelector('.ledger-batch');
     const {left,right,bottom}=band.getBoundingClientRect();
-    const parts=[...grid.querySelectorAll('.ledger-group')];
+    const parts=[...grid.querySelectorAll('.gallery-group')];
     const background=getComputedStyle(parts[0],'::before').backgroundColor;
     const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
     const fits=band.scrollWidth<=band.clientWidth+1;
     band.hidden=true;
-    for(const part of parts)part.classList.remove('ledger-group');
+    for(const part of parts)part.classList.remove('gallery-group');
     const plain=boxes();
-    for(const part of parts)part.classList.add('ledger-group');
+    for(const part of parts)part.classList.add('gallery-group');
     band.hidden=false;
     return {painted,plain,columns,left,right,bottom,background,fits}
    });

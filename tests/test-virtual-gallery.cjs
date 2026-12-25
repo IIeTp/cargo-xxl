@@ -22,6 +22,7 @@ async function run(browser,width){
  const page=await browser.newPage({viewport:{width,height:844}});
  const errors=[],photos=new Set(),counts={width},writes=[];
  const state=fixture();
+ state.orders[599][9]=state.orders[598][9];
  // Start a five-item payment in column two, leaving a single free slot on phones.
  const payment=state.ledger[1];
  state.ledger.splice(2,4);payment.byn*=5;payment.cny*=5;
@@ -161,17 +162,21 @@ async function run(browser,width){
  await measure('load',boxes);
  await check(boxes.first()).click();
  await el('allLoadParcels').click();
- assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 600');
+ assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 599');
  await jump(1);
  const last=boxes.filter({hasText:title(599)});
  await last.waitFor();assert.ok(await check(last).isChecked());
+ const partner=boxes.filter({hasText:title(598)});
+ assert.ok(await check(partner).isChecked());
  await last.click({position:{x:60,y:80}});
- assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 599');
+ assert.ok(!await check(partner).isChecked());
+ assert.equal(await el('moveLoadParcels').textContent(),'Перенести · 598');
  await el('moveLoadParcels').click();
  const transfers=el('moveSummary').locator('.parcel-info');
  await transfers.first().waitFor();await measure('transfer',transfers);
  await el('moveSummary').evaluate(n=>n.scrollTop=n.scrollHeight);
- await transfers.filter({hasText:title(598)}).waitFor();
+ await transfers.filter({hasText:title(597)}).waitFor();
+ assert.equal(await transfers.filter({hasText:title(598)}).count(),0);
  assert.equal(await transfers.filter({hasText:title(599)}).count(),0);
  await el('cancelLoad').click();
  await el('clearLoadPicks').click();
@@ -181,7 +186,7 @@ async function run(browser,width){
  const ledger=el('statementRows').locator('.ledger-item');
  await ledger.first().waitFor();await measure('statement',ledger);
  await jump(0);
- const parts=el('statementRows').locator('.ledger-group');
+ const parts=el('statementRows').locator('.gallery-group');
  assert.equal(await parts.count(),5);
  const bands=parts.locator('.ledger-batch');
  assert.equal(await bands.count(),width===390?3:2);

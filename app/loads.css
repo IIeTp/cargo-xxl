@@ -86,6 +86,17 @@
 #loadParcels{margin-top:14px}
 .load-parcel{cursor:pointer;touch-action:manipulation}
 #loadParcels .check{z-index:2}
+/* A shared parcel uses the existing tracking line at the bottom of the cards. */
+#loadParcels .shipment-end{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+#loadParcels .item-foot{grid-row:1}
+#loadParcels .parcel-info{display:flex;flex-direction:column}
+#loadParcels .parcel-track{order:1}
+#loadParcels .gallery-group .parcel-track{visibility:hidden;white-space:nowrap;overflow:hidden}
+.band-track{overflow:hidden;text-overflow:ellipsis;direction:rtl;unicode-bidi:isolate}
+@container(max-width:225px){
+ .track-band .band-label::before{display:none}
+ .band-track{font-size:12px}
+}
 #loadBatch{
  position:fixed;z-index:4;bottom:calc(env(safe-area-inset-bottom) + 10px);
  inset-inline:0;margin-inline:auto;display:flex;align-items:center;gap:12px;

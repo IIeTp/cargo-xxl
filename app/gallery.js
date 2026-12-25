@@ -182,3 +182,52 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
  }
  return {set,clear,reveal,mounted}
 }
+
+// Keep one grid cell per item, even when a group wraps or only part of it is
+// mounted. A group without items (e.g. an unmatched debit) gets a full row.
+function createGroupedGallery(grid,render,describe){
+ grid.classList.add('grouped-gallery');
+ let columns=2;
+ function paint(row,{group,index,position}){
+  const count=group.items.length,col=position%columns;
+  row.querySelector('.gallery-band')?.remove();
+  if(index&&col)return;
+  const span=Math.min(count-index,columns-col);
+  row.style.setProperty('--span',span);
+  const band=describe(group,index,index+span);
+  band.classList.add('gallery-band');
+  row.append(band)
+ }
+ const gallery=createGallery(grid,entry=>{
+  const {group,index}=entry;
+  const card=render(group,group.items[index]);
+  if(group.items.length<2)return card;
+  const row=el('div','gallery-cell gallery-group');
+  row.append(card);
+  paint(row,entry);
+  return row
+ },{
+  wide:entry=>!entry.group.items.length,
+  cell:node=>node.classList.contains('gallery-cell')?node.firstElementChild:node
+ });
+ function syncColumns(){
+  if(!grid.clientWidth)return;
+  const count=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  if(count===columns)return;
+  columns=count;
+  for(const [entry,row] of gallery.mounted)if(entry.group.items.length>1)paint(row,entry)
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(syncColumns).observe(grid);
+ else window.addEventListener('resize',syncColumns);
+ function set(groups){
+  syncColumns();
+  const cells=[];
+  let position=0;
+  for(const group of groups){
+   if(!group.items.length){cells.push({group});position=0;continue}
+   for(let index=0;index<group.items.length;index++)cells.push({group,index,position:position++})
+  }
+  gallery.set(cells)
+ }
+ return {set}
+}
