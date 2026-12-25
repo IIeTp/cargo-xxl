@@ -29,10 +29,6 @@
 .bill-warning,#billCheck.bill-warning,#billError{color:var(--alert);font-size:13px}
 #billError:not(:empty){margin-top:4px}
 #billSummary{overflow-wrap:anywhere}
-.bill-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:16px;gap:12px;padding:14px 0;border-block:1px solid var(--line)}
-.bill-stats b{display:block;font-size:17px}
-.bill-stats div:last-child{color:var(--accent-strong)}
-@media(min-width:761px) and (max-width:980px){.bill-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .bill-breakdown{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));
  column-gap:clamp(20px,3vw,48px);max-width:1120px
@@ -75,14 +71,100 @@
  #billSubtitle{display:none}
  #billFooter{font-size:13px;gap:8px;flex-wrap:wrap}
  #billFooter button{width:100%}
- .bill-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
  .bill-grid{gap:10px}
  .bill-grid input:not([type=checkbox]){padding-inline:8px}
- .bill-stats b{font-size:15px}
 }
 @media(max-height:520px){
  .bill-heading{padding-block:5px}
  #billSubtitle{display:none}
  #billFooter{padding-block:6px;max-height:30dvh;overflow:auto}
  #billZoom{position:static}
+}
+
+/* Actual delivery expense and the carrier's reference invoice share a single panel.
+   Only this reading area is width-limited. The gallery keeps all available columns. */
+#loadDetail>.load-heading,.load-overview{max-width:1584px;margin-inline:auto}
+.load-overview.box{padding:0;overflow:clip}
+.load-overview #editShipment{border:0;border-radius:inherit}
+#editShipment:focus-visible{outline-offset:-4px}
+#shipmentFacts,.shipment-art,.shipment-caption{display:none}
+.load-overview.has-bill{
+ display:grid;grid-template-columns:clamp(282px,27%,440px) minmax(0,1fr);
+}
+.load-overview.has-bill #editShipment{
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+ padding:var(--card);border-radius:0;background:#f7ece1;border-right:1px solid var(--line);position:relative;
+ min-width:0;white-space:normal
+}
+.load-overview.has-bill #editShipment:hover{background:#f5e6d9}
+.load-overview.has-bill #shipmentSummary{display:none}
+.load-overview.has-bill #editShipment>.section-icon{
+ position:absolute;top:var(--card);right:var(--card);width:38px;height:38px;padding:9px;
+ border:1px solid var(--border);border-radius:50%;background:#fff8;color:var(--accent)
+}
+.load-overview.has-bill .delivery-title{min-height:38px;font-size:20px}
+.load-overview.has-bill #shipmentCost{font-size:clamp(28px,2.5vw,40px);margin-top:14px;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+.load-overview.has-bill .shipment-caption{display:block;color:var(--muted);font-size:14px;font-weight:470}
+.load-overview.has-bill #editShipment>.shipment-art{
+ display:block;width:clamp(78px,7vw,114px);align-self:flex-end;order:1;margin:-12px 0 8px
+}
+#shipmentFacts:not(:empty){display:block;width:100%;margin-top:auto;order:2;border-top:1px solid var(--border)}
+#shipmentFacts>span,.bill-snapshot>div>div,.bill-amount{
+ display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;color:var(--muted);
+ font-weight:470;font-size:clamp(15px,1vw,16px);line-height:1.4;padding:9px 0
+}
+#shipmentFacts>span+span,.bill-snapshot>div>div+div{border-top:1px solid var(--line)}
+#shipmentFacts b,.bill-snapshot b,.bill-amount b{font-weight:620;text-align:right;color:var(--ink);max-width:54%}
+#billSummary{padding:var(--card);min-width:0}
+#billSummary .heading-tools{border-bottom:1px solid var(--line);padding-bottom:16px}
+#billSummary h2{font-size:21px}
+#billSummary .group{gap:8px;flex-wrap:wrap}
+#billSummary .group button{font-size:14px;padding:8px 13px}
+.bill-snapshot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(22px,3vw,48px)}
+.bill-snapshot>div>div:hover,#shipmentFacts>span:hover{background:var(--soft)}
+.bill-amount{font-weight:550;align-items:center;color:var(--ink);padding:16px 0 0 52%;margin-top:12px;border-top:1px solid var(--line)}
+.bill-amount b{font-size:21px;max-width:none;line-height:1.4}
+#billSummary>details{margin-top:-36px}
+#billSummary>details>summary{width:48%;min-height:42px;align-content:center;font-size:15px;color:var(--accent);font-weight:590}
+#billSummary:has(details[open]) .bill-snapshot,#billSummary:has(details[open]) .bill-amount{display:none}
+#billSummary>details[open],#billSummary:has(.bill-warning)>details{margin-top:6px}
+#billSummary .bill-warning{padding-top:10px}
+@media(max-width:1050px){
+ .load-overview.has-bill{display:block}
+ .load-overview.has-bill #editShipment{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:4px 24px;
+  border-right:none;border-bottom:1px solid var(--line)
+ }
+ .load-overview.has-bill #editShipment>.shipment-art{display:none}
+ .load-overview.has-bill #editShipment>.section-icon{right:60%}
+ #shipmentFacts:not(:empty){grid-area:1/2/4/3;border:0;margin:0}
+ .load-overview.has-bill #shipmentCost{margin-top:0}
+}
+@media(max-width:760px){
+ .load-overview.has-bill #editShipment{grid-template-columns:1fr auto;gap:4px 8px}
+ .load-overview.has-bill #editShipment>.section-icon{right:var(--card);width:32px;height:32px;padding:7px}
+ .load-overview.has-bill #editShipment>.shipment-art{display:block;grid-area:1/2/4/3;align-self:center;margin:14px 0 0;width:76px}
+ #shipmentFacts:not(:empty){grid-area:4/1/5/3;display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;padding-top:12px;margin-top:10px;border-top:1px solid var(--border)}
+ #shipmentFacts>span{display:flex;flex-direction:column;gap:0;padding:0;font-size:14px}
+ #shipmentFacts>span+span{border-top:none}
+ #shipmentFacts b{max-width:100%;text-align:left;font-size:16px}
+ .bill-snapshot,.bill-breakdown{grid-template-columns:minmax(0,1fr)}
+ #billSummary .heading-tools{gap:10px}
+ #billSummary h2{font-size:19px}
+ #billSummary h3{margin:16px 0 6px}
+ #billSummary .group{width:100%;display:grid;grid-template-columns:1fr 1.4fr}
+ #billSummary .group:empty{display:none}
+ #billSummary .group button{padding:8px 5px}
+ .bill-amount{padding:12px 0 6px}
+ #billSummary>details{margin-top:6px}
+ #billSummary>details>summary{width:100%;text-align:center;background:var(--soft);border-radius:var(--radius-field)}
+ .bill-amount b{font-size:19px}
+}
+@media(max-width:380px){
+ .load-overview.has-bill #editShipment>.shipment-art{width:62px}
+ .load-overview.has-bill #shipmentCost{font-size:24px}
+}
+@media(max-width:820px),(pointer:coarse) and (max-height:600px){
+ #freightPage :is(dialog,#loadChoices,#billReview),#loadDialog,#loadDialog *,#billDialog,#billDialog *{scrollbar-width:none}
+ :is(#freightPage,#loadDialog,#billDialog) *::-webkit-scrollbar{display:none}
 }

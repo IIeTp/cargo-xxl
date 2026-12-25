@@ -1,11 +1,13 @@
 <dialog id="pddDialog" aria-labelledby="pddHeading">
- <div class="pdd-bar"><h2 id="pddHeading">Импорт из Pinduoduo</h2><button id="pddClose" aria-label="Закрыть импорт">Закрыть</button></div>
+ <div class="pdd-bar"><h2 id="pddHeading">Импорт покупок</h2><button id="pddClose" aria-label="Закрыть импорт">Закрыть</button></div>
  <div id="pddIntro">
   <p>Открой «Мои заказы» в Firefox или Chromium с расширением «Cargo XXL». Отметь покупки, нажми «Собрать выбранные», затем «Передать в Cargo XXL».</p>
-  <div class="pdd-bar"><a class="pdd-link" href="https://mobile.yangkeduo.com/orders.html" target="_blank" rel="noopener noreferrer">Открыть мои заказы ↗</a>
+  <div class="pdd-bar"><a class="pdd-link" href="https://mobile.yangkeduo.com/orders.html" target="_blank" rel="noopener noreferrer">Pinduoduo ↗</a>
+   <a class="pdd-link" href="https://air.1688.com/app/ctf-page/trade-order-list/buyer-order-list.html" target="_blank" rel="noopener noreferrer">1688 ↗</a>
+   <a class="pdd-link" href="https://buyertrade.taobao.com/trade/itemlist/list_bought_items.htm" target="_blank" rel="noopener noreferrer">Taobao ↗</a>
    <button id="pddFileBtn">Выбрать файл JSON</button></div>
-  <button class="link wide" hidden id="syncPdd">Обновить заказы в пути</button>
-  <p class="dim" style="margin:12px 0 0">Подойдут JSON от «Cargo XXL», pdd-order-export и pdd-status. Файл разбирается в браузере. На сервер попадут только выбранные данные покупок.</p>
+  <button class="link wide" hidden id="syncPdd">Обновить Pinduoduo в пути</button>
+  <p class="dim" style="margin:12px 0 0">Подойдут файлы JSON от «Cargo XXL» для трёх площадок, pdd-order-export и pdd-status. Файл разбирается в браузере. На сервер попадут только выбранные данные покупок.</p>
  </div>
  <input id="pddFile" type="file" accept=".json,application/json" hidden>
  <textarea id="pddInbox" hidden aria-hidden="true" autocomplete="off"></textarea>

@@ -145,7 +145,7 @@ function renderArrivals(){
  $('leftCount').textContent=total&&!waiting.length?'Всё на месте':'Осталось · '+waiting.length;
  $('arrivalBar').max=total||1;$('arrivalBar').value=got;
  $('arrivalNote').textContent=receiptTab==='Unknown'?'Эти треки не засчитаны. Список хранится до обновления страницы.':
-  noCode?'Без трека · '+noCode+'. Обнови данные из Pinduoduo, чтобы их отсканировать.':'Один трек считается одной посылкой.';
+  noCode?'Без трека · '+noCode+'. Обнови данные из магазина, чтобы их отсканировать.':'Один трек считается одной посылкой.';
  // The scanner and progress above always use every parcel, even with a filter.
  const filters=arrivalFilters.read();
  // An unknown track has no linked purchase, recipient or price.

@@ -5,10 +5,16 @@ const pageScroller=()=>pageScroll.clientHeight?pageScroll:window;
 const pageOffset=()=>pageScroller().scrollTop??window.scrollY??0;
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a};
 // The public product URL is independent of the order and the recipient link.
-function setProductLink(link,goodsId){
+function setProductLink(link,goodsId,market){
  const available=typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
  link.hidden=!available;
- if(available)link.href='https://mobile.yangkeduo.com/goods.html?goods_id='+goodsId;
+ if(available){
+  const name=marketplaceName(market);
+  link.href=market==='1688'?'https://detail.1688.com/offer/'+goodsId+'.html':
+   market==='taobao'?'https://item.taobao.com/item.htm?id='+goodsId:'https://mobile.yangkeduo.com/goods.html?goods_id='+goodsId;
+  link.setAttribute('aria-label','Открыть товар на '+name+' в новой вкладке');
+  if(link.firstChild?.nodeType===3)link.firstChild.textContent='Товар на '+name+(link.querySelector('svg')?'':' ↗')
+ }
  else link.removeAttribute('href');
  return available
 }

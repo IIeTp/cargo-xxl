@@ -274,10 +274,12 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
         // The load allocation includes estimates. Only measured items can be billed.
         json_t *grams=value(saved,"grams");
         json_t *delivery=json_integer_value(grams)>0?value(property(state,"delivery"),id):json_null();
-        json_array_append_new(items,json_pack("{s:O,s:O,s:O,s:O,s:O,s:O,s:O,s:s,s:O,s:O}",
+        json_t *item=json_pack("{s:O,s:O,s:O,s:O,s:O,s:O,s:O,s:s,s:O,s:O}",
             "title",json_array_get(row,2),"variant",json_array_get(row,3),"qty",json_array_get(row,6),
             "cny",json_array_get(row,7),"photo",json_array_get(row,10),"cost",price,
-            "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId")));
+            "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId"));
+        if(property(pdd,"market"))json_object_set(item,"market",property(pdd,"market"));
+        json_array_append_new(items,item);
     }
     return json_pack("{s:s,s:I,s:o}","name",display,"paid",paid,"items",items);
 }

@@ -528,3 +528,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 .list-filters.search-only .filter-row{display:block}
 .list-filters.search-only .filter-row :is(.filter-more,.filter-toggle,.order-sort){display:none}
+
+@media(min-width:1051px){
+ .order-filters:has(#marketField:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
+}

@@ -558,3 +558,53 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()==after
     print('PASS: manual parcel states, shared and missing tracking, scan races, reconciliation, protected totals, reimport and restart.')
+
+# One commercial line can be divided across physical shipments. Keep integer
+# amounts exact even when the item total is not divisible by the quantity.
+with tempfile.TemporaryDirectory() as tmp:
+    import hashlib
+    path=Path(tmp)/'market.sqlite3'
+    def purchase(market,alias,line,**kw):
+        raw=f'{market}/{alias}/10000001/{line}'
+        prefix='a8' if market=='1688' else 'tb'
+        row=dict(market=market,account=alias,orderId='10000001',lineId=line,
+                 id=prefix+'-'+hashlib.sha256(raw.encode()).hexdigest()[:32],
+                 date='2026-03-09 16:04:23',original='衬衣',title='Рубашка',sku='蓝',who='Тест',
+                 qty=1,cny=1220,path='https://cbu01.alicdn.com/a/photo.jpg',goodsId='555555555555555555',
+                 carrier='ZTO',tracking='',paid=True,stage='transit')
+        return dict(row,**kw)
+    first=purchase('1688','main','20000002',qty=3,cny=1001,tracking='ZT000001',parcels=[
+        dict(tracking='ZT000001',carrier='ZTO',qty=1),dict(tracking='ZT000002',carrier='ZTO',qty=2)])
+    second=purchase('1688','main','20000003',tracking='ZT000001')
+    other=purchase('taobao','main','20000002',path='')
+    def send(*rows,status=200):
+        return api(dict(version=api()['version'],rows=list(rows)),status,'/api/orders')
+    with serve(path) as api:
+        assert send(first,second,other)['added']==4
+        data=api()
+        assert len(data['orders'])==4
+        assert data['pdd'][first['id']]['parts']==2
+        assert data['pdd'][other['id']]['market']=='taobao'
+        assert data['pdd'][first['id']+'-2']['lineId']=='20000002'
+        assert [(r[6],r[7],r[9]) for r in data['orders'][:2]]==[(1,334,'ZT000001'),(2,667,'ZT000002')]
+        assert send(first,second,other)['skipped']==3
+        assert api()==data
+        for bad in (dict(first,account='other'),dict(other,market='1688'),dict(other,path='https://alicdn.com.example.org/p'),
+                    dict(other,id='tb-'+'0'*32),dict(first,action='update',qty=4),
+                    purchase('1688','second','20000002',tracking='ZT000001')):
+            send(purchase('taobao','extra','20000004'),bad,status=422)
+            assert api()==data
+        assert api(dict(tracking='ZT000001',action='arrive'),200,'/api/arrivals')['kind']=='new'
+        assert api(dict(tracking='ZT000001',action='arrive'),200,'/api/arrivals')['kind']=='repeat'
+        assert 'ZT000002' not in api()['arrivals']
+        assert send(dict(first,action='update',stage='signed'))['updated']==2
+        assert send(dict(other,action='update',tracking='SF120001'))['updated']==1
+        data=api()
+        assert data['saved'][first['id']]['who']=='Тест' and len(data['orders'])==4
+        assert data['pdd'][first['id']]['stage']=='signed'
+        assert data['orders'][-1][9]=='SF120001'
+        assert 'account' not in api(path='/api/pdd')[other['id']]
+    with serve(path) as api:
+        assert api()['orders']==data['orders']
+        assert api()['arrivals']==data['arrivals']
+    print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')

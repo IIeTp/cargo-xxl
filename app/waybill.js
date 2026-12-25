@@ -257,24 +257,42 @@ function billBreakdown(b,group){
 }
 function renderBill(l,group){
  const box=$('billSummary'),hint=$('billWeight'),b=l.waybill,done=l.status==='delivered';
- box.hidden=!b;box.replaceChildren();hint.hidden=true;hint.replaceChildren();
+ box.parentElement.classList.toggle('has-bill',!!b);box.hidden=!b;box.replaceChildren();hint.hidden=true;hint.replaceChildren();
  if(!b)return;
  const header=el('div','heading-tools'),lead=el('div'),tools=el('div','group');
- lead.append(el('h2','','Накладная '+b.number),el('p','dim','Карго 8777 · Отправка '+b.date));
+ lead.append(el('h2','','Накладная'+(b.number===l.name?'':' '+b.number)),el('p','dim','Карго 8777 · Отправка '+b.date));
  if(!done){
   const edit=el('button','','Изменить'),replace=el('button','','Загрузить заново');
+  edit.setAttribute('aria-label','Изменить накладную');
+  replace.setAttribute('aria-label','Загрузить заново');
   edit.onclick=()=>{beginBill(true);reviewBill(b)};
   replace.onclick=chooseBill;tools.append(edit,replace)
  }
  header.append(lead,tools);
- const stats=el('div','bill-stats');
- for(const [title,value] of [['Мест',b.pieces],['Вес, кг',billValue(b.gross,3)],['Объём, м³',billFieldText(b,'volume',3)],['Тариф за кг',billUSD(b.rate)],['Страховка',billInsurance(b)],['Доставка',billUSD(b.total)]]){
-  const item=el('div');item.append(el('small','',title),el('b','',value));
-  if(title==='Страховка'&&b.insurance)item.append(el('small','',billUSD(b.insurance)));
-  stats.append(item)
+ const facts=el('div','bill-snapshot');
+ function column(title,pairs){
+  const section=el('div');
+  section.append(el('h3','',title));
+  for(const [key,val] of pairs){
+   const line=el('div');
+   line.append(el('span','',key),el('b','',val));section.append(line)
+  }
+  facts.append(section)
  }
- box.append(header,stats);
-
+ column('Груз и страховка',[
+  ['Количество мест',b.pieces],['Вес по накладной',billValue(b.gross,3)+' кг'],
+  ['Объём',billFieldText(b,'volume',3)+' м³'],['Плотность',billValue(b.density,2)+' кг/м³'],
+  ['Стоимость товара',billUSD(b.value)],['Страховка',billInsurance(b)]
+ ]);
+ const charges=[['Тариф за кг',billUSD(b.rate)],['Перевозка по весу',billUSD(billMath(b).freight)],
+  ['Упаковка',billUSD(b.packing)],['Страховка',billUSD(b.insurance)],
+  ['Посадочный сбор',billFieldText(b,'landing',2)+' USD']];
+ for(const [key,title] of billFields)if(['advance','discount','vat','inspection'].includes(key)&&b[key])
+  charges.push([title,billUSD(b[key])]);
+ column('Доставка и сборы',charges);
+ const sum=el('div','bill-amount');
+ sum.append(el('span','','По накладной'),el('b','',billUSD(b.total)));
+ box.append(header,facts,sum);
  const warnings=billMath(b).problems;
  if(warnings.length)box.append(el('p','bill-warning',warnings.map(([,msg])=>msg).join(' ')));
  box.append(billBreakdown(b,group));

@@ -32,7 +32,7 @@ function refreshDetailStatus(o){
  $('detailStep').textContent=index<0?'—':(index+1)+' из '+items.length;
  $('previousOrder').disabled=$('nextOrder').disabled=items.length<(index<0?1:2);
  const text=o.amount===null?'Заказ отменён в исходных данных.':
-  refunded(o)?'Pinduoduo подтвердил возврат. Товар и доставка исключены из долга.':
+  refunded(o)?'Магазин подтвердил возврат. Товар и доставка исключены из долга.':
   !billable(o)?'Товар и доставка исключены из долга. Цена и оплата сохранены.':
   parcelState(o)==='delivered'?'Доставлена получателю. Начисления сохранены.':
   delivered(o)?'Груз доставлен. Статус посылки можно менять отдельно.':
@@ -63,7 +63,7 @@ function openParcelStatus(o){
  const items=parcelItems([o]).filter(item=>!refunded(item)),previous=parcelState(o);
  editingParcel={o,previous,items,receiptId:receiptOf(o)?.id||0};
  const subject=items.length>1?'Общий трек · изменятся все позиции ('+items.length+')':o.title;
- $('parcelTarget').textContent=subject+' · '+(o.tracking||'№ '+o.id);
+ $('parcelTarget').textContent=subject+' · '+(o.tracking||'№ '+shopNumber(o));
  const options=$('parcelOptions');options.replaceChildren();
  for(const [key,text] of Object.entries(parcelLabels)){
   const label=el('label'),radio=el('input');

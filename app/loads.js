@@ -208,7 +208,7 @@ function renderLoads(){
 }
 function parcelDescription(group){
  const names=new Set(group.map(x=>whoKey(x)||'Без получателя'));
- return {title:group.map(x=>x.title).join(' · '),owner:[...names].join(', '),track:group[0].tracking||'№ '+group[0].id}
+ return {title:group.map(x=>x.title).join(' · '),owner:[...names].join(', '),track:group[0].tracking||'№ '+shopNumber(group[0])}
 }
 function renderDetail(l){
  const group=members(l.id),boxes=parcels(group),open=l.status==='open',done=l.status==='delivered';
@@ -227,6 +227,18 @@ function renderDetail(l){
  $('shipmentSummary').textContent=paid
   ?'Вес '+grams(l.gross)+' · '+(l.tare==null?'Упаковка не указана':'Упаковка '+grams(l.tare))
   :gross?'Вес по накладной · '+grams(gross):'';
+ const facts=$('shipmentFacts');
+ facts.replaceChildren();
+ if(l.waybill){
+  const kg=n=>(n/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})+' кг';
+  const known=hasDeliveryRate(l);
+  const fields=[['Общий вес',kg(gross)],['Упаковка',known?kg(l.tare):'Не указана'],
+   ['Вес товаров',known?kg(net(l)):'—'],['За кг товаров',known?byn(Math.round(l.charge*1000/net(l))):'—']];
+  for(const [name,value] of fields){
+   const line=el('span');line.append(el('span','',name),el('b','',value));facts.append(line)
+  }
+  $('editShipment').querySelector('.shipment-caption').textContent=paid?'Фактическая оплата':done?'Оплата не указана':'Оплата доставки в BYN'
+ }
  const expected=boxes.filter(g=>billable(g[0]));
  const counts=[done?'Посылок '+boxes.length:'Прибыло '+expected.filter(g=>receiptOf(g[0])).length+' из '+expected.length,
   'Взвешено '+group.filter(weightOf).length+' из '+group.length];

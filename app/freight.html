@@ -43,12 +43,30 @@
     <button data-load-action="remove"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></svg>Удалить пустой груз</button>
    </div>
   </dialog>
-  <button id="editShipment" class="box load-content" aria-haspopup="dialog" aria-controls="deliveryDialog">
+  <div class="load-overview box load-content">
+  <button id="editShipment" aria-haspopup="dialog" aria-controls="deliveryDialog">
    <span class="delivery-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h1"/><circle cx="7" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg>Доставка</span>
    <strong id="shipmentCost"></strong>
    <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
    <span id="shipmentSummary"></span>
+   <span class="shipment-caption"></span>
+   <span id="shipmentFacts"></span>
+   <svg class="shipment-art" aria-hidden="true" viewBox="0 0 135 118">
+<ellipse cx="70" cy="102" rx="58" ry="10" fill="#dcae84" opacity=".23"/>
+<path d="m13 26 65-19 45 21-62 24Z" fill="#ecc197"/>
+<path d="m13 26 48 26v58L13 81Z" fill="#c47b4a"/>
+<path d="m61 52 62-24v57l-62 25Z" fill="#e1a16c"/>
+<path d="m32 20 64-5 7 3-60 8z" fill="#ecc197"/>
+<path d="m34 20 65 17-13 5-63-19Z" fill="#f3d9b8"/>
+<path d="M86 42v17l13-5V37Z" fill="#f9debc"/>
+<path d="m34 37 63-21" fill="none" stroke="#996039" stroke-width="1.2" opacity=".6"/>
+<path d="m77 75 34-13v19L77 94Z" fill="#fff9ee"/>
+<g fill="none" stroke="#624739" stroke-linecap="round"><path d="m81 78 14-5m-14 8 10-4m-10 10 20-8" stroke-width="1.7"/><path d="M100 71v5m3-6v5m2-6v5m2-6v5" stroke-width="1.2"/></g>
+<path d="m23 72 16 10m-13-12V58m-4 3 4-4 4 8m6 10V63m-4 4 4-4 4 8" stroke="#80462c" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/>
+</svg>
   </button>
+  <div id="billSummary" hidden></div>
+  </div>
   <dialog class="load-sheet" id="deliveryDialog" aria-labelledby="deliveryTitle">
    <div class="load-sheet-head">
     <h2 id="deliveryTitle">Доставка</h2>
@@ -68,7 +86,6 @@
    <div class="feedback"><p role="status" id="paramsHint"></p><p id="reconcile" class="dim"></p></div>
    </form>
   </dialog>
-  <div class="box load-content" id="billSummary" hidden></div>
   <div class="load-content">
    <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels" aria-label="Добавить посылки">Добавить<span> посылки</span></button></div>
    <p class="dim" id="loadStats"></p><div id="contentsFilters"></div>

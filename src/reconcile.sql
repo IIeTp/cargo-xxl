@@ -3,7 +3,9 @@
 CREATE TEMP TABLE candidates AS
  SELECT id AS oid, ordered_at, substr(ordered_at,1,10) AS day, date(ordered_at,'-5 hours') AS bank_day, tracking,
         cny AS amount, (cny*103+50)/100 AS with_fee, cost IS NULL AND l.order_id IS NULL AS free
- FROM orders LEFT JOIN bank_links l ON l.order_id=orders.id WHERE cny>0;
+ FROM orders LEFT JOIN bank_links l ON l.order_id=orders.id WHERE cny>0
+ -- Only confirmed Pinduoduo debits enter this automatic matcher.
+ AND id NOT GLOB 'tb-*' AND id NOT GLOB 'a8-*';
 CREATE INDEX candidates_key ON candidates(day,amount);
 CREATE INDEX candidates_local ON candidates(bank_day,amount);
 CREATE INDEX candidates_group ON candidates(ordered_at,tracking);

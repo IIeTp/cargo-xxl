@@ -117,7 +117,7 @@ function renderParcel(o){
  const current=info(o);
  const owner=el('b','',current.who||'Не указан');
  summary.append(el('div','','Получатель'),owner,el('div','','Стоимость покупки'),el('b','',bankCost(o)||'Нет данных'));
- for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',o.id],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
+ for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',shopReference(o)],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
  if(valueOfOrder(o)!==null){
   if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(valueOfOrder(o),o.qty,'BYN')));
   meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
