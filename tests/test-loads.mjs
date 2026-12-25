@@ -93,7 +93,7 @@ try{
  const contents=$('loadParcels');
  assert.equal(contents.children.length,2,'a shared track keeps a card per purchase');
  assert.equal(contents.querySelectorAll('.gallery-group').length,2);
- assert.match(contents.querySelector('.track-band').textContent,/Одна посылка.*YT000001/);
+ assert.match(contents.querySelector('.track-band').textContent,/Общая посылка.*YT000001/);
  assert.deepEqual([...contents.querySelectorAll('.item-name')].map(e=>e.textContent),['Товар 0','Товар 1']);
  const linked=[...contents.querySelectorAll('.check input')];
  linked[1].checked=true;linked[1].onchange();

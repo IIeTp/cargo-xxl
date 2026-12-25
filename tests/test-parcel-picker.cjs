@@ -191,6 +191,8 @@ async function check(engine){
    await page.setViewportSize({width,height:844});
    const bands=contents.locator('.track-band');
    await page.waitForFunction(count=>document.querySelectorAll('#loadParcels .track-band').length===count,width===1440?1:2);
+   if(width===1440)assert.equal(await bands.locator('.band-label').innerText(),'Общая посылка');
+   for(const band of await bands.all())assert.match(await band.getAttribute('aria-label'),/^Общая посылка · LOAD10000000001/);
    for(const text of await bands.allTextContents())assert.match(text,/LOAD10000000001/);
    assert.ok(await contents.evaluate(grid=>{
     const boxes=()=>[...grid.querySelectorAll('.load-parcel')].map(card=>{
