@@ -100,12 +100,15 @@ function paintPayment(row,{r,index,position}){
  row.style.setProperty('--span',span);
  const band=el('div','ledger-batch');
  const label=r.byn>0?'Общий возврат':'Общий платёж';
- const total=byn(Math.abs(r.byn))+' · '+yuan(Math.abs(r.cny));
+ const local=byn(Math.abs(r.byn)),foreign=yuan(Math.abs(r.cny));
  const number='№'+r.id;
- band.setAttribute('aria-label',label+' '+number+' · '+total);
+ band.setAttribute('aria-label',[label+' '+number,local,foreign].join(' · '));
  band.append(el('span','ledger-label',span===count?label:number));
- if(end===count)band.append(el('span','ledger-total',total));
- else band.append(el('span','', (span===1?end:index+1+'–'+end)+' из '+count));
+ if(end===count){
+  const total=el('span','ledger-total');
+  total.append(el('span','',local),el('span','ledger-dot',' · '),el('span','',foreign));
+  band.append(total)
+ }else band.append(el('span','',(span===1?end:index+1+'–'+end)+' из '+count));
  row.append(band)
 }
 function statementRow(entry){

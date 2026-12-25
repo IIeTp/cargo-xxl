@@ -193,6 +193,17 @@ async function run(browser,width){
  await el('ledgerSearch').fill(title(4));
  assert.equal(await ledger.count(),5);
  assert.equal(await bands.filter({hasText:'90,80 BYN'}).count(),1);
+ if(width===390){
+  const total=bands.locator('.ledger-total');
+  for(const w of [320,390]){
+   await page.setViewportSize({width:w,height:844});await settle();
+   await total.scrollIntoViewIfNeeded();
+   assert.ok(await total.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.offsetHeight<=n.parentElement.clientHeight),
+    'Both currencies fit the last single cell at '+w);
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'&&w===320)
+    await page.screenshot({path:'/tmp/parcel-tour/ledger-wrap-'+browser.browserType().name()+'.png'})
+  }
+ }
  await el('ledgerSearch').fill(title(1199));
  assert.equal(await ledger.count(),1);
  assert.ok((await ledger.textContent()).includes(title(1199)));
