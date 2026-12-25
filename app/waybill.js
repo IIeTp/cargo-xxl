@@ -37,15 +37,38 @@ function parseBillField(key,text,places){
  if(n>999999999||(!n&&['gross','pieces'].includes(key))||(key==='insurancePct'&&n>10000))return null;
  return n
 }
+// Keep litres and cents compatible with existing bills. Only add an exact
+// integer when the printed value cannot be expressed in those units.
+const billPrecision={volume:'volumeMl',landing:'landingMicros'};
+function readBillField(b,key,text,places){
+ const extra=billPrecision[key];
+ b[key]=parseBillField(key,text,places);
+ if(!extra)return;
+ delete b[extra];
+ if(b[key]!==null)return;
+ const exact=parseBillField(key,text,6);
+ if(exact===null)return;
+ const scale=10**(6-places);
+ b[key]=Math.floor((exact+scale/2)/scale);
+ if(exact%scale)b[extra]=exact
+}
+function billFieldText(b,key,places){
+ const exact=b[billPrecision[key]];
+ return exact===undefined?billValue(b[key],places):billValue(exact,6).replace(/0+$/,'')
+}
 function billMath(b){
  const rounded=(a,c,scale)=>Number((BigInt(a)*BigInt(c)+BigInt(Math.floor(scale/2)))/BigInt(scale));
  const freight=rounded(b.gross,b.rate,1000),premium=rounded(b.value,b.insurancePct,10000);
- const other=b.packing+b.landing+b.vat+b.inspection-b.advance-b.discount;
+ // Round the combined charge once when the landing fee has fractional cents.
+ const landing=b.landingMicros===undefined?b.landing:
+  Number((BigInt(b.gross)*BigInt(b.rate)*10n+BigInt(b.landingMicros)+5000n)/10000n)-freight;
+ const other=b.packing+landing+b.vat+b.inspection-b.advance-b.discount;
  const sum=freight+b.insurance+other,problems=[];
  if(sum!==b.total)problems.push(['total','По расчёту получается '+billUSD(sum)+' вместо '+billUSD(b.total)+'.']);
  if((b.insurance===0)!==(b.insurancePct===0))problems.push(['insurance','Проверь сумму и процент страховки.']);
  else if(premium!==b.insurance)problems.push(['insurance','По ставке страховка составляет '+billUSD(premium)+'.']);
- if(b.volume&&Math.abs(rounded(b.gross,100,b.volume)-b.density)>1)
+ const ml=b.volumeMl??b.volume*1000;
+ if(ml&&Math.abs(rounded(b.gross,100000,ml)-b.density)>1)
   problems.push(['density','Плотность расходится с весом и объёмом.']);
  return {freight,other,sum,problems}
 }
@@ -67,7 +90,11 @@ billDialog.onclose=()=>{
  $('billTable').replaceChildren();$('billCell').replaceChildren();
  $('billInputs').replaceChildren();billFile.value=''
 };
-$('billRetry').onclick=()=>{billDialog.close();chooseBill()};
+$('billAnother').onclick=()=>{billDialog.close();chooseBill()};
+$('billManual').onclick=()=>{
+ $('billSubtitle').textContent='Перенеси значения из накладной. Укажи ноль там, где нет начислений.';
+ reviewBill({})
+};
 function beginBill(editing){
  billEdit=editing;
  $('billReading').hidden=editing;
@@ -115,7 +142,7 @@ function reviewBill(values,uncertain=[]){
  $('billDestination').hidden=!!selectedLoad;
  $('billSource').hidden=!billImage;
  if(billImage){
-  $('billTable').replaceChildren(billImage);
+  $('billTable').replaceChildren(billImage.canvas);
   $('billConfidence').textContent=uncertain.length?'Проверь выделенные поля ('+uncertain.length+'). Нажми на поле, чтобы рассмотреть его на фото.':
    'Выбери поле, чтобы сверить его с фото.';
   $('billSubtitle').textContent='Проверь данные перед сохранением. На сервер попадут только значения полей.'
@@ -127,7 +154,7 @@ function reviewBill(values,uncertain=[]){
    const label=el('label','',title),input=el('input');
    label.htmlFor=input.id='bill-'+key;
    if(key==='total')label.className='bill-wide';
-   input.value=billEdit?billValue(values[key],places):String(values[key]??'');
+   input.value=billEdit?billFieldText(values,key,places):String(values[key]??'');
    if(!billEdit&&places!==undefined)input.value=input.value.replace('.',',');
    input.autocomplete='off';input.maxLength=places===undefined?64:14;
    if(places!==undefined)input.inputMode=places?'decimal':'numeric';
@@ -151,7 +178,7 @@ function checkBill(){
  const b={carrier:'8777'},errors=[];
  for(const [key,title,places] of billFields){
   const input=billInput(key);
-  b[key]=parseBillField(key,input.value,places);
+  readBillField(b,key,input.value,places);
   input.setAttribute('aria-invalid',String(b[key]===null));
   input.classList.remove('bill-mismatch');
   if(b[key]===null)errors.push(title)
@@ -193,7 +220,8 @@ function billBreakdown(b,group){
  info.append(el('summary','','Все данные накладной'),rows);
  for(const [key,title,places] of billFields){
   const money=places===2&&!['density','insurancePct'].includes(key);
-  rows.append(el('div','',title),el('b','',money?billUSD(b[key]):billValue(b[key],places)||'—'));
+  const text=money?(key==='landing'&&b.landingMicros!==undefined?billFieldText(b,key,places)+' USD':billUSD(b[key])):billFieldText(b,key,places);
+  rows.append(el('div','',title),el('b','',text||'—'));
   if(key==='rate')rows.append(el('div','','Перевозка по весу'),el('b','',billUSD(freight)))
  }
  if(!group.length||!group.every(weightOf)||weighed(group)>b.gross)return info;
@@ -228,7 +256,7 @@ function renderBill(l,group){
  }
  header.append(lead,tools);
  const stats=el('div','bill-stats');
- for(const [title,value] of [['Мест',b.pieces],['Вес, кг',billValue(b.gross,3)],['Объём, м³',billValue(b.volume,3)],['Тариф за кг',billUSD(b.rate)],['Страховка',billInsurance(b)],['Доставка',billUSD(b.total)]]){
+ for(const [title,value] of [['Мест',b.pieces],['Вес, кг',billValue(b.gross,3)],['Объём, м³',billFieldText(b,'volume',3)],['Тариф за кг',billUSD(b.rate)],['Страховка',billInsurance(b)],['Доставка',billUSD(b.total)]]){
   const item=el('div');item.append(el('small','',title),el('b','',value));
   if(title==='Страховка'&&b.insurance)item.append(el('small','',billUSD(b.insurance)));
   stats.append(item)

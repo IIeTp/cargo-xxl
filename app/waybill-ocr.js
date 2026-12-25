@@ -1,4 +1,4 @@
-// Fixed 8777 layout, in coordinates of a 996 x 1280 reference sheet.
+// Normalized cell coordinates of a 996 x 1280 reference sheet.
 // Read only the table, never the address, terms or photo below it.
 const billCells={
  number:[345,403,634,441],pieces:[217,590,345,628],volume:[345,590,440,628],
@@ -11,9 +11,10 @@ const billCells={
 function billCanvas(width,height){
  const c=el('canvas');c.width=width;c.height=height;return c
 }
-// Fit the sequence of horizontal rules, so whitespace, screenshots and
-// different export sizes do not move the boxes relative to their labels.
-function billGrid(canvas){
+// Spreadsheet exports vary in row height. A dark logo can also make the
+// short lines at the top look full-width. Match the entire sequence.
+const billRules=[0,38,80,141,187,225,262,299,346,399,462];
+function billGrid(canvas,edges=[]){
  const {width:w,height:h}=canvas,p=canvas.getContext('2d').getImageData(0,0,w,h).data;
  const rows=[];
  for(let y=0;y<h;y++){
@@ -29,20 +30,40 @@ function billGrid(canvas){
   if(prev&&y-prev.y<4){if(longest>prev.width)rows[rows.length-1]=line}
   else rows.push(line)
  }
- const rules=[[0,971],[38,621],[80,621],[141,971],[187,971],[225,875],[262,875],[299,971],[346,621],[399,971],[462,971]];
+ const lengths=[1,.64,.64,1,1,.90,.90,1,.64,1,1];
+ let best=null;
  for(const start of rows){
-  for(const end of rows){
+  if(start.width<Math.max(350,w*.40))continue;
+  const aligned=rows.filter(r=>r.y>=start.y&&r.y<=start.y+start.width*.72&&
+   Math.abs(r.left-start.left)<=Math.max(5,start.width*.012)&&r.width>start.width*.59);
+  for(const end of aligned){
    const height=end.y-start.y;
-   if(height<start.width*.39||height>start.width*.57)continue;
-   const fit=rules.map(([d,length])=>rows.find(r=>Math.abs(r.y-start.y-d*height/462)<=4&&
-     Math.abs(r.left-start.left)<6&&Math.abs(r.width-start.width*length/971)<9)).filter(Boolean);
-   if(fit.length<10)continue;
+   if(height<start.width*.36||Math.abs(end.width/start.width-1)>.035)continue;
+   const fit=[],positions=[];
+   let score=0;
+   for(const [i,d] of billRules.entries()){
+    const expected=start.y+d*height/462;
+    let distance=height*.035,match=null;
+    for(const row of aligned){
+     const delta=Math.abs(row.y-expected);
+     if(delta>=distance)continue;
+     const ratio=row.width/start.width;
+     if(Math.abs(ratio-lengths[i])>.035&&!(i<=2&&Math.abs(ratio-1)<.035))continue;
+     match=row;distance=delta
+    }
+    if(match)fit.push(match);
+    positions.push(match?.y??expected);
+    score+=match?distance/height:.1
+   }
+   if(fit.length<10||best&&score>=best.score||positions.some((y,i)=>i&&y-positions[i-1]<height*.045))continue;
    const full=fit.filter(r=>r.width>start.width*.95);
    const mid=k=>full.map(r=>r[k]).sort((a,b)=>a-b)[Math.floor(full.length/2)];
-   return [mid('left'),start.y,mid('width'),height]
+   best={score,positions,rect:[mid('left'),start.y,mid('width'),height]}
   }
  }
- throw new Error('Не вижу таблицу карго 8777. Выбери ровный снимок, где видны все строки от номера груза до даты отправки.')
+ if(!best)throw new Error('Не вижу таблицу карго 8777. Выбери ровный снимок, где видны все строки от номера груза до даты отправки.');
+ edges.push(...best.positions);
+ return best.rect
 }
 async function billTable(file){
  if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024)
@@ -50,21 +71,40 @@ async function billTable(file){
  const bitmap=await createImageBitmap(file).catch(()=>null);
  if(!bitmap)throw new Error('Не удалось открыть изображение. Выбери другой файл.');
  try{
-  const w=Math.min(1600,bitmap.width),h=Math.round(w*bitmap.height/bitmap.width);
-  if(w<500||h<230||h>4096)throw new Error('Выбери изображение накладной крупнее, без длинных полей.');
-  const source=billCanvas(w,h),ctx=source.getContext('2d');
-  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.drawImage(bitmap,0,0,w,h);
-  const table=billCanvas(971,462);
-  table.getContext('2d').drawImage(source,...billGrid(source),0,0,971,462);
-  return table
+  const source=billCanvas(1,1);
+  let failure;
+  for(const turn of [0,2,1,3]){
+   const [bw,bh]=turn%2?[bitmap.height,bitmap.width]:[bitmap.width,bitmap.height];
+   const w=Math.min(1600,bw),h=Math.round(w*bh/bw);
+   if(w<500||h<230||h>4096)continue;
+   source.width=w;source.height=h;
+   const ctx=source.getContext('2d');
+   ctx.fillStyle='white';ctx.fillRect(0,0,w,h);
+   ctx.translate(w/2,h/2);ctx.rotate(turn*Math.PI/2);
+   ctx.scale(w/bw,w/bw);
+   ctx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);
+   const edges=[];
+   let rect;
+   try{rect=billGrid(source,edges)}catch(error){failure=error;continue}
+   const [left,top,width,height]=rect,canvas=billCanvas(width,height);
+   canvas.getContext('2d').drawImage(source,-left,-top);
+   return {canvas,edges:edges.map(y=>y-top)}
+  }
+  throw failure||new Error('Выбери изображение накладной крупнее, без длинных полей.');
  }finally{bitmap.close()}
 }
-function billCrop(table,key){
- const [x,y,right,bottom]=billCells[key],w=right-x-8,h=bottom-y-8;
- const tile=billCanvas(w*3+30,h*3+30),ctx=tile.getContext('2d');
+function billCrop({canvas,edges},key){
+ // Crop the original pixels first. Resizing the whole sheet twice can
+ // erase a decimal separator or turn a single zero into multiple digits.
+ const col=x=>Math.round((x-13)*canvas.width/971),row=y=>edges[billRules.indexOf(y-403)];
+ const [x,y,right,bottom]=billCells[key];
+ const dx=Math.round(canvas.width*.007),dy=Math.round(canvas.width*.006);
+ const w=col(right)-col(x)-2*dx,h=row(bottom)-row(y)-2*dy;
+ const scale=Math.max(2,Math.round(3300/canvas.width));
+ const tile=billCanvas(w*scale+32,h*scale+32),ctx=tile.getContext('2d');
  ctx.fillStyle='white';ctx.fillRect(0,0,tile.width,tile.height);
  ctx.imageSmoothingQuality='high';
- ctx.drawImage(table,x-13+4,y-403+4,w,h,15,15,w*3,h*3);
+ ctx.drawImage(canvas,col(x)+dx,row(y)+dy,w,h,16,16,w*scale,h*scale);
  return tile
 }
 // A close-up of just the ink keeps even the tall total cell legible on a phone.
@@ -102,13 +142,16 @@ async function readBill(table,signal,progress){
     key==='number'?'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-':'0123456789.'});
    const tile=billCrop(table,key);
    let {data}=await worker.recognize(tile);
-   if(!data.text.trim()&&!signal.aborted){
+   if((!data.text.trim()||data.confidence<85)&&!signal.aborted){
     // Retry an unreadable cell separately, never guess that a blank is zero.
     const crop=billInk(tile);
-    if(crop!==tile)data=(await worker.recognize(crop)).data
+    if(crop!==tile){
+     const retry=(await worker.recognize(crop)).data;
+     if(retry.text.trim()&&(!data.text.trim()||retry.confidence>data.confidence))data=retry
+    }
    }
    const raw=data.text.trim().replace(/\s+/gu,'');
-   values[key]=key==='date'?raw.split('.').reverse().join('.'):raw;
+   values[key]=key==='date'&&raw?raw.split('.').reverse().map(n=>n.padStart(2,'0')).join('.'):raw;
    if(!raw||data.confidence<85)uncertain.push(key);
    progress(++count,keys.length)
   }

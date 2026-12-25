@@ -832,7 +832,8 @@ static int save_waybill(sqlite3 *db,int64_t id,json_t *bill,const char *previous
     const char *code=json_string_value(json_object_get(bill,"number"));
     const char *day=json_string_value(json_object_get(bill,"date"));
     const size_t count=sizeof fields/sizeof *fields;
-    if(id<1||json_object_size(bill)!=count+3||!carrier||strcmp(carrier,"8777")||
+    const bool ml=json_object_get(bill,"volumeMl")!=NULL,micros=json_object_get(bill,"landingMicros")!=NULL;
+    if(id<1||json_object_size(bill)!=count+3+ml+micros||!carrier||strcmp(carrier,"8777")||
        !person_name(code)||strspn(code,"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=strlen(code)||
        !strpbrk(code,"0123456789")||!day||strlen(day)!=5||day[2]!='.'||
        strspn(day,"0123456789")!=2||strspn(day+3,"0123456789")!=2)return 422;
@@ -840,6 +841,9 @@ static int save_waybill(sqlite3 *db,int64_t id,json_t *bill,const char *previous
     static const int days[]={0,31,29,31,30,31,30,31,31,30,31,30,31};
     if(m<1||m>12||d<1||d>days[m])return 422;
     for(size_t i=0;i<count;++i)if(!bounded(number(bill,fields[i])))return 422;
+    // Higher-precision fields must agree with the rounded legacy amounts.
+    if(ml&&(!bounded(number(bill,"volumeMl"))||(number(bill,"volumeMl")+500)/1000!=number(bill,"volume")))return 422;
+    if(micros&&(!bounded(number(bill,"landingMicros"))||(number(bill,"landingMicros")+5000)/10000!=number(bill,"landing")))return 422;
     if(!number(bill,"pieces")||!number(bill,"gross")||number(bill,"insurancePct")>10000)return 422;
     sqlite3_stmt *st=prepare(db,previous?
         "UPDATE waybills SET number=?2,details=?3 WHERE load_id=?1 AND number=?4 "

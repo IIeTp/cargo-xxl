@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=file=>fs.readFileSync(__dirname+'/../app/'+file+'.js','utf8');
 const sandbox={currencyText:(n,unit)=>n/100+' '+unit};
-const {parseBillField:parse,billMath:calc,billInsurance:coverage,billGrid,billCells,billFields,readField,fieldText}=
+const {parseBillField:parse,billMath:calc,billInsurance:coverage,billGrid,billCells,billFields,readBillField:readField,billFieldText:fieldText}=
  vm.runInNewContext(source('waybill-ocr')+'\n'+source('waybill').split('const billDialog=')[0]+
- '({parseBillField,billMath,billInsurance,billGrid,billCells,billFields,readField:globalThis.readBillField,fieldText:globalThis.billFieldText})',sandbox);
+ '({parseBillField,billMath,billInsurance,billGrid,billCells,billFields,readBillField,billFieldText})',sandbox);
 assert.deepEqual(Object.keys(billCells).sort(),Array.from(billFields,x=>x[0]).sort());
 assert.equal(Object.keys(billCells).length,17);
 assert.equal(parse('gross','42,35',3),42350);
@@ -42,7 +42,7 @@ for(const [width,height,margin] of [[796,459,0],[895,524,40],[629,361,140]]){
  });
  assert.deepEqual(Array.from(billGrid(sample)),[margin,70,width,height])
 }
-const fine={...b,gross:15300,density:12399,rate:300,packing:0,total:4677,
+const fine={...b,gross:15300,density:12399,rate:300,packing:0,total:4667,
  advance:0,discount:0,insurancePct:0,insurance:0,vat:0,inspection:0};
 readField(fine,'volume','0,1234',3);
 readField(fine,'landing','0.76542',2);
@@ -54,7 +54,7 @@ assert.equal(fieldText(fine,'volume',3),'0,1234');
 assert.equal(fieldText(fine,'landing',2),'0,76542');
 assert.equal(fieldText(b,'volume',3),'0,100');
 assert.equal(calc(fine).problems.length,0);
-assert.equal(calc({...fine,gross:15301,rate:301,total:4692,density:12400}).sum,4682);
+assert.equal(calc({...fine,gross:15301,rate:301,total:4682,density:12400}).sum,4682);
 readField(fine,'landing','0.1234567',2);
 assert.equal(fine.landing,null);
 console.log('PASS: waybill template, quantities, day/month, USD totals, insurance, density and blank sheets.');
