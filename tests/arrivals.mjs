@@ -22,7 +22,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  const calls=[],cues=[];
  const capture=[];
  let unsupported=false;
- const navigator={mediaDevices:{getUserMedia:async config=>{
+ const navigator={userAgent:'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',mediaDevices:{getUserMedia:async config=>{
   capture.push(config);
   if(unsupported&&config.video.frameRate)throw new DOMException('Fixed camera rate','OverconstrainedError');
   return {getTracks:()=>[{stop(){stops++}}]}
@@ -83,6 +83,19 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
  const hiddenList=$('arrivalList').firstElementChild;
  assert.ok(hiddenList);
+ // Firefox for Android adds a capture intent when any filter starts with image/.
+ const gallery=$('gallery');
+ let picks=0;
+ gallery.onclick=()=>picks++;
+ $('choose').onclick();
+ const filters=gallery.getAttribute('accept').split(',');
+ assert.ok(filters.every(filter=>filter.startsWith('.')),'request saved files without Android capture intents');
+ assert.ok(['.jpg','.jpeg','.png','.webp'].every(ext=>filters.includes(ext)));
+ assert.ok(!gallery.hasAttribute('capture'));
+ gallery.dispatchEvent(new window.Event('cancel',{bubbles:true}));
+ assert.equal(picks,1);
+ assert.equal(capture.length,0);
+ assert.equal(calls.length,0);
  await $('live').onclick();
  assert.equal(cues.length,0);
  await frame(first,5);
