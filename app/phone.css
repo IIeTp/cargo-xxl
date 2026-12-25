@@ -33,10 +33,17 @@
  bottom:0;min-height:148px;display:grid;align-content:end;padding-bottom:max(24px,env(safe-area-inset-bottom));
  background:linear-gradient(transparent,#000a);pointer-events:none
 }
+#shutter{
+ pointer-events:auto;justify-self:center;width:76px;height:76px;margin-top:16px;padding:4px;
+ border:3px solid white;border-radius:50%;background:white content-box;box-shadow:0 0 0 1px #0005,0 2px 8px #0004
+}
+#shutter:enabled:active{background-color:var(--tint-hover);padding:8px}
 .scanbox:has(#weightSheet[open]) .camera-bottom{visibility:hidden}
 @media(max-height:500px){
  .camera-top{padding-block:6px}
  .camera-bottom{min-height:96px;padding-block:6px}
+ .camera-bottom:has(#shutter:not([hidden])){grid-template-columns:1fr auto;align-items:center;gap:8px}
+ #shutter{width:60px;height:60px;margin-top:0}
  #cameraView #scanEvent{margin-block:0;padding-block:6px}
  #cameraView #eventDetail{-webkit-line-clamp:1}
 }

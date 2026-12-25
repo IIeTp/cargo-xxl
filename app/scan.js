@@ -1,5 +1,5 @@
 const bankCost=o=>info(o).cost?currencyText(info(o).cost,info(o).currency):'';
-const camera=$('cameraView'),sheet=$('weightSheet');
+const camera=$('cameraView'),sheet=$('weightSheet'),shutter=$('shutter');
 let feed=null,tick=null,epoch=0,readFrame=null;
 function cameraTitle(){
  $('cameraTitle').textContent=flowMode?$('arrivalCount').textContent:'Сканирование с весом'
@@ -48,6 +48,7 @@ camera.oncancel=e=>{e.preventDefault();$('closeCamera').click()};
 
 function stop(){
  epoch++;clearTimeout(tick);readFrame=null;
+ shutter.disabled=true;shutter.hidden=true;
  returnResult();
  if(camera.open){
   camera.close();
@@ -186,14 +187,15 @@ $('searchBox').onsubmit=e=>{
 };
 $('track').oninput=()=>{if(feed)stop();$('scanEvent').hidden=true;$('scanHint').textContent=helpText;initial()};
 let frame=null;
-function findCode(src,live){
+function findCode(src,mode){
+ const live=mode==='live',guided=mode!=='gallery';
  const w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
  if(!w||!h)return '';
  // Map the visible guide back through object-fit:cover, excluding cropped pixels.
  const guide=$('scanGuide');
- const scaleToScreen=live?Math.max(src.clientWidth/w,src.clientHeight/h):1;
- const cropW=live?Math.min(w,guide.offsetWidth/scaleToScreen):w;
- const cropH=live?Math.min(h,guide.offsetHeight/scaleToScreen):h;
+ const scaleToScreen=guided?Math.max(src.clientWidth/w,src.clientHeight/h):1;
+ const cropW=guided?Math.min(w,guide.offsetWidth/scaleToScreen):w;
+ const cropH=guided?Math.min(h,guide.offsetHeight/scaleToScreen):h;
  if(!cropW||!cropH)return '';
  const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
  const width=Math.max(1,Math.round(cropW*scale));
@@ -215,22 +217,39 @@ async function scanPhoto(url){
  if(scanningReceipt)return;
  stop();$('scanEvent').hidden=true;const ticket=epoch;$('track').value='';$('scanHint').textContent='Читаю штрихкод…';initial();
  try{const img=new Image();img.src=url;await img.decode();if(ticket!==epoch)return;
-  const code=findCode(img,false);
+  const code=findCode(img,'gallery');
   if(code){
    $('scanHint').textContent=helpText;await recordScan(code)
   }else $('scanHint').textContent='Не удалось прочитать код. Сними ближе, без бликов и с полями по краям штрихкода.'
  }catch{if(ticket===epoch)$('scanHint').textContent='Фото не открылось. Попробуй JPEG или PNG.'}
  finally{if(url.startsWith('blob:'))URL.revokeObjectURL(url)}
 }
-for(const [action,input] of [['take','snap'],['choose','gallery']]){
- $(action).onclick=()=>{if(scanningReceipt)return;prepareSound();stop();$(input).click()};
- $(input).onchange=e=>{const f=e.target.files[0];if(f)scanPhoto(URL.createObjectURL(f));e.target.value=''}
-}
-$('live').onclick=async()=>{
+$('choose').onclick=()=>{if(scanningReceipt)return;prepareSound();stop();$('gallery').click()};
+$('gallery').onchange=e=>{const f=e.target.files[0];if(f)scanPhoto(URL.createObjectURL(f));e.target.value=''};
+$('take').onclick=()=>openCamera('photo');
+$('live').onclick=()=>openCamera('live');
+shutter.onclick=()=>{
+ if(!feed||shutter.disabled||scanningReceipt)return;
+ let code;
+ try{code=findCode($('video'),'photo')}
+ catch{$('cameraHint').textContent='Кадр недоступен. Попробуй ещё раз.';return}
+ if(!code){
+  $('cameraHint').textContent='Штрихкод не читается. Поднеси ближе и сними ещё раз.';
+  return
+ }
+ stop();$('scanHint').textContent=helpText;
+ return recordScan(code)
+};
+async function openCamera(mode){
  if(feed||!$('lens').hidden){stop();$('scanHint').textContent=helpText;return}
  if(scanningReceipt)return;
- prepareSound();stop();$('scanEvent').hidden=true;const token=epoch;initial();$('track').value='';$('scanHint').textContent='Разреши камеру и наведи её на штрихкод.';$('lens').hidden=false;$('liveText').textContent='Остановить камеру';
- cameraTitle();$('cameraHint').textContent='Разреши доступ к камере';
+ prepareSound();stop();
+ const token=epoch,photo=mode==='photo';
+ initial();$('track').value='';$('scanEvent').hidden=true;$('lens').hidden=false;
+ $('liveText').textContent='Остановить камеру';
+ shutter.hidden=!photo;
+ if(photo)$('cameraTitle').textContent='Фото штрихкода';else cameraTitle();
+ $('cameraHint').textContent='Разреши доступ к камере';
  $('cameraHint').before($('scanEvent'));camera.showModal();
  try{
   // The video element previews at camera speed. scheduleFrame controls
@@ -249,6 +268,11 @@ $('live').onclick=async()=>{
   for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{
    if(token===epoch){stop();$('scanHint').textContent='Камера отключена. Запусти сканирование снова.'}
   });
+  if(photo){
+   $('cameraHint').textContent='Помести штрихкод в рамку и нажми на круг.';
+   shutter.disabled=false;
+   return
+  }
   $('scanHint').textContent=flowMode?'После сигнала покажи следующий штрихкод.':helpText;
   $('cameraHint').textContent=$('scanHint').textContent;
   let candidate='',consecutive=0,held='',blanks=0;
@@ -256,7 +280,7 @@ $('live').onclick=async()=>{
   // Three empty frames re-arm the same label after it leaves the guide.
   const step=async()=>{
    if(token!==epoch||sheet.open)return;
-   let key='';try{key=normal(findCode(vid,true))}catch{}
+   let key='';try{key=normal(findCode(vid,'live'))}catch{}
    if(key){
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
@@ -275,8 +299,14 @@ $('live').onclick=async()=>{
    if(token===epoch&&!sheet.open)scheduleFrame()
   };
   readFrame=step;scheduleFrame(0)
- }catch{if(token===epoch){stop();$('scanHint').textContent='Нет доступа к камере в этом браузере. Нажми «Сделать фото» или выбери файл из галереи.'}}
-};
+ }catch(error){
+  if(token!==epoch)return;
+  stop();
+  $('scanHint').textContent=error.name==='NotAllowedError'
+   ?'Разреши доступ к камере в настройках сайта или выбери фото из галереи.'
+   :'Не удалось открыть камеру. Проверь, свободна ли она, или выбери фото из галереи.'
+ }
+}
 window.addEventListener('pagehide',stop);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('lens').hidden){stop();$('scanHint').textContent=helpText}});
 initial();

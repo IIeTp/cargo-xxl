@@ -19,7 +19,10 @@
   <video id="video" playsinline muted></video>
   <div class="scan-guide" id="scanGuide" aria-hidden="true"></div>
   <div class="camera-top"><strong id="cameraTitle">Сканирование</strong><button id="closeCamera" type="button" aria-label="Остановить камеру" autofocus>×</button></div>
-  <div class="camera-bottom"><p id="cameraHint"></p></div>
+  <div class="camera-bottom">
+   <p id="cameraHint" role="status"></p>
+   <button id="shutter" type="button" aria-label="Снять штрихкод" disabled hidden></button>
+  </div>
  </div>
 </dialog>
 <dialog id="weightSheet" aria-labelledby="weightTitle">
@@ -29,7 +32,7 @@
 <button id="live" class="main wide"><svg viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg><span id="liveText">Сканировать камерой</span></button>
 <div id="scanEvent" role="status" hidden><strong id="eventKind"></strong><span id="eventCode"></span><small id="eventDetail"></small><button id="retryArrival" hidden>Повторить запись</button></div>
 <div class="two"><button id="take" class="with-icon"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>Сделать фото</button><button id="choose" class="with-icon"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM3 17l5-5 4 4 4-5 5 6M10 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg>Из галереи</button></div>
-<input type="file" id="snap" hidden accept="image/*" capture="environment" aria-label="Фото штрихкода"><input type="file" id="gallery" hidden accept="image/*" aria-label="Файл с наклейкой">
+<input type="file" id="gallery" hidden accept="image/*" aria-label="Файл с наклейкой">
 <p id="scanHint" class="dim" role="status">Помести штрихкод целиком в рамку по горизонтали.</p>
 <form id="searchBox"><label for="track">Китайский трек-номер</label><div class="query"><input id="track" type="text" placeholder="Например, JT…" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="64" required><button id="enterTrack">Найти</button></div></form>
 <details id="testTones"><summary>Проверить звуки</summary><div class="group">
