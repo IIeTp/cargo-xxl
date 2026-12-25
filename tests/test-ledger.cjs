@@ -206,6 +206,34 @@ async function check(engine){
   for(const width of [1440,1024,768,390,320]){
    await p.setViewportSize({width,height:844});
    await rows.first().scrollIntoViewIfNeeded();
+   await settledScroll();
+   const geometry=await el('statementRows').evaluate(grid=>{
+    const cards=[...grid.querySelectorAll('.ledger-item')];
+    const boxes=()=>cards.map(card=>{
+     const {x,y,width,height}=card.getBoundingClientRect();
+     return [x,y,width,height]
+    });
+    const painted=boxes(),band=grid.querySelector('.ledger-batch');
+    const {left,right,bottom}=band.getBoundingClientRect();
+    const parts=[...grid.querySelectorAll('.ledger-group')];
+    const background=getComputedStyle(parts[0],'::before').backgroundColor;
+    const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const fits=band.scrollWidth<=band.clientWidth+1;
+    band.hidden=true;
+    for(const part of parts)part.classList.remove('ledger-group');
+    const plain=boxes();
+    for(const part of parts)part.classList.add('ledger-group');
+    band.hidden=false;
+    return {painted,plain,columns,left,right,bottom,background,fits}
+   });
+   const {painted,plain,columns,left,right,bottom,background,fits}=geometry;
+   assert.deepEqual(painted,plain,'Background must not move any card at '+width);
+   assert.notEqual(background,'rgba(0, 0, 0, 0)');
+   assert.ok(fits&&Math.abs(left-painted[0][0])<1&&Math.abs(right-painted[1][0]-painted[1][2])<1);
+   assert.ok(Math.abs(bottom-painted[0][1]-painted[0][3])<1,'Total stays inside the card');
+   assert.equal(painted[2][1]===painted[0][1],columns>=3,'Use every available column');
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'&&[1440,390].includes(width))
+    await p.screenshot({path:'/tmp/parcel-tour/ledger-'+engine.name()+'-'+width+'.png'});
    const fit=await p.evaluate(()=>[document.documentElement,document.getElementById('statementRows'),...document.querySelectorAll('.ledger-item>span')].every(e=>e.scrollWidth<=e.clientWidth+1));
    assert.ok(fit,engine.name()+' '+width);
    const widths=await rows.evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.getBoundingClientRect().width));

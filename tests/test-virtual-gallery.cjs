@@ -21,6 +21,11 @@ function fixture(count=1200){
 async function run(browser,width){
  const page=await browser.newPage({viewport:{width,height:844}});
  const errors=[],photos=new Set(),counts={width},writes=[];
+ const state=fixture();
+ // Start a five-item payment in column two, leaving a single free slot on phones.
+ const payment=state.ledger[1];
+ state.ledger.splice(2,4);payment.byn*=5;payment.cny*=5;
+ for(let i=1;i<=5;i++)state.bankLinks[state.orders[i][1]]={payment:payment.id,kind:'split',share:1816};
  page.setDefaultTimeout(7500);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -35,7 +40,7 @@ async function run(browser,width){
   }
   if(req.method()==='GET'){
    if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
-   if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:fixture()});
+   if(url.origin===origin&&url.pathname==='/api/state')return r.fulfill({json:state});
    if(url.hostname==='img.pddpic.com'){
     photos.add(url.pathname);
     return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'})
@@ -175,6 +180,19 @@ async function run(browser,width){
  await el('goBank').click();
  const ledger=el('statementRows').locator('.ledger-item');
  await ledger.first().waitFor();await measure('statement',ledger);
+ await jump(0);
+ const parts=el('statementRows').locator('.ledger-group');
+ assert.equal(await parts.count(),5);
+ const bands=parts.locator('.ledger-batch');
+ assert.equal(await bands.count(),width===390?3:2);
+ assert.equal(await bands.filter({hasText:'90,80 BYN'}).count(),1);
+ assert.equal((await ledger.nth(0).boundingBox()).y,(await ledger.nth(1).boundingBox()).y);
+ await jump(1);await ledger.filter({hasText:title(1199)}).waitFor();
+ await jump(0);await ledger.filter({hasText:title(0)}).waitFor();
+ assert.equal(await parts.count(),5);
+ await el('ledgerSearch').fill(title(4));
+ assert.equal(await ledger.count(),5);
+ assert.equal(await bands.filter({hasText:'90,80 BYN'}).count(),1);
  await el('ledgerSearch').fill(title(1199));
  assert.equal(await ledger.count(),1);
  assert.ok((await ledger.textContent()).includes(title(1199)));
