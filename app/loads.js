@@ -215,25 +215,40 @@ function renderDetail(l){
  renderParticipants(group)
 }
 const loadPicks=new Set();
-const loadCards=createGallery($('loadParcels'),({items,group,canMove,sync})=>{
- const parcel=items[0],state=parcelState(parcel);
+function trackBand({items},index,end){
+ const track=normal(items[0].tracking),count=items.length;
+ const band=el('div','track-band');
+ const range=(index+1===end?end:index+1+'–'+end)+' из '+count;
+ const label=end-index===count?'Одна посылка':end-index===1?end+'/'+count:range;
+ band.setAttribute('aria-label','Одна посылка · '+track+' · '+range);
+ band.append(el('span','band-label',label),el('span','band-track',track));
+ return band
+}
+const loadCards=createGroupedGallery($('loadParcels'),({items,group,canMove,sync},item)=>{
+ const id=items[0].id,state=parcelState(item);
  const select=canMove?{
-  checked:loadPicks.has(parcel.id),
-  change:checked=>{if(checked)loadPicks.add(parcel.id);else loadPicks.delete(parcel.id);sync()}
+  checked:loadPicks.has(id),
+  change:checked=>{if(checked)loadPicks.add(id);else loadPicks.delete(id);sync()}
  }:null;
- const {card,desc}=shipmentCard(items,{kind:'load-parcel',list:group,select});
- if(state==='arrived'&&receiptOf(parcel))desc.append(el('small','arrival-mark',receiptTime(receiptOf(parcel))));
- if(state==='transit'&&!parcel.tracking)desc.append(el('small','','Без трека'));
+ const {card,desc,check}=shipmentCard([item],{kind:'load-parcel',list:group,select});
+ if(check){
+  check.value=id;
+  if(items.length>1)check.setAttribute('aria-label','Выбрать всю посылку · '+item.tracking+' · '+item.title)
+ }
+ if(state==='arrived'&&receiptOf(item))desc.append(el('small','arrival-mark',receiptTime(receiptOf(item))));
+ if(state==='transit'&&!item.tracking)desc.append(el('small','','Без трека'));
  return card
-});
+},trackBand);
 function renderLoadParcels(l,group,boxes){
  const list=$('loadParcels'),bar=$('loadBatch'),all=$('allLoadParcels'),move=$('moveLoadParcels');
  if(bar.hidden||list.dataset.source!==String(l.id))loadPicks.clear();
  list.dataset.source=l.id;
- const rows=boxes.map(items=>({items,group,canMove:items.every(movable),sync}));
+ const ordered=boxes.flat();
+ const rows=boxes.map(items=>({items,group:ordered,canMove:items.every(movable),sync}));
  const allowed=new Set(rows.filter(r=>r.canMove).map(r=>r.items[0].id));
  for(const id of loadPicks)if(!allowed.has(id))loadPicks.delete(id);
  function sync(){
+  for(const check of list.querySelectorAll('.check input'))check.checked=loadPicks.has(check.value);
   const n=loadPicks.size;
   bar.hidden=!n;
   syncSelectAll(all,n,allowed.size);
@@ -243,7 +258,6 @@ function renderLoadParcels(l,group,boxes){
  function selectAll(checked){
   loadPicks.clear();
   if(checked)for(const id of allowed)loadPicks.add(id);
-  for(const input of list.querySelectorAll('input'))input.checked=checked;
   sync()
  }
  all.onchange=()=>selectAll(all.checked);

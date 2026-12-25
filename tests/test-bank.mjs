@@ -141,7 +141,7 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
  const grid=get('statementRows');
  assert.equal(grid.children.length,3,'Every paid item occupies one regular gallery cell');
- assert.equal(grid.querySelectorAll('.ledger-group').length,2);
+ assert.equal(grid.querySelectorAll('.gallery-group').length,2);
  assert.equal(grid.querySelectorAll('.ledger-batch').length,2,'A payment can wrap around a two-column grid');
  assert.equal(grid.textContent.split('14,00 BYN').length,2,'Show the total only once');
  get('ledgerSearch').value='TRACK2';get('ledgerSearch').oninput();

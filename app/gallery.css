@@ -102,6 +102,41 @@
  .product-gallery :is(.ledger-unlinked,.empty){margin-inline:var(--gutter)}
 }
 
+.grouped-gallery{isolation:isolate}
+.gallery-cell{display:contents}
+/* Paint into the gaps without changing any track size or intercepting card taps. */
+.gallery-group{
+ display:grid;position:relative;min-width:0;--group-fill:#f5dfcd;--rim:5px;
+ --band-width:calc(100% * var(--span) + var(--gap) * (var(--span) - 1))
+}
+.gallery-group:has(>.gallery-band)::before,.gallery-band{
+ position:absolute;left:0;bottom:0;width:var(--band-width);background:var(--group-fill);pointer-events:none
+}
+.gallery-group:has(>.gallery-band)::before{
+ content:'';top:0;z-index:-1;border-radius:16px;
+ box-shadow:0 0 0 var(--rim) var(--group-fill),0 0 0 calc(var(--rim) + 1px) #e8bc99
+}
+.gallery-band{
+ z-index:1;container-type:inline-size;display:flex;justify-content:space-between;align-items:center;gap:5px;
+ height:29px;padding-inline:10px;border-radius:0 0 16px 16px;
+ color:#793612;font-size:14px;line-height:1.2;font-weight:600;white-space:nowrap
+}
+.band-label{display:flex;align-items:center;gap:6px}
+.band-label::before{
+ content:'';width:16px;height:16px;flex:none;
+ background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23793612' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19'/%3E%3C/svg%3E")
+}
+@container(max-width:225px){
+ .band-label{gap:3px}
+}
+@media(max-width:700px){
+ .gallery-band{height:25px;font-size:13px;padding-inline:7px}
+}
+@media(max-width:600px){
+ .grouped-gallery{--gap:3px}
+ .gallery-group{--rim:1px}
+}
+
 /* Purchases, shipment contents and recipient reports share this layout. */
 .product-gallery .parcel-card{
  --corners:16px;border:0;box-shadow:0 1px 3px #442a1209
