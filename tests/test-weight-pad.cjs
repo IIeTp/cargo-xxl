@@ -156,6 +156,29 @@ async function check(engine){
   assert.equal(await p.evaluate(()=>window.stream.active),false);
   assert.ok(frame.width>=frame.innerWidth-1&&frame.height>=frame.innerHeight-1&&
    Math.abs(frame.x)<=1&&Math.abs(frame.y)<=1,JSON.stringify(frame));
+  const pickers=[];
+  p.on('filechooser',chooser=>pickers.push(chooser));
+  const take=p.getByRole('button',{name:'Сделать фото',exact:true});
+  const shutter=p.locator('#shutter:enabled');
+  const beforePhoto=await p.evaluate(()=>window.reads);
+  await take.tap();await shutter.waitFor();
+  await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(()=>window.reads),beforePhoto,'manual mode must not decode before pressing the shutter');
+  await p.locator('#closeCamera').tap();
+  assert.equal(await p.evaluate(()=>window.stream.active),false);
+  await take.tap();await shutter.waitFor();
+  await shutter.tap();await camera.waitFor({state:'hidden'});
+  await first.waitFor();
+  assert.equal(await p.locator('#track').inputValue(),track);
+  assert.equal(await p.evaluate(()=>window.stream.active),false);
+  await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});
+  await take.tap();await p.locator('#scanHint').filter({hasText:/Разреши доступ/}).waitFor();
+  assert.equal(await camera.isVisible(),false);
+  assert.equal(pickers.length,0,'photo mode never opens the file picker');
+  const [picker]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#choose').tap()]);
+  assert.equal(await picker.element().getAttribute('id'),'gallery');
+  await picker.setFiles([]);
+  console.log('PASS',engine.name(),'direct camera, cancel, manual capture, access denied and separate gallery');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'native numeric input, scan focus, edit, shared track, resize, continuous mode, live pause, retry and resume')
  }finally{await browser.close()}
