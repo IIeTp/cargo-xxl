@@ -118,12 +118,13 @@ static int settings(sqlite3 *db,const Account *a,json_t **out){
     sqlite3_bind_int64(s,1,a->id);
     int rc=sqlite3_step(s);
     bool row=rc==SQLITE_ROW;
+    bool shared=a->granted&&(!row||sqlite3_column_int(s,4));
     const char *url=row?col(s,0):"https://api.openai.com/v1/chat/completions";
     if(cf_endpoint(url)&&!endpoint(url))url="https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1/chat/completions";
     *out=json_pack("{s:s,s:s,s:s,s:b,s:b,s:b,s:s}",
         "endpoint",url,
         "model",row?col(s,1):"","prompt",row?col(s,2):DEFAULT_PROMPT,
-        "hasKey",row&&sqlite3_column_int(s,3),"shared",row&&a->granted&&sqlite3_column_int(s,4),"granted",a->granted,"reasoning",row?col(s,5):"");
+        "hasKey",row&&sqlite3_column_int(s,3),"shared",shared,"granted",a->granted,"reasoning",row?col(s,5):"");
     sqlite3_finalize(s);
     if(rc!=SQLITE_DONE&&!row)return 500;
     ai_info(db,a,*out);
@@ -406,12 +407,17 @@ static int make_catalog(sqlite3 *db,const Account *a,json_t *in,Job *j){
     sqlite3_finalize(s);return status;
 }
 static sqlite3_stmt *provider(sqlite3 *master,const Account *a){
-    // Credentials, model and URL are always taken from the same authorized row.
-    sqlite3_stmt *s=stmt(master,"SELECT u.prompt,u.shared,p.endpoint,p.model,p.secret,p.reasoning FROM ai_settings u "
-        "JOIN ai_access a ON a.account_id=u.account JOIN ai_settings p ON p.account=CASE WHEN u.shared=1 "
-        "THEN (SELECT id FROM accounts WHERE super=1) ELSE u.account END "
-        "WHERE u.account=? AND (u.shared=0 OR a.allowed=1) AND p.secret IS NOT NULL");
-    if(s)sqlite3_bind_int64(s,1,a->id);
+    // A grant works before the first save. Only an explicit personal selection
+    // takes precedence, and shared access is checked on every request.
+    sqlite3_stmt *s=stmt(master,"SELECT coalesce(u.prompt,?2),coalesce(u.shared,1),p.endpoint,p.model,p.secret,p.reasoning "
+        "FROM ai_access a LEFT JOIN ai_settings u ON u.account=a.account_id "
+        "JOIN ai_settings p ON p.account=CASE WHEN u.shared=0 THEN a.account_id "
+        "WHEN a.allowed=1 THEN (SELECT id FROM accounts WHERE super=1) END "
+        "WHERE a.account_id=?1 AND p.secret IS NOT NULL AND p.model<>''");
+    if(s){
+        sqlite3_bind_int64(s,1,a->id);
+        sqlite3_bind_text(s,2,DEFAULT_PROMPT,-1,SQLITE_STATIC);
+    }
     return s;
 }
 // Local latency policy, not the model's context limit. Use the actual
