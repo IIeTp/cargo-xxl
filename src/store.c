@@ -124,6 +124,8 @@ static bool init_workspace(sqlite3 *db){
     bool typed=has_column(db,"pdd_details","product_type");
     bool legacy=typed&&!has_column(db,"order_localization","title_ru");
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return false;
+    // Load migration and the one-time bank replay share a version and transaction.
+    if(sqlite3_exec(db,(const char *)store_schema,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     bool old_flags=has_column(db,"order_localization","type_ru");
     if((legacy||old_flags)&&sqlite3_exec(db,"DROP VIEW IF EXISTS pdd_sync",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     if(old_flags&&sqlite3_exec(db,
@@ -143,6 +145,18 @@ static bool init_workspace(sqlite3 *db){
             if(sqlite3_exec(db,"ALTER TABLE pdd_details DROP COLUMN product_type",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
         }else if(rc!=SQLITE_ROW)goto fail;
     }
+    sqlite3_stmt *schema=prepare(db,"PRAGMA user_version");
+    int version=schema&&sqlite3_step(schema)==SQLITE_ROW?sqlite3_column_int(schema,0):-1;
+    sqlite3_finalize(schema);
+    if(version<0)goto fail;
+    if(version<3){
+        // Existing workspaces can already have both halves of a checkout.
+        // bank_match only fills unpriced, unlinked orders. Its final UPDATE
+        // tells us if open tabs need to refresh their revision.
+        if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+        if(sqlite3_changes(db)&&sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+        if(sqlite3_exec(db,"PRAGMA user_version=3",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    }
     if(sqlite3_exec(db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK)return true;
 fail:
     sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);return false;
@@ -151,7 +165,7 @@ int init_store(sqlite3 *db){
     if(sqlite3_exec(db,"PRAGMA foreign_keys=ON",NULL,NULL,NULL)!=SQLITE_OK)return 500;
     if(!has_column(db,"bank_markups","base_cny")&&
        sqlite3_exec(db,"DROP VIEW IF EXISTS bank_refunds",NULL,NULL,NULL)!=SQLITE_OK)return 500;
-    if(sqlite3_exec(db,(const char *)store_schema,NULL,NULL,NULL)!=SQLITE_OK||!init_workspace(db))return 500;
+    if(!init_workspace(db))return 500;
     // charge remains the complete BYN cost. Old loads have no separate local leg.
     if(!has_column(db,"loads","local_charge")&&
        sqlite3_exec(db,"ALTER TABLE loads ADD COLUMN local_charge INTEGER NOT NULL DEFAULT 0 "

@@ -44,8 +44,22 @@ check([order(ts='2026-04-01 03:00:00'),order(ts='2026-04-01 02:00:00')],[debit()
 check([order(),order(ts='2026-04-01 01:00:00')],[debit()],exact)
 check([order(1000),order(1000)],[debit(2000,901)],[('0','split',451),('1','split',450)])
 check([order(300),order(600)],[debit(900,400)],[('0','split',133),('1','split',267)])
-check([order(300),order(600,tracking='T2')],[debit(900,400)],[])
-check([order(300,tracking=''),order(600,tracking='')],[debit(900,400)],[])
+split=[('0','split',133),('1','split',267)]
+multi=[order(300),order(600,tracking='T2')]
+check(multi,[debit(900,400)],split)
+check([order(300,tracking=''),order(600,tracking='')],[debit(900,400)],split)
+check([order(300,tracking=''),order(600)],[debit(900,400)],split)
+check(multi,[debit(927,400)],split)
+check([order(550),order(550,tracking='B')],[debit(1134,500)],[('0','split',250),('1','split',250)])
+check(multi,[debit(900,400),debit(900,420)],[])
+check(multi,[debit(900,400),debit(600,300)],[('1','exact',300)])
+check(multi,[debit(900,400),debit(309,120)],[('0','exact',120)])
+check([order(300,cost=99),order(600,tracking='T2')],[debit(900,400)],[])
+check(multi+[order(100,tracking='T3')],[debit(900,400)],[])
+check(multi+[order(100,tracking='T3')],[debit(1000,411)],[('0','split',123),('1','split',247),('2','split',41)])
+check(multi+[order(350,ts='2026-03-31 13:15:13'),order(550,ts='2026-03-31 13:15:13',tracking='T2')],[debit(900,400)],[])
+check([order(300),order(600),order(250,tracking='T2')],[debit(900,400),debit(1150,501)],[])
+check([order(300,ts='2026-03-31'),order(600,ts='2026-03-31',tracking='T2')],[debit(900,400)],[])
 check([order(300),order(600,ts='2026-03-31 13:15:13')],[debit(900,400)],[])
 check([order(300),order(600)],[debit(900,400),debit(300,150)],[('0','exact',150)])
 check([order(300),order(600),order(900,tracking='X')],[debit(900,400)],[('2','exact',400)])
@@ -53,6 +67,10 @@ check([order(300),order(600),order(400,tracking='X'),order(500,tracking='X')],[d
 # Combined checkouts can cross midnight as well. A competing transaction or
 # another eligible order with the full price must block the inferred split.
 early=[order(300,ts='2026-04-01 02:29:00'),order(600,ts='2026-04-01 02:29:00')]
+early_multi=[early[0],order(600,ts='2026-04-01 02:29:00',tracking='T2')]
+check(early_multi,[debit(900,400)],split)
+check(early_multi,[debit(900,400,day='2026-04-01')],split)
+check(early_multi,[debit(900,400),debit(900,411,day='2026-04-01')],[])
 check(early,[debit(900,400)],[('0','split',133),('1','split',267)])
 check(early,[debit(900,400,fee=15)],[])
 check([order(300),order(600)],[debit(900,400,retail=False)],[])
