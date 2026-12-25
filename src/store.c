@@ -615,12 +615,36 @@ static int apply_translation(sqlite3 *db,const char *id,const char *title,json_t
     rc=sqlite3_step(s);sqlite3_finalize(s);
     return rc==SQLITE_DONE&&sqlite3_changes(db)?200:500;
 }
+// A batch accepts only translated fields. Manual edits and explicit replacement
+// of protected text are available only in the single-purchase editor.
+static int apply_translation_batch(sqlite3 *db,json_t *items){
+    json_t *ids=json_object(),*row;
+    if(!ids)return 500;
+    int status=200;
+    size_t i;
+    json_array_foreach(items,i,row){
+        const char *id=json_string_value(json_object_get(row,"id"));
+        const char *title=json_string_value(json_object_get(row,"title"));
+        if(json_object_size(row)!=3||!id||json_object_get(ids,id)){status=422;break;}
+        if(json_object_set_new(ids,id,json_true())){status=500;break;}
+        status=apply_translation(db,id,title,row,false,false);
+        if(status!=200)break;
+    }
+    json_decref(ids);
+    return status;
+}
 int save_translation(sqlite3 *db,json_t *in,json_t **out){
-    const char *id=json_string_value(json_object_get(in,"id")),*title=json_string_value(json_object_get(in,"title"));
+    *out=NULL;
+    json_t *items=json_object_get(in,"items");
+    if(items&&(!json_array_size(items)||json_object_size(in)!=2))return 422;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=claim_revision(db,in);
-    if(status==200)status=apply_translation(db,id,title,in,json_is_true(json_object_get(in,"replaceLocalized")),
-                                            json_is_true(json_object_get(in,"manual")));
+    if(status==200){
+        if(items)status=apply_translation_batch(db,items);
+        else status=apply_translation(db,json_string_value(json_object_get(in,"id")),
+            json_string_value(json_object_get(in,"title")),in,json_is_true(json_object_get(in,"replaceLocalized")),
+            json_is_true(json_object_get(in,"manual")));
+    }
     if(status==200)*out=json_pack("{s:I}","version",(json_int_t)(number(in,"version")+1));
     return finish(db,status,out);
 }

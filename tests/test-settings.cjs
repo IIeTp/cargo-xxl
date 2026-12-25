@@ -35,7 +35,7 @@ async function check(browser,width,superUser){
   });
  }
  let release,registration=false;
- const batches=[];
+ const batches=[],writes=[];
  const response=new Promise(resolve=>{release=resolve});
  await page.route('**/*',r=>{
   const url=new URL(r.request().url());
@@ -44,12 +44,21 @@ async function check(browser,width,superUser){
   if(url.pathname==='/')return r.fulfill({path:path.resolve(__dirname,'../public/index.html'),contentType:'text/html; charset=utf-8'});
   if(url.pathname==='/api/state')return r.fulfill({json:{...state,account:{space:'test',login:'demo',super:superUser,granted:!superUser,aiReady:true,aiBatchSize:50}}});
   if(url.pathname==='/api/ai/translate'){
-   batches.push(r.request().postDataJSON().items);
+   const input=r.request().postDataJSON();
+   batches.push(input.items||[input]);
    return r.fulfill({json:{job:String(batches.length)}})
   }
   if(url.pathname==='/api/ai/result'){
-   const rows=batches[Number(r.request().postDataJSON().job)-1];
-   return r.fulfill({json:{items:Object.fromEntries(rows.map((_,i)=>['p'+(i+1),{title:'Лампа',variant:''}]))}})
+   const job=Number(r.request().postDataJSON().job),rows=batches[job-1];
+   if(rows.length===1)return r.fulfill({json:{title:'Светильник',variant:'Белый'}});
+   const items=Object.fromEntries(rows.map(({id},i)=>['p'+(i+1),{title:'Лампа '+id,variant:'Белая'}]));
+   if(mobile&&job===1)delete items.p1;
+   return r.fulfill({json:{items}})
+  }
+  if(url.pathname==='/api/translation'){
+   writes.push(r.request().postDataJSON());
+   if(!mobile&&writes.length===1)return r.fulfill({status:422,json:{}});
+   return r.fulfill({json:{version:writes.at(-1).version+1}})
   }
   if(url.pathname==='/api/registration'&&superUser){
    assert.equal(r.request().method(),'POST');
@@ -71,17 +80,52 @@ async function check(browser,width,superUser){
   const el=id=>page.locator('#'+id);
   await el('accountMenu').waitFor();
   // Start a bulk translation before opening settings or saving a key.
-  if(!superUser&&!mobile){
+  if(!superUser){
    await el('checkShown').check();
    await el('translateSelected').click();
    assert.equal(await el('runAI').innerText(),'Перевести · 52');
+   const applyAll=el('applyAllTranslations');
+   assert.ok(await applyAll.isHidden());
    await el('runAI').click();
-   await el('translationForm').waitFor({timeout:15000});
-   assert.equal(await el('newTitle').inputValue(),'Лампа');
+   await applyAll.waitFor({timeout:15000});
    assert.deepEqual(batches.map(rows=>rows.length),[50,2]);
-   assert.equal(new Set(batches.flat().map(row=>row.id)).size,52);
-   await el('closeTranslation').click();
-   await el('clearOrders').click()
+   const ids=batches.flat().map(row=>row.id);
+   assert.equal(new Set(ids).size,52);
+   assert.equal(writes.length,0);
+   assert.ok(await el('translateDialog').evaluate(node=>node.scrollWidth<=node.clientWidth));
+   const saveAndReload=async button=>{
+    await Promise.all([page.waitForEvent('domcontentloaded',{timeout:15000}),button.click()]);
+    await el('accountMenu').waitFor()
+   };
+   if(mobile){
+    // The first result is missing. Save all other results, then translate only the missing row.
+    assert.ok(await el('translationForm').isHidden());
+    assert.equal(await applyAll.innerText(),'Применить готовые · 51');
+    await applyAll.click();await applyAll.waitFor({state:'hidden'});
+    assert.deepEqual(writes,[{version:1,items:ids.slice(1).map(id=>({id,title:'Лампа '+id,variant:'Белая'}))}]);
+    await el('runAI').click();await el('translationForm').waitFor();
+    assert.ok(await applyAll.isHidden());
+    assert.deepEqual(batches[2],[{id:ids[0]}]);
+    await saveAndReload(el('applyTranslation'));
+    assert.deepEqual(writes[1],{version:2,id:ids[0],title:'Светильник',variant:'Белый',replaceLocalized:false})
+   }else{
+    assert.equal(await applyAll.innerText(),'Применить ко всем · 52');
+    await el('newTitle').fill('Моя лампа');
+    await el('newVariant').fill('Синий');
+    await applyAll.click();
+    await page.getByText(/Переводы не сохранены/).waitFor();
+    assert.equal(await el('newTitle').inputValue(),'Моя лампа');
+    assert.deepEqual(writes[0],{version:1,items:ids.map((id,i)=>i?{id,title:'Лампа '+id,variant:'Белая'}:
+     {id,title:'Моя лампа',variant:'Синий'})});
+    if(!chrome){
+     await el('skipAI').click();
+     assert.equal(await applyAll.innerText(),'Применить ко всем · 51')
+    }
+    await saveAndReload(applyAll);
+    assert.deepEqual(writes[1],{version:1,items:writes[0].items.slice(chrome?0:1)});
+    assert.equal(batches.length,2)
+   }
+   assert.equal(writes.length,2)
   }
   await page.evaluate(async()=>{await document.fonts.ready;
    const frame=document.getElementById('pageScroll');

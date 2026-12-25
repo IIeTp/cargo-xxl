@@ -34,7 +34,7 @@ button.brand:enabled:hover{color:var(--accent)}
 #aiReasoning{margin-bottom:12px}
 #ownProvider .key-state{margin-top:-8px;margin-bottom:12px}
 #aiPrompt{margin-bottom:8px}
-#loginForm button,#translationForm button,#aiForm button.main{margin-top:12px}
+#loginForm button,#aiForm button.main{margin-top:12px}
 #gateError:not(:empty),#settingsNote:not(:empty){margin:12px 0 0}
 #myPurchases{width:100%;align-self:start;min-width:0}
 #myBalance,#myItems{margin-top:18px}
@@ -83,6 +83,9 @@ button.brand:enabled:hover{color:var(--accent)}
 #settingsNote,#translationNote,#shareNote{font-size:14px;color:var(--muted)}
 #settingsNote[data-error=true],#translationNote[data-error=true]{color:var(--alert)}
 #forgetKey{font-size:13px;border:none;color:var(--alert);min-height:36px;padding:6px}
+#translationSave{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+#translationSave button{flex:1 1 152px;min-height:48px;font-size:15px;padding-inline:10px}
+#translationSave #applyAllTranslations{flex:1.45 1 212px}
 #translateActions{flex-wrap:wrap;margin-top:12px}
 #translateActions button{flex:auto;font-size:14px;padding-inline:8px}
 #translationNote{margin-bottom:14px}
