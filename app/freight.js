@@ -13,12 +13,17 @@ function refundBalance(payment,credit){
 const linkFor=o=>initialState.bankLinks?.[o.id];
 const debitOf=o=>transactions.get(linkFor(o)?.payment);
 const matchesBank=o=>!!linkFor(o)&&valueOfOrder(o)===linkFor(o).share;
+const withPaymentFee=cny=>Math.floor((cny*103+50)/100);
+function paymentFeeLabel(r){
+ if(!r?.baseCny)return '';
+ return 'Возможная комиссия 3% · '+yuan(-r.cny-r.baseCny)
+}
 // An approved change to a PDD order must never silently move a bank charge.
 for(const r of transactions.values())r.items=[];
 for(const o of actual)debitOf(o)?.items.push(o);
 for(const r of transactions.values()){
  if(!r.items.length)continue;
- r.needsReview=r.items.reduce((sum,o)=>sum+o.amount,0)!==-r.cny||r.items.some(o=>{
+ r.needsReview=r.items.reduce((sum,o)=>sum+o.amount,0)!==(r.baseCny??-r.cny)||r.items.some(o=>{
   if(o.date.slice(0,10)===r.date)return false;
   const minsk=Date.parse(o.date.replace(' ','T')+'+08:00')+3*3600000;
   return !Number.isFinite(minsk)||new Date(minsk).toISOString().slice(0,10)!==r.date
@@ -47,6 +52,7 @@ function priceRow(o){
  if(o.qty>1&&o.amount)o.ui.priceInfo.append(el('small','',unitValue(o.amount,o.qty,'CNY')));
  if(r){
   o.ui.priceInfo.append(el('p','',(sourceName(o)||'Банк')+' · '+formatDay(r.date)),el('p','',yuan(-r.cny)+' → '+byn(-r.byn)));
+  if(r.baseCny)o.ui.priceInfo.append(el('p','',paymentFeeLabel(r)+(r.items.length>1?' за весь платёж':'')));
   if(r.needsReview)o.ui.priceInfo.append(el('p','pdd-caution','Сумма или дата заказа расходится с выпиской.'));
   if(linkFor(o).kind==='split')o.ui.priceInfo.append(el('p','','Доля товара · '+byn(linkFor(o).share)));
   if(!matchesBank(o))o.ui.priceInfo.append(el('p','','Цена изменена вручную'))

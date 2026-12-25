@@ -2,9 +2,11 @@
 -- candidate counts so their transactions cannot be reused for a different order.
 CREATE TEMP TABLE candidates AS
  SELECT id AS oid, ordered_at, substr(ordered_at,1,10) AS day, date(ordered_at,'-5 hours') AS bank_day, tracking,
-        cny AS amount, cost IS NULL AND l.order_id IS NULL AS free
+        cny AS amount, (cny*103+50)/100 AS with_fee, cost IS NULL AND l.order_id IS NULL AS free
  FROM orders LEFT JOIN bank_links l ON l.order_id=orders.id WHERE cny>0;
 CREATE INDEX candidates_key ON candidates(day,amount);
+CREATE INDEX candidates_local ON candidates(bank_day,amount);
+CREATE INDEX candidates_group ON candidates(ordered_at,tracking);
 CREATE TEMP TABLE debits AS
  SELECT id AS payment,day,-cny AS amount,-byn AS price,
         fee=0 AND retail=1 AND byn<0 AS eligible,
@@ -48,18 +50,20 @@ INSERT INTO assignments SELECT oid,payment,'previous',price FROM options WHERE u
 
 -- A combined payment must cover the entire group sharing the order timestamp
 -- and tracking number. Do not infer arbitrary subsets from coincident amounts.
-WITH batches AS (
- SELECT day,bank_day,ordered_at,tracking,sum(amount) AS total,count(*) AS n
+CREATE TEMP TABLE batches AS
+ SELECT day,bank_day,ordered_at,tracking,sum(amount) AS total,sum(with_fee) AS with_fee,count(*) AS n,min(free) AS free
  FROM candidates GROUP BY ordered_at,tracking
- HAVING tracking<>'' AND count(*) BETWEEN 2 AND 100 AND min(free)
-), possible AS (
+ HAVING tracking<>'' AND count(*) BETWEEN 2 AND 100;
+CREATE INDEX batches_key ON batches(day,total);
+CREATE INDEX batches_local ON batches(bank_day,total);
+WITH possible AS (
  SELECT b.*,d.payment,d.price,d.free AND d.eligible AS usable,
         count(*) OVER (PARTITION BY b.ordered_at,b.tracking) AS charges,
         count(*) OVER (PARTITION BY d.payment) AS groups_per_charge
  FROM batches b JOIN debits d ON d.amount=b.total AND
       (d.day=b.day OR (d.day=b.bank_day AND NOT EXISTS
         (SELECT 1 FROM debits k WHERE k.day=b.day AND k.amount=b.total)))
- WHERE NOT EXISTS(SELECT 1 FROM candidates o WHERE o.day IN (d.day,b.day) AND o.amount=b.total)
+ WHERE b.free AND NOT EXISTS(SELECT 1 FROM candidates o WHERE o.day IN (d.day,b.day) AND o.amount=b.total)
 ), fractions AS (
  SELECT o.oid,p.payment,p.price,o.amount*p.price/p.total AS base,o.amount*p.price%p.total AS rem
  FROM possible p JOIN candidates o USING(ordered_at,tracking)
@@ -75,8 +79,53 @@ INSERT INTO assignments
  SELECT oid,payment,'split',share FROM parts
  WHERE payment NOT IN (SELECT payment FROM parts WHERE share<=0);
 
+-- Last resort: some payment services include exactly 3% in the CNY debit.
+-- Compare integer hundredths, rounding either once or per order in a batch.
+-- Reserve every possible exact match, even ambiguous or manually priced ones.
+WITH targets AS (
+ SELECT oid,ordered_at,tracking,day,bank_day,amount AS total,with_fee,1 AS n,free FROM candidates
+ UNION ALL
+ SELECT NULL,ordered_at,tracking,day,bank_day,total,with_fee,n,free FROM batches
+), charges AS MATERIALIZED (
+ SELECT day,amount,min(payment) AS payment,min(price) AS price,count(*) AS copies,min(eligible AND free) AS usable
+ FROM debits GROUP BY day,amount
+), options AS (
+ SELECT t.*,d.payment,d.price,d.day AS paid_day,d.copies,d.usable,
+        count(*) OVER (PARTITION BY d.payment) AS choices
+ FROM targets t JOIN charges d ON d.day IN (t.day,t.bank_day)
+   AND d.amount IN (t.with_fee,(t.total*103+50)/100) AND d.amount>t.total
+ WHERE NOT EXISTS(SELECT 1 FROM candidates k WHERE k.amount=d.amount AND (k.day=d.day OR k.bank_day=d.day))
+ AND NOT EXISTS(SELECT 1 FROM batches b WHERE b.total=d.amount AND (b.day=d.day OR b.bank_day=d.day))
+ AND NOT EXISTS(SELECT 1 FROM debits x WHERE x.day IN (t.day,t.bank_day) AND x.amount=t.total)
+), members AS (
+ SELECT o.oid,p.payment,p.price,p.n,p.total,p.day,p.paid_day,
+        p.choices=1 AND p.copies=1 AND p.usable AND p.free AND o.free
+        AND NOT EXISTS(SELECT 1 FROM assignments a WHERE a.oid=o.oid OR a.payment=p.payment)
+        AND NOT EXISTS(SELECT 1 FROM debits x WHERE x.day IN (o.day,o.bank_day) AND x.amount=o.amount) AS ok,
+        o.amount,count(*) OVER (PARTITION BY o.oid) AS alternatives
+ FROM options p JOIN candidates o USING(ordered_at,tracking)
+ WHERE p.oid IS NULL OR p.oid=o.oid
+), fractions AS (
+ SELECT *,CASE WHEN n=1 THEN price ELSE amount*price/total END AS base,
+        CASE WHEN n=1 THEN 0 ELSE amount*price%total END AS rem
+ FROM members WHERE payment IN (
+   SELECT payment FROM members GROUP BY payment
+   HAVING min(ok AND alternatives=1) AND count(*)=max(n) AND (max(n)=1 OR max(price) BETWEEN max(n) AND 9000000000)
+ )
+), parts AS (
+ SELECT oid,payment,CASE WHEN n>1 THEN 'split' WHEN day<>paid_day THEN 'previous' ELSE 'exact' END AS kind,
+        base+(row_number() OVER (PARTITION BY payment ORDER BY rem DESC,oid)
+        <=price-sum(base) OVER (PARTITION BY payment)) AS share FROM fractions
+)
+INSERT INTO assignments SELECT oid,payment,kind,share FROM parts
+ WHERE payment NOT IN (SELECT payment FROM parts WHERE share<=0);
+
 INSERT INTO bank_links(order_id,payment,kind,share) SELECT oid,payment,kind,share FROM assignments;
+INSERT INTO bank_markups(payment,base_cny)
+ SELECT a.payment,sum(o.amount) FROM assignments a JOIN candidates o USING(oid) JOIN debits d USING(payment)
+ GROUP BY a.payment HAVING sum(o.amount)<d.amount;
 UPDATE orders SET cost=a.share,currency='BYN' FROM assignments a WHERE orders.id=a.oid AND orders.cost IS NULL;
 DROP TABLE assignments;
 DROP TABLE candidates;
 DROP TABLE debits;
+DROP TABLE batches;

@@ -151,3 +151,26 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.match(get('ledgerStatus').textContent,/Списаний · 1 · Позиций · 2 · 14,00 BYN/);
  console.log('PASS: shared payments wrap inline and search keeps every share with one total.');
 }
+{
+ const {window,document}=parseHTML(fs.readFileSync('public/index.html','utf8'));
+ const get=id=>document.getElementById(id);
+ const paid={...state,ledger:[{...state.ledger[0],baseCny:1500,cny:-1545},
+  {...state.ledger[1],cny:-1030}]};
+ const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+  location:new URL('http://127.0.0.1:8777/#statement'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(paid)});
+ for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
+ const grid=get('statementRows');
+ assert.match(grid.textContent,/3%.*0,45 ¥/);
+ assert.doesNotMatch(grid.textContent,/Проверь сумму/);
+ get('ledgerSearch').value='15,00';get('ledgerSearch').oninput();
+ assert.match(grid.textContent,/15,45 ¥/);
+ get('ledgerSearch').value='';get('filterOther').onclick();
+ grid.querySelector('button').onclick();
+ assert.match(get('paymentSource').textContent,/3%/);
+ get('pickSearch').value='10,30';get('pickSearch').oninput();
+ const item=[...get('picks').children].find(row=>!row.hidden);
+ assert.match(item.textContent,/Товар 1/);
+ const input=item.querySelector('input');input.checked=true;input.onchange();
+ assert.match(get('sums').textContent,/3%.*0,30 ¥/);
+ console.log('PASS: show inferred fee, search net and gross CNY, manual matching.')
+}

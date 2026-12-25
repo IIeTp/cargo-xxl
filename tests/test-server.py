@@ -206,6 +206,28 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()==after
     print('PASS: PDF preview, atomic bank import, stale/partial rejection, midnight conversion, replay, later orders and restart.')
+    fee_path=Path(tmp)/'commission.sqlite3'
+    with sqlite3.connect(fee_path) as fresh:
+        fresh.executescript((root/'schema.sql').read_text())
+        fresh.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
+    with serve(fee_path) as api:
+        oid='260715-111111111111111'
+        add(dict(row,id=oid,date='2026-07-15 12:00:00',cny=1550))
+        slip=statement_pdf('15.07.2026 00:00:00 Retail CHN Test WEIXIN*Panduo platform -15.97 CNY 16.07.2026 0.00 -7.20',
+                           '15.07.2026 00:00:00 Retail CHN Test ALP*Other -15.50 CNY 16.07.2026 0.00 -7.00',inline=True)
+        assert api(slip,200,'/api/bank',api()['version'])=={'added':2}
+        paid=api()
+        assert paid['saved'][oid]['cost']==720 and paid['orders'][0][7]==1550
+        assert paid['ledger'][0]['baseCny']==1550 and paid['ledger'][0]['cny']==-1597
+        assert 'baseCny' not in paid['ledger'][1]
+        assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
+        assert api()==paid
+    with sqlite3.connect(fee_path) as legacy:
+        legacy.executescript('DELETE FROM bank_markups; DELETE FROM bank_links; UPDATE orders SET cost=NULL,currency=NULL;')
+    with serve(fee_path) as api:
+        assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
+        assert api()==dict(paid,version=paid['version']+1)
+    print('PASS: exact 3% inference, original BYN debit, other merchant exclusion and rechecking an older statement.')
     with serve(path) as api:
         refund=dict(row,id='240131-123456789012345',date='2024-01-31 13:12:34',stage='refunded',tracking='',cny=1200)
         lines=['31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50','WEIXIN*Panduo',
@@ -443,7 +465,8 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         before=api()
         for bad in [dict(gross=0),dict(pieces=-1),dict(insurancePct=10001),dict(total=0.1),
-                    dict(number=''),dict(date='30.02'),dict(carrier='other'),dict(photo='invalid')]:
+                    dict(number=''),dict(date='30.02'),dict(carrier='other'),dict(photo='invalid'),
+                    dict(volumeMl=101000),dict(landingMicros=-1),dict(landingMicros=0.1)]:
             load('create',422,name='Без записи',waybill=dict(bill,**bad))
         assert before==api()
         created=load('create',name=bill['number'],waybill=bill)
@@ -461,7 +484,7 @@ with tempfile.TemporaryDirectory() as tmp:
         before=api()
         load('waybill',id=two,waybill=bill)
         load('waybill',409,id=two,waybill=bill,previous=bill['number'],version=before['version'])
-        updated=dict(bill,insurancePct=0,insurance=0,total=1480)
+        updated=dict(bill,insurancePct=0,insurance=0,total=1480,volumeMl=100250,landingMicros=3650)
         load('waybill',id=two,previous=bill['number'],waybill=updated)
         after=api()
         assert after['loads'][str(two)]==dict(before['loads'][str(two)],waybill=updated)

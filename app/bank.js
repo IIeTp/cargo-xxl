@@ -30,8 +30,10 @@ function preview(){
   const sum=batch.reduce((n,o)=>n+o.amount,0);
   let caption='Товары на '+yuan(sum);
   if(statementPayment){
-   const diff=sum-Math.abs(statementPayment.cny);
-   caption+=diff?' · '+(diff>0?'больше':'меньше')+' на '+yuan(Math.abs(diff)):' · сумма совпадает с выпиской'
+   const paid=Math.abs(statementPayment.cny),diff=sum-paid;
+   if(diff<0&&(withPaymentFee(sum)===paid||batch.reduce((n,o)=>n+withPaymentFee(o.amount),0)===paid))
+    caption+=' · возможная комиссия 3% · '+yuan(-diff);
+   else caption+=diff?' · '+(diff>0?'больше':'меньше')+' на '+yuan(Math.abs(diff)):' · сумма совпадает с выпиской'
   }
   $('sums').append(el('div','payment-comparison',caption))
  }
@@ -53,7 +55,7 @@ function filterChoices(){
  const counts={pickAll:0,pickMissing:0,pickPaid:0};
  for(const entry of pickRows){
   const {search,status,cny}=entry;
-  const found=amount===cny||search.includes(query);
+  const found=amount===cny||!!statementPayment&&amount===withPaymentFee(cny)||search.includes(query);
   if(found){counts.pickAll++;counts[status]++}
   entry.visible=found&&(pickFilter==='pickAll'||pickFilter===status)
  }
@@ -102,8 +104,12 @@ function startPayment(cost,source=null){
  if(source){
   note.append(el('span','','Выписка от '+formatDay(source.date)),
    el('strong','',byn(Math.abs(source.byn))+' · '+yuan(Math.abs(source.cny))));
-  if(!paymentOrders.some(o=>o.amount===Math.abs(source.cny)))
-   note.append(el('span','payment-no-match','В покупках нет отдельного заказа на эту сумму в юанях.'))
+  const paid=Math.abs(source.cny);
+  if(!paymentOrders.some(o=>o.amount===paid)){
+   const candidate=paymentOrders.find(o=>withPaymentFee(o.amount)===paid);
+   note.append(el('span','payment-no-match',candidate?'С учётом возможной комиссии 3% подходит цена '+yuan(candidate.amount)+'. Сверь дату и товар.':
+    'В покупках нет отдельного заказа на эту сумму в юанях.'))
+  }
  }
  $('charged').value=cost===null?'':(cost/100).toFixed(2).replace('.',',')
 }
