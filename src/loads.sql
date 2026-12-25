@@ -1,4 +1,3 @@
-BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS loads(
  id INTEGER PRIMARY KEY,
  name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 64),
@@ -34,5 +33,3 @@ INSERT INTO loads(id,name,gross,tare,charge)
    AND EXISTS(SELECT 1 FROM orders WHERE cny IS NOT NULL);
 INSERT INTO load_items(order_id,load_id)
  SELECT id,1 FROM orders WHERE cny IS NOT NULL AND (SELECT user_version FROM pragma_user_version)=1;
-PRAGMA user_version=2;
-COMMIT;

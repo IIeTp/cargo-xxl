@@ -103,7 +103,10 @@
  <form id="translationForm" hidden>
   <label for="newTitle">Название</label><input id="newTitle" maxlength="512" required>
   <label for="newVariant">Вариант</label><input id="newVariant" maxlength="512">
-  <button class="wide main" id="applyTranslation">Применить перевод</button>
  </form>
+ <div id="translationSave" hidden>
+  <button type="submit" form="translationForm" class="main" id="applyTranslation">Применить перевод</button>
+  <button type="button" class="main" id="applyAllTranslations" hidden>Применить ко всем</button>
+ </div>
  <div class="group" id="translateActions"><button id="runAI" class="main">Перевести</button><button id="skipAI">Пропустить</button><button id="configureAI">Настройки</button></div>
 </dialog>

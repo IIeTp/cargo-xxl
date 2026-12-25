@@ -228,6 +228,31 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
         assert api()==dict(paid,version=paid['version']+1)
     print('PASS: exact 3% inference, original BYN debit, other merchant exclusion and rechecking an older statement.')
+    checkout_path=Path(tmp)/'checkout.sqlite3'
+    with sqlite3.connect(checkout_path) as fresh:
+        fresh.executescript((root/'schema.sql').read_text())
+        fresh.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
+    with serve(checkout_path) as api:
+        pair=[dict(row,id='260715-11111111111111'+str(i),date='2026-07-15 01:32:18',
+                   tracking='TEST000'+str(i),cny=price) for i,price in enumerate([300,600])]
+        slip=statement_pdf('15.07.2026 00:00:00 Retail CHN Test WEIXIN*Panduo platform -9.00 CNY 16.07.2026 0.00 -4.00',inline=True)
+        api(slip,200,'/api/bank',api()['version'])
+        add(*pair)
+        matched=api()
+        assert [o[9] for o in matched['orders']]==[o['tracking'] for o in pair]
+        assert [matched['bankLinks'][o['id']] for o in pair]==[
+            dict(kind='split',payment=1,share=133),dict(kind='split',payment=1,share=267)]
+        assert [matched['saved'][o['id']]['cost'] for o in pair]==[133,267]
+    # Simulate the same invoice from an earlier version that required a shared track.
+    with sqlite3.connect(checkout_path) as legacy:
+        legacy.executescript('DELETE FROM bank_links; UPDATE orders SET cost=NULL,currency=NULL; PRAGMA user_version=2;')
+    with serve(checkout_path) as api:
+        replayed=api()
+        assert replayed==dict(matched,version=matched['version']+1)
+        assert api(slip,200,'/api/bank',replayed['version'])=={'added':0}
+    with serve(checkout_path) as api:
+        assert api()==replayed
+    print('PASS: one checkout across different tracks, atomic migration, statement replay and restart.')
     with serve(path) as api:
         refund=dict(row,id='240131-123456789012345',date='2024-01-31 13:12:34',stage='refunded',tracking='',cny=1200)
         lines=['31/01/24 Retail CHN -12.00 CNY 01/02/24 0.00 -5.50','WEIXIN*Panduo',

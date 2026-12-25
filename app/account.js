@@ -441,6 +441,7 @@ if(account){
  $('aiForm').onsubmit=e=>{e.preventDefault();saveModel(false)};
  $('forgetKey').onclick=()=>{if(window.confirm('Удалить сохранённый ключ?'))saveModel(true)};
  const dialog=$('translateDialog'),infoAI=$('translationNote'),formAI=$('translationForm');
+ const saveActions=$('translationSave'),applyOne=$('applyTranslation'),applyAll=$('applyAllTranslations');
  const replace=$('replaceTranslation');
  const proposals=new Map();
  const fullyTranslated=o=>o.titleRu&&(o.variantRu||!o.sku);
@@ -458,7 +459,7 @@ if(account){
  }
  replace.onchange=()=>{
   $('runAI').disabled=fullyTranslated(batch[pos])&&!replace.checked;
-  $('applyTranslation').disabled=$('runAI').disabled;
+  applyOne.disabled=$('runAI').disabled;
   translatedFields()
  };
  function showProposal(result){
@@ -469,7 +470,21 @@ if(account){
   message(infoAI,formAI.querySelector('input[readonly]')?'Переведённые поля защищены. Проверь остальные перед сохранением.':'Проверь результат. Исходный текст сохранится.')
  }
  function nextGroup(){
-  return batch.slice(pos,pos+aiBatchMax).filter(o=>!proposals.has(translationKey(o)))
+  return batch.slice(pos).filter(o=>!proposals.has(translationKey(o)))
+ }
+ function refreshTranslationActions(){
+  const left=batch.length-pos;
+  const missing=nextGroup().length,ready=left-missing;
+  const bulk=left>1&&ready>0;
+  saveActions.hidden=!ready;
+  applyOne.hidden=!proposal;
+  applyOne.textContent=bulk?'Только этот товар':'Применить перевод';
+  applyOne.classList.toggle('main',!bulk);
+  applyAll.hidden=!bulk;
+  applyAll.textContent=(ready===left?'Применить ко всем':'Применить готовые')+' · '+ready;
+  $('runAI').classList.toggle('main',!proposal);
+  if(!proposal)$('runAI').textContent=missing>1?'Перевести · '+missing:'Перевести';
+  return missing
  }
  function previewItem(){
   ++run;
@@ -482,14 +497,14 @@ if(account){
   proposal=null;formAI.hidden=true;replace.checked=false;replace.disabled=false;
   const localized=item.titleRu||item.variantRu;
   $('replaceTranslationRow').hidden=!single||!localized;
-  $('runAI').disabled=!!fullyTranslated(item);$('applyTranslation').disabled=false;
+  $('runAI').disabled=!!fullyTranslated(item);applyOne.disabled=false;
   $('skipAI').hidden=batch.length<2;$('skipAI').disabled=false;
   const cached=proposals.get(translationKey(item));
-  if(cached){showProposal(cached);return}
-  const n=nextGroup().length;
-  $('runAI').textContent=n>1?'Перевести · '+n:'Перевести';
+  if(cached)showProposal(cached);
+  const n=refreshTranslationActions();
+  if(cached)return;
   const notice=fullyTranslated(item)?'Перевод уже сохранён. Для повторного перевода разреши замену полей.':
-    n>1?'В группе '+n+' позиций. Модель получит названия и варианты. Проверь каждый перевод перед сохранением.':
+    n>1?'Модель получит названия и варианты. Готовые переводы можно сохранить вместе или по одному.':
     localized?'Уже переведённые поля сохранятся. Остальные можно проверить перед сохранением.':
     'Модель получит исходное название, вариант и твой промпт. Перед сохранением можно поправить перевод.';
   message(infoAI,(skipped?'Уже переведено и пропущено · '+skipped+'. ':'')+notice)
@@ -541,11 +556,12 @@ if(account){
  $('configureAI').onclick=openSettings;
  $('skipAI').onclick=()=>{pos++;previewItem()};
  $('closeTranslation').onclick=()=>dialog.close();
+ dialog.oncancel=e=>{if(dialog.inert)e.preventDefault()};
  dialog.onclose=()=>{++run;proposals.clear();if(applied)location.reload()};
  $('runAI').onclick=async()=>{
   const ticket=++run,item=batch[pos],again=!!proposal;
   const rows=again?[item]:nextGroup();
-  $('runAI').disabled=$('skipAI').disabled=replace.disabled=true;formAI.hidden=true;
+  $('runAI').disabled=$('skipAI').disabled=replace.disabled=true;formAI.hidden=saveActions.hidden=true;
   message(infoAI,rows.length>1?'Перевожу · '+rows.length:'Перевожу…');
   try{
    const cache=again?new Map():proposals;
@@ -555,24 +571,51 @@ if(account){
   }catch(err){
    if(ticket!==run)return;
    const cached=proposals.get(translationKey(item));
-   if(!again&&cached){showProposal(cached);return}
+   if(!again&&cached)showProposal(cached);
    if(again)formAI.hidden=false;
-   message(infoAI,({partial:'Модель пропустила товар. Повтори перевод для оставшихся.',
+   const problem=({partial:'Модель пропустила часть позиций.',
     '403':'Задай ключ и модель в настройках или проверь доступ к общей модели.',
-    '429':'Дождись завершения предыдущего перевода.',format:'Нужен ответ JSON с текстовыми полями title и variant.'})[err.message]||aiFailure(err)||failAccount(err),true)
-  }finally{if(ticket===run){$('runAI').disabled=$('skipAI').disabled=replace.disabled=false}}
+    '429':'Дождись завершения предыдущего перевода.',format:'Нужен ответ JSON с текстовыми полями title и variant.'})[err.message]||aiFailure(err)||failAccount(err);
+   const ready=batch.length-pos-nextGroup().length;
+   message(infoAI,problem+(!again&&ready?' Готово '+ready+' из '+(batch.length-pos)+'. Остальные можно перевести после сохранения.':''),true)
+  }finally{
+   if(ticket===run){
+    $('runAI').disabled=$('skipAI').disabled=replace.disabled=false;
+    refreshTranslationActions();
+    if(!saveActions.hidden)$('translateActions').scrollIntoView({block:'nearest'})
+   }
+  }
  };
- formAI.onsubmit=async e=>{
-  e.preventDefault();
+ async function saveTranslations(all){
+  if(dialog.inert||$('runAI').disabled||(!all&&!proposal))return;
   if(pending||conflict){message(infoAI,'Дождись сохранения изменений.',true);return}
+  const current=batch[pos],edited=proposal&&{title:$('newTitle').value.trim(),variant:$('newVariant').value.trim()};
+  if(edited&&!edited.title){message(infoAI,'Укажи название товара.',true);$('newTitle').focus();return}
+  const items=[];
+  if(all){
+   for(const item of batch.slice(pos)){
+    const fields=item===current?edited:proposals.get(translationKey(item));
+    if(fields)items.push({id:item.id,...fields})
+   }
+   if(!items.length)return
+  }
   dialog.inert=true;
+  message(infoAI,all?'Сохраняю переводы · '+items.length:'Сохраняю перевод…');
   try{
-   const result=await postAccount('translation',{version,id:batch[pos].id,title:$('newTitle').value.trim(),
-    variant:$('newVariant').value.trim(),replaceLocalized:single&&replace.checked});
-   version=result.version;applied++;pos++;previewItem()
-  }catch(err){message(infoAI,failAccount(err),true)}
+   const result=await postAccount('translation',all?{version,items}:
+    {version,id:current.id,...edited,replaceLocalized:single&&replace.checked});
+   version=result.version;
+   if(all){
+    applied+=items.length;
+    batch=nextGroup();pos=0;proposals.clear()
+   }else{applied++;pos++}
+   previewItem();
+   if(all&&batch.length)message(infoAI,'Сохранено · '+items.length+'. Осталось перевести · '+batch.length+'.')
+  }catch(err){message(infoAI,err.message==='422'?'Проверь названия и варианты товаров. Переводы не сохранены.':failAccount(err),true)}
   finally{dialog.inert=false}
- };
+ }
+ formAI.onsubmit=e=>{e.preventDefault();return saveTranslations(false)};
+ applyAll.onclick=()=>saveTranslations(true);
 }else{
  $('accountMenu').onclick=()=>notify('Настройки аккаунта доступны на сервере Cargo XXL.')
 }

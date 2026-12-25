@@ -344,6 +344,37 @@ with tempfile.TemporaryDirectory() as work:
         assert len(calls)==sent
         saved_group=later.job('ai/translate',dict(items=[dict(id=first),dict(id=draft['id'])]))
         assert saved_group['items']['p2']['variant']=='红'
+        # A selection may span multiple model requests. Save it atomically, once,
+        # and preserve individual fields that were localized before this request.
+        more=[dict(row,id='260101-'+str(50000000000000+i)) for i in range(129)]
+        later.update('orders',rows=more)
+        later.update('translation',id=first,title='Своё название',variant='白',manual=True)
+        before=later.send('state')
+        revision=before['version']
+        changes=[dict(id=o['id'],title='Светильник '+str(i),variant='Белый') for i,o in enumerate(more)]
+        changes.extend([dict(id=first,title='Перезапись',variant='Новый вариант'),
+                        dict(id=draft['id'],title='Перезапись',variant='Перезапись')])
+        for invalid_rows in ([],{},[changes[0],None],[changes[0],changes[0]],
+                             [changes[0],dict(changes[1],title='')],
+                             [changes[0],dict(changes[1],id=other['id'])],
+                             [changes[0],dict(changes[1],manual=True)],
+                             [changes[0],dict(changes[1],replaceLocalized=True)]):
+            later.send('translation',dict(version=revision,items=invalid_rows),422)
+        later.send('translation',dict(version=revision,items=changes,id=first),422)
+        later.send('translation',dict(version=revision-1,items=changes),409)
+        assert later.send('state')==before
+        assert later.send('translation',dict(version=revision,items=changes))['version']==revision+1
+        later.send('translation',dict(version=revision,items=changes),409)
+        after=later.send('state')
+        result_by_id={o[1]:o[2:6] for o in after['orders']}
+        assert after['version']==revision+1
+        for change in changes[:-2]:
+            assert result_by_id[change['id']]==[change['title'],'Белый','灯','白']
+            flags=after['pdd'][change['id']]
+            assert flags['titleRu'] and flags['variantRu']
+        assert result_by_id[first]==['Своё название','Новый вариант','灯','白']
+        assert result_by_id[draft['id']]==['Ночник','Белая','灯具','红']
+        assert user.send('state')['orders'][0][2]=='灯'
         assert len(calls)==sent+1
         assert admin.send('ai/settings',{})['grantAll']
         admin.send('ai/grant',dict(grantAll=False))
