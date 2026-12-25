@@ -216,7 +216,7 @@ async function check(engine){
   await page.setViewportSize({width:1440,height:940});
   assert.match(await card.locator('.cardcost').textContent(),/18,16 BYN.*39,90 ¥/);
   for(const cost of await together.locator('.cardcost').allTextContents())assert.match(cost,/18,16 BYN.*39,90 ¥/);
-  await el('manageLoad').scrollIntoViewIfNeeded();
+  await page.evaluate(()=>{window.scrollTo(0,0);document.getElementById('pageScroll').scrollTop=0});
   const menu=el('loadMenu'),editor=el('deliveryDialog');
   const positions=()=>page.evaluate(()=>['manageLoad','editShipment','collectParcels','loadParcels'].map(id=>{
    const {x,y,width}=document.getElementById(id).getBoundingClientRect();

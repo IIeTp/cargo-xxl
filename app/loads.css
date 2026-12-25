@@ -87,7 +87,8 @@
 .load-parcel{cursor:pointer;touch-action:manipulation}
 #loadParcels .check{z-index:2}
 /* A shared parcel uses the existing tracking line at the bottom of the cards. */
-#loadParcels .shipment-end{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+#loadParcels .card-content{grid-template-rows:auto auto auto 1fr}
+#loadParcels .shipment-end{align-self:end;display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 #loadParcels .item-foot{grid-row:1}
 #loadParcels .parcel-info{display:flex;flex-direction:column}
 #loadParcels .parcel-track{order:1}
