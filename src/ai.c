@@ -119,12 +119,15 @@ static int settings(sqlite3 *db,const Account *a,json_t **out){
     int rc=sqlite3_step(s);
     bool row=rc==SQLITE_ROW;
     bool shared=a->granted&&(!row||sqlite3_column_int(s,4));
+    const char *prompt=row?col(s,2):"";
     const char *url=row?col(s,0):"https://api.openai.com/v1/chat/completions";
     if(cf_endpoint(url)&&!endpoint(url))url="https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1/chat/completions";
     *out=json_pack("{s:s,s:s,s:s,s:b,s:b,s:b,s:s}",
         "endpoint",url,
-        "model",row?col(s,1):"","prompt",row?col(s,2):DEFAULT_PROMPT,
+        "model",row?col(s,1):"","prompt",shared||*prompt?prompt:DEFAULT_PROMPT,
         "hasKey",row&&sqlite3_column_int(s,3),"shared",shared,"granted",a->granted,"reasoning",row?col(s,5):"");
+    // Only the built-in template may be offered when switching to a personal provider.
+    if(shared&&!*prompt)json_object_set_new(*out,"defaultPrompt",json_string(DEFAULT_PROMPT));
     sqlite3_finalize(s);
     if(rc!=SQLITE_DONE&&!row)return 500;
     ai_info(db,a,*out);
@@ -134,8 +137,12 @@ static int save_settings(sqlite3 *db,const Account *a,json_t *in,json_t **out){
     const char *url=get(in,"endpoint"),*model=get(in,"model"),*prompt=get(in,"prompt"),*secret=get(in,"key");
     bool shared=flag(in,"shared"),clear=flag(in,"clear");
     if(shared&&!a->granted)return 403;
-    if(!endpoint(url)||key_in_url(url,secret)||!line(model,180)||!prompt||!*prompt||strlen(prompt)>32000||
+    if(!endpoint(url)||key_in_url(url,secret)||!line(model,180)||!prompt||strlen(prompt)>32000||
        (secret&&(!line(secret,KEY_BYTES)||strchr(secret,' ')))||(!shared&&!clear&&!*model))return 422;
+    if(!prompt[strspn(prompt," \t\r\n")]){
+        if(!shared)return 422;
+        prompt="";
+    }
     const char *mode=get(in,"reasoning");
     if(json_object_get(in,"reasoning")&&!mode)return 422;
     if(mode&&*mode&&(strcmp(model,QWEN38)||
@@ -409,15 +416,13 @@ static int make_catalog(sqlite3 *db,const Account *a,json_t *in,Job *j){
 static sqlite3_stmt *provider(sqlite3 *master,const Account *a){
     // A grant works before the first save. Only an explicit personal selection
     // takes precedence, and shared access is checked on every request.
-    sqlite3_stmt *s=stmt(master,"SELECT coalesce(u.prompt,?2),coalesce(u.shared,1),p.endpoint,p.model,p.secret,p.reasoning "
+    // Resolve the inherited prompt here, never in the administrator's settings response.
+    sqlite3_stmt *s=stmt(master,"SELECT coalesce(nullif(u.prompt,''),p.prompt),coalesce(u.shared,1),p.endpoint,p.model,p.secret,p.reasoning "
         "FROM ai_access a LEFT JOIN ai_settings u ON u.account=a.account_id "
         "JOIN ai_settings p ON p.account=CASE WHEN u.shared=0 THEN a.account_id "
         "WHEN a.allowed=1 THEN (SELECT id FROM accounts WHERE super=1) END "
-        "WHERE a.account_id=?1 AND p.secret IS NOT NULL AND p.model<>''");
-    if(s){
-        sqlite3_bind_int64(s,1,a->id);
-        sqlite3_bind_text(s,2,DEFAULT_PROMPT,-1,SQLITE_STATIC);
-    }
+        "WHERE a.account_id=?1 AND p.secret IS NOT NULL AND p.model<>'' AND p.prompt<>''");
+    if(s)sqlite3_bind_int64(s,1,a->id);
     return s;
 }
 // Local latency policy, not the model's context limit. Use the actual

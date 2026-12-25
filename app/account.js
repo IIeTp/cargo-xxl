@@ -316,8 +316,15 @@ if(account){
  $('modelTab').onclick=()=>tabs(false);
  $('grantsTab').onclick=()=>tabs(true);
  $('accountTabs').hidden=!account.super;
+ const promptField=$('aiPrompt');
+ let defaultPrompt='';
  $('useShared').onchange=()=>{
   const shared=$('useShared').value==='shared';
+  promptField.required=!shared;
+  promptField.placeholder=shared?'Используется промпт суперадминистратора':'';
+  $('sharedPromptHint').hidden=!shared;
+  if(shared&&promptField.value===defaultPrompt)promptField.value='';
+  if(!shared&&!promptField.value)promptField.value=defaultPrompt;
   $('ownProvider').hidden=shared;
   if(shared)secret.value='';
   for(const node of $('ownProvider').querySelectorAll('input,select'))node.disabled=shared;
@@ -330,7 +337,8 @@ if(account){
   $('forgetKey').hidden=!data.hasKey;
   savedEndpoint=data.hasKey?data.endpoint:'';
   const misplaced=parseProvider(data.endpoint);
-  model.value=data.model;$('aiPrompt').value=data.prompt;
+  defaultPrompt=data.defaultPrompt||'';
+  model.value=data.model;promptField.value=data.prompt;
   effort.value=data.reasoning||'';syncReasoning();
   $('providerSwitch').hidden=!data.granted;
   $('useShared').value=data.shared?'shared':'own';$('useShared').onchange();
@@ -417,10 +425,10 @@ if(account){
  async function saveModel(clear){
   const shared=$('useShared').value==='shared';
   if(!shared&&!clear&&!checkConnection(true))return;
-  const cfg={endpoint:apiAddress()||savedEndpoint||'https://api.openai.com/v1/chat/completions',model:model.value.trim(),prompt:$('aiPrompt').value,
+  const cfg={endpoint:apiAddress()||savedEndpoint||'https://api.openai.com/v1/chat/completions',model:model.value.trim(),prompt:promptField.value,
     reasoning:model.value.trim()===qwen?effort.value:'',
     shared,clear};
-  if(!cfg.prompt.trim()||(!clear&&!cfg.shared&&!cfg.model)){message(note,'Заполни название модели и промпт.',true);return}
+  if(!shared&&(!cfg.prompt.trim()||(!clear&&!cfg.model))){message(note,'Заполни название модели и промпт.',true);return}
   if(!clear&&!cfg.shared&&secret.value.trim())cfg.key=secret.value.trim();
   secret.value='';resetModels();$('aiForm').inert=grants.inert=true;
   try{

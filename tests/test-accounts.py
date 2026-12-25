@@ -236,6 +236,7 @@ with tempfile.TemporaryDirectory() as work:
         assert set(calls[-1][1])=={'model','messages'}
         admin.send('ai/save',dict(qwen,reasoning='off'))
         shared=dict(endpoint='https://example.com/v1/chat/completions',model='ignored',shared=True,prompt='Translate')
+        admin.send('ai/save',dict(qwen,prompt=''),422)
         user.send('ai/save',shared,403)
         user.send('ai/translate',dict(id=first),403)
         # A grant must work before the administrator has ever saved AI settings.
@@ -245,11 +246,12 @@ with tempfile.TemporaryDirectory() as work:
             settings=client.send('ai/settings',{})
             assert settings['shared'] and settings['aiReady'] and not settings['hasKey']
             assert settings['endpoint']==defaults['endpoint'] and settings['model']==settings['reasoning']==''
-            assert settings['prompt']==defaults['prompt']
+            assert settings['prompt']=='' and settings['defaultPrompt']==defaults['prompt']
+            assert qwen['prompt'] not in str(settings) and qwen['prompt'] not in str(account)
             assert client.translate(first)['title']=='Лампа'
             auth,request=calls[-1]
             assert auth=='Bearer '+secret and request['model']==qwen_id
-            assert request['messages'][0]['content']==defaults['prompt']
+            assert request['messages'][0]['content']==qwen['prompt']
             assert request['chat_template_kwargs']=={'enable_thinking':False}
         assert admin.send('ai/grant',dict(grantAll=True))['grantAll']
         assert not admin.send('state')['account']['granted']
@@ -276,7 +278,7 @@ with tempfile.TemporaryDirectory() as work:
         translation=later.job('ai/preview',dict(draft,who='Do not share',tracking='ABC199991'))
         assert later.send('state')==pending
         body=calls[-1][1]
-        assert body['messages'][0]['content']==defaults['prompt'] and body['model']==qwen_id
+        assert body['messages'][0]['content']==qwen['prompt'] and body['model']==qwen_id
         assert body['chat_template_kwargs']=={'enable_thinking':False}
         content=json.loads(body['messages'][1]['content'])
         assert set(content)=={'original','sku','output_format'}
@@ -359,6 +361,17 @@ with tempfile.TemporaryDirectory() as work:
         assert calls[-1][1]['model']==qwen['model'] and calls[-1][1]['messages'][0]['content']=='Translate'
         assert calls[-1][1]['chat_template_kwargs']=={'enable_thinking':False}
         assert 'reasoning_effort' not in calls[-1][1]
+        # A custom prompt is local. Clearing it resumes live inheritance without copying text.
+        admin.send('ai/save',dict(qwen,prompt='Updated owner instructions'))
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']=='Translate'
+        inherited=user.send('ai/save',dict(shared,prompt=''))
+        assert inherited['prompt']=='' and 'Updated owner instructions' not in str(inherited)
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']=='Updated owner instructions'
+        admin.send('ai/save',qwen)
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']==qwen['prompt']
         user.update('translation',id=first,**result)
         assert user.send('state')['orders'][0][2]=='Лампа' and admin.send('state')['orders'][0][2]=='灯'
         def marks(client,id):

@@ -74,7 +74,8 @@
    </div>
   </div>
   <label for="aiPrompt">Системный промпт</label>
-  <textarea id="aiPrompt" required rows="4" maxlength="8000" spellcheck="false"></textarea>
+  <textarea id="aiPrompt" required rows="4" maxlength="8000" spellcheck="false" aria-describedby="sharedPromptHint"></textarea>
+  <p id="sharedPromptHint" class="dim" hidden>Оставь поле пустым, чтобы использовать промпт суперадминистратора. Свой текст заменит его только для твоих переводов.</p>
   <p class="dim">Промпт передаётся дословно. Приложение группирует товары и добавляет формат JSON. Для каждого товара нужны title (название) и variant (вариант).</p>
   <button class="main wide" id="saveAI">Сохранить настройки</button>
  </form>

@@ -59,10 +59,11 @@ async function check(browser,width,superUser){
    return r.fulfill({json:{enabled:registration}})
   }
   if(url.pathname==='/api/ai/settings')return response.then(()=>r.fulfill({json:{hasKey:superUser,admins:[],granted:!superUser,shared:!superUser,
-   aiReady:true,aiBatchSize:50,prompt:'Тест',
+   aiReady:true,aiBatchSize:50,
    ...(superUser?{registrationOpen:registration,grantAll:true,
     endpoint:'https://api.cloudflare.com/client/v4/accounts/'+'0'.repeat(32)+'/ai/v1/chat/completions',
-    model:'@cf/qwen/qwen3.8-27b',reasoning:'off'}:{endpoint:'https://api.openai.com/v1/chat/completions',model:'',reasoning:''})}}));
+    model:'@cf/qwen/qwen3.8-27b',reasoning:'off',prompt:'Тест'}:{
+    endpoint:'https://api.openai.com/v1/chat/completions',model:'',reasoning:'',prompt:'',defaultPrompt:'Шаблон'})}}));
   failures.push(label+' unexpected '+url.pathname);return r.abort()
  });
  try{
@@ -102,7 +103,7 @@ async function check(browser,width,superUser){
   const during=await position(background),loading=await position(dialog);
   if(record)await page.waitForTimeout(700);
   release();
-  await page.waitForFunction(()=>document.getElementById('aiPrompt').value==='Тест');
+  await el('aiPrompt').waitFor();
   const ready=await position(dialog);
   const stable=(name,a,b)=>{
    const delta=Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
@@ -112,6 +113,7 @@ async function check(browser,width,superUser){
   stable('background',before,during);stable('settings',loading,ready);
   if(record)await page.waitForTimeout(700);
   if(superUser){
+   assert.equal(await el('aiPrompt').inputValue(),'Тест');
    await el('grantsTab').click();stable('grants',ready,await position(dialog));
    assert.equal(await el('registrationOpen').isChecked(),false);
    await el('registrationOpen').check();
@@ -129,9 +131,14 @@ async function check(browser,width,superUser){
    assert.equal(await el('useShared').inputValue(),'shared');
    assert.equal(await el('aiKey').isVisible(),false);
    assert.equal(await el('aiPrompt').isEditable(),true);
+   assert.equal(await el('aiPrompt').inputValue(),'');
+   assert.equal(await el('sharedPromptHint').isVisible(),true);
+   assert.ok(await el('aiForm').evaluate(form=>form.checkValidity()));
    await el('useShared').selectOption('own');
    assert.equal(await el('aiKey').isVisible(),true);
+   assert.equal(await el('aiPrompt').inputValue(),'Шаблон');
    await el('useShared').selectOption('shared');
+   assert.equal(await el('aiPrompt').inputValue(),'');
    assert.equal(await el('aiKey').isVisible(),false)
   }
   await el('closeSettings').click();
