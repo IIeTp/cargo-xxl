@@ -132,3 +132,22 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.equal(get('accountTotal').textContent,'4,00 BYN');
  console.log('PASS: refund history, credited amount, net difference and unaffected second order on the same track.');
 }
+{
+ const {window,document}=parseHTML(fs.readFileSync('public/index.html','utf8'));
+ const get=id=>document.getElementById(id);
+ const grouped={...state,bankLinks:{...state.bankLinks,1:{payment:2,share:467,kind:'split'},2:{payment:2,share:933,kind:'split'}}};
+ const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+  location:new URL('http://127.0.0.1:8777/#statement'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(grouped)});
+ for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
+ const grid=get('statementRows');
+ assert.equal(grid.children.length,3,'Every paid item occupies one regular gallery cell');
+ assert.equal(grid.querySelectorAll('.ledger-group').length,2);
+ assert.equal(grid.querySelectorAll('.ledger-batch').length,2,'A payment can wrap around a two-column grid');
+ assert.equal(grid.textContent.split('14,00 BYN').length,2,'Show the total only once');
+ get('ledgerSearch').value='TRACK2';get('ledgerSearch').oninput();
+ assert.equal(grid.children.length,2);
+ assert.equal(grid.querySelectorAll('.ledger-batch').length,1);
+ assert.match(grid.querySelector('.ledger-batch').textContent,/Общий платёж.*14,00 BYN · 30,00 ¥/);
+ assert.match(get('ledgerStatus').textContent,/Списаний · 1 · Позиций · 2 · 14,00 BYN/);
+ console.log('PASS: shared payments wrap inline and search keeps every share with one total.');
+}
