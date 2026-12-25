@@ -188,6 +188,10 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal(capture.length,requests+1,'open the camera directly for a photo');
  assert.equal(capture.at(-1).video.facingMode.ideal,'environment');
  assert.equal(capture.at(-1).audio,false);
+ const photo=capture.at(-1).video;
+ assert.ok(photo.width.ideal>1920&&photo.height.ideal>1080,'request full camera detail in photo mode');
+ assert.equal(photo.frameRate,undefined,'do not sacrifice resolution to meet the live frame rate');
+ assert.equal(photo.resizeMode.ideal,'none','prefer a native uncropped frame');
  assert.ok($('cameraView').open&&!$('shutter').hidden&&!$('shutter').disabled);
  assert.ok($('scanGuide').hidden,'manual photos must show the entire image without a guide');
  assert.doesNotMatch($('cameraHint').textContent,/рамк/);
@@ -204,6 +208,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  pixels=blank;
  await $('live').onclick();
  assert.ok(!$('scanGuide').hidden,'automatic scanner restores the guide after a photo');
+ assert.deepEqual(capture.at(-1),capture[0],'photo preferences never change the live stream');
  assert.deepEqual([canvas.width,canvas.height],[800,96]);
  $('closeCamera').onclick();
  console.log('PASS: live Code 128 frames, first / repeat / unknown tones, stationary code, continuous loop, standard weighing, no weight edits, mute, undo and retry.');
