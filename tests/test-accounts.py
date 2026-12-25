@@ -113,7 +113,8 @@ with tempfile.TemporaryDirectory() as work:
         user=Client();user.send('register',dict(login='user',password=password))
         u=user.send('state')['account'];assert not u['super'] and info['space']!=u['space']
         user.send('ai/grant',dict(login='user',granted=True),403)
-        assert 'admins' not in user.send('ai/settings',{})
+        defaults=user.send('ai/settings',{})
+        assert 'admins' not in defaults and not defaults['shared'] and not defaults['aiReady']
         assert not admin.send('ai/settings',{})['grantAll']
         user.send('ai/grant',dict(grantAll=True),403)
         admin.send('ai/grant',dict(grantAll='yes'),422)
@@ -235,18 +236,33 @@ with tempfile.TemporaryDirectory() as work:
         assert set(calls[-1][1])=={'model','messages'}
         admin.send('ai/save',dict(qwen,reasoning='off'))
         shared=dict(endpoint='https://example.com/v1/chat/completions',model='ignored',shared=True,prompt='Translate')
+        admin.send('ai/save',dict(qwen,prompt=''),422)
         user.send('ai/save',shared,403)
+        user.send('ai/translate',dict(id=first),403)
+        # A grant must work before the administrator has ever saved AI settings.
+        def check_default(client):
+            account=client.send('state')['account']
+            assert account['granted'] and account['aiReady'] and account['aiBatchSize']==50
+            settings=client.send('ai/settings',{})
+            assert settings['shared'] and settings['aiReady'] and not settings['hasKey']
+            assert settings['endpoint']==defaults['endpoint'] and settings['model']==settings['reasoning']==''
+            assert settings['prompt']=='' and settings['defaultPrompt']==defaults['prompt']
+            assert qwen['prompt'] not in str(settings) and qwen['prompt'] not in str(account)
+            assert client.translate(first)['title']=='Лампа'
+            auth,request=calls[-1]
+            assert auth=='Bearer '+secret and request['model']==qwen_id
+            assert request['messages'][0]['content']==qwen['prompt']
+            assert request['chat_template_kwargs']=={'enable_thinking':False}
         assert admin.send('ai/grant',dict(grantAll=True))['grantAll']
         assert not admin.send('state')['account']['granted']
-        assert user.send('state')['account']['granted']
-        user.send('ai/save',shared)
-        assert user.translate(first)['title']=='Лампа'
+        check_default(user)
         later=Client()
         later.send('register',dict(login='later',password=password))
-        assert later.send('state')['account']['granted']
         later.update('orders',rows=[dict(row,who='Independent')])
-        later.send('ai/save',shared)
-        assert later.translate(first)['title']=='Лампа'
+        check_default(later)
+        with sqlite3.connect(db) as cx:
+            assert cx.execute('SELECT count(*) FROM ai_settings').fetchone()==(1,)
+        cx.close()
         # Translate a new draft in the recipient's own workspace with the
         # shared model. No order or revision is written until the final import.
         pending=later.send('state')
@@ -262,7 +278,7 @@ with tempfile.TemporaryDirectory() as work:
         translation=later.job('ai/preview',dict(draft,who='Do not share',tracking='ABC199991'))
         assert later.send('state')==pending
         body=calls[-1][1]
-        assert body['messages'][0]['content']=='Translate' and body['model']==qwen_id
+        assert body['messages'][0]['content']==qwen['prompt'] and body['model']==qwen_id
         assert body['chat_template_kwargs']=={'enable_thinking':False}
         content=json.loads(body['messages'][1]['content'])
         assert set(content)=={'original','sku','output_format'}
@@ -331,18 +347,31 @@ with tempfile.TemporaryDirectory() as work:
         assert len(calls)==sent+1
         assert admin.send('ai/settings',{})['grantAll']
         admin.send('ai/grant',dict(grantAll=False))
-        assert not user.send('ai/settings',{})['granted']
+        revoked=user.send('ai/settings',{})
+        assert not revoked['granted'] and not revoked['shared'] and not revoked['aiReady']
         later.send('ai/translate',dict(id=first),403)
         assert not later.send('state')['account']['aiReady']
         later.send('ai/preview',dict(draft,id='260101-20000000009998',version=later.send('state')['version']),403)
         user.send('ai/translate',dict(id=first),403)
         admin.send('ai/grant',dict(login='user',granted=True))
+        check_default(user)
         user.send('ai/save',shared)
         user.send('ai/models',dict(endpoint=url),403)
         result=user.translate(first)
         assert calls[-1][1]['model']==qwen['model'] and calls[-1][1]['messages'][0]['content']=='Translate'
         assert calls[-1][1]['chat_template_kwargs']=={'enable_thinking':False}
         assert 'reasoning_effort' not in calls[-1][1]
+        # A custom prompt is local. Clearing it resumes live inheritance without copying text.
+        admin.send('ai/save',dict(qwen,prompt='Updated owner instructions'))
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']=='Translate'
+        inherited=user.send('ai/save',dict(shared,prompt=''))
+        assert inherited['prompt']=='' and 'Updated owner instructions' not in str(inherited)
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']=='Updated owner instructions'
+        admin.send('ai/save',qwen)
+        assert user.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['messages'][0]['content']==qwen['prompt']
         user.update('translation',id=first,**result)
         assert user.send('state')['orders'][0][2]=='Лампа' and admin.send('state')['orders'][0][2]=='灯'
         def marks(client,id):
@@ -394,10 +423,16 @@ with tempfile.TemporaryDirectory() as work:
             except sqlite3.IntegrityError:pass
             else:raise AssertionError('duplicate super')
         cx.close()
+        # A saved personal connection still wins when global access is restored.
+        later.send('ai/save',dict(cfg,prompt='Personal prompt'))
         admin.send('ai/grant',dict(grantAll=True))
         proc.terminate();proc.wait()
         proc=start()
         assert admin.send('ai/settings',{})['grantAll'] and later.send('ai/settings',{})['granted']
+        personal=later.send('ai/settings',{})
+        assert not personal['shared'] and personal['hasKey'] and personal['aiBatchSize']==128
+        assert later.translate(first)['title']=='Лампа'
+        assert calls[-1][1]['model']==cfg['model'] and calls[-1][1]['messages'][0]['content']=='Personal prompt'
         admin.send('ai/grant',dict(grantAll=False))
         assert not later.send('ai/settings',{})['granted']
         assert anon.send('report',dict(token=second))==data

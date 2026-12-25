@@ -5,9 +5,9 @@ const path=require('node:path');
 const origin='http://127.0.0.1:18770';
 const video=process.env.SETTINGS_VIDEOS;
 const state={version:1,orders:[],saved:{},loads:{},membership:{},recipients:[],payments:[],delivery:{},ledger:[],bankLinks:{}};
-for(let i=0;i<24;i++){
+for(let i=0;i<52;i++){
  const id='261105-'+String(10000000000000+i);
- state.orders.push(['2026-11-05 13:15:00',id,'Тестовый товар '+i,'','PDD','',1,2350,'ZTO','TEST700000'+i,'sample/1.png']);
+ state.orders.push(['2026-11-05 13:15:00',id,'Тестовый товар '+i,'','PDD '+i,'',1,2350,'ZTO','TEST700000'+i,'sample/1.png']);
  state.saved[id]={cost:1200,currency:'BYN'}
 }
 const failures=[];
@@ -35,13 +35,22 @@ async function check(browser,width,superUser){
   });
  }
  let release,registration=false;
+ const batches=[];
  const response=new Promise(resolve=>{release=resolve});
  await page.route('**/*',r=>{
   const url=new URL(r.request().url());
   if(url.hostname==='img.pddpic.com')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'});
   if(url.origin!==origin)return r.abort();
   if(url.pathname==='/')return r.fulfill({path:path.resolve(__dirname,'../public/index.html'),contentType:'text/html; charset=utf-8'});
-  if(url.pathname==='/api/state')return r.fulfill({json:{...state,account:{space:'test',login:'demo',super:superUser}}});
+  if(url.pathname==='/api/state')return r.fulfill({json:{...state,account:{space:'test',login:'demo',super:superUser,granted:!superUser,aiReady:true,aiBatchSize:50}}});
+  if(url.pathname==='/api/ai/translate'){
+   batches.push(r.request().postDataJSON().items);
+   return r.fulfill({json:{job:String(batches.length)}})
+  }
+  if(url.pathname==='/api/ai/result'){
+   const rows=batches[Number(r.request().postDataJSON().job)-1];
+   return r.fulfill({json:{items:Object.fromEntries(rows.map((_,i)=>['p'+(i+1),{title:'Лампа',variant:''}]))}})
+  }
   if(url.pathname==='/api/registration'&&superUser){
    assert.equal(r.request().method(),'POST');
    assert.equal(r.request().headers()['x-cargo-space'],'test');
@@ -50,15 +59,30 @@ async function check(browser,width,superUser){
    return r.fulfill({json:{enabled:registration}})
   }
   if(url.pathname==='/api/ai/settings')return response.then(()=>r.fulfill({json:{hasKey:superUser,admins:[],granted:!superUser,shared:!superUser,
-   ...(superUser?{registrationOpen:registration,grantAll:true}:{}),
-   endpoint:'https://api.cloudflare.com/client/v4/accounts/'+'0'.repeat(32)+'/ai/v1/chat/completions',
-   model:'@cf/qwen/qwen3.8-27b',prompt:'Тест',reasoning:'off'}}));
+   aiReady:true,aiBatchSize:50,
+   ...(superUser?{registrationOpen:registration,grantAll:true,
+    endpoint:'https://api.cloudflare.com/client/v4/accounts/'+'0'.repeat(32)+'/ai/v1/chat/completions',
+    model:'@cf/qwen/qwen3.8-27b',reasoning:'off',prompt:'Тест'}:{
+    endpoint:'https://api.openai.com/v1/chat/completions',model:'',reasoning:'',prompt:'',defaultPrompt:'Шаблон'})}}));
   failures.push(label+' unexpected '+url.pathname);return r.abort()
  });
  try{
   await page.goto(origin+'/#orders',{waitUntil:'networkidle'});
   const el=id=>page.locator('#'+id);
   await el('accountMenu').waitFor();
+  // Start a bulk translation before opening settings or saving a key.
+  if(!superUser&&!mobile){
+   await el('checkShown').check();
+   await el('translateSelected').click();
+   assert.equal(await el('runAI').innerText(),'Перевести · 52');
+   await el('runAI').click();
+   await el('translationForm').waitFor({timeout:15000});
+   assert.equal(await el('newTitle').inputValue(),'Лампа');
+   assert.deepEqual(batches.map(rows=>rows.length),[50,2]);
+   assert.equal(new Set(batches.flat().map(row=>row.id)).size,52);
+   await el('closeTranslation').click();
+   await el('clearOrders').click()
+  }
   await page.evaluate(async()=>{await document.fonts.ready;
    const frame=document.getElementById('pageScroll');
    (frame.clientHeight?frame:window).scrollTo(0,320)
@@ -79,7 +103,7 @@ async function check(browser,width,superUser){
   const during=await position(background),loading=await position(dialog);
   if(record)await page.waitForTimeout(700);
   release();
-  await page.waitForFunction(()=>document.getElementById('aiPrompt').value==='Тест');
+  await el('aiPrompt').waitFor();
   const ready=await position(dialog);
   const stable=(name,a,b)=>{
    const delta=Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
@@ -89,6 +113,7 @@ async function check(browser,width,superUser){
   stable('background',before,during);stable('settings',loading,ready);
   if(record)await page.waitForTimeout(700);
   if(superUser){
+   assert.equal(await el('aiPrompt').inputValue(),'Тест');
    await el('grantsTab').click();stable('grants',ready,await position(dialog));
    assert.equal(await el('registrationOpen').isChecked(),false);
    await el('registrationOpen').check();
@@ -102,7 +127,19 @@ async function check(browser,width,superUser){
    await el('modelTab').click()
   }else{
    assert.equal(await el('grantsTab').isVisible(),false);
-   assert.equal(await el('registrationOpen').isVisible(),false)
+   assert.equal(await el('registrationOpen').isVisible(),false);
+   assert.equal(await el('useShared').inputValue(),'shared');
+   assert.equal(await el('aiKey').isVisible(),false);
+   assert.equal(await el('aiPrompt').isEditable(),true);
+   assert.equal(await el('aiPrompt').inputValue(),'');
+   assert.equal(await el('sharedPromptHint').isVisible(),true);
+   assert.ok(await el('aiForm').evaluate(form=>form.checkValidity()));
+   await el('useShared').selectOption('own');
+   assert.equal(await el('aiKey').isVisible(),true);
+   assert.equal(await el('aiPrompt').inputValue(),'Шаблон');
+   await el('useShared').selectOption('shared');
+   assert.equal(await el('aiPrompt').inputValue(),'');
+   assert.equal(await el('aiKey').isVisible(),false)
   }
   await el('closeSettings').click();
   await el('settingsDialog').waitFor({state:'hidden'});
