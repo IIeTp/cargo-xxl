@@ -99,7 +99,7 @@
   margin-inline:calc(-1 * var(--gallery-inset,var(--gutter)));
   gap:8px 3px
  }
- .product-gallery :is(.ledger-unlinked,.ledger-batch,.empty){margin-inline:var(--gutter)}
+ .product-gallery :is(.ledger-unlinked,.empty){margin-inline:var(--gutter)}
 }
 
 /* Purchases, shipment contents and recipient reports share this layout. */

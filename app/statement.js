@@ -70,6 +70,7 @@ function ledgerItem(r,o){
    el('small','',original?byn(-debit.byn)+' · '+yuan(-debit.cny):'+'+byn(refund.byn)+' · +'+yuan(refund.cny)),
    el('small','ledger-difference',refundBalance(debit,refund)));
   day.append(el('span','tag returned',original?'Возврат':'Возвращено'));
+  if(ledgerItems(r).length>1)day.append(el('span','ledger-match','Возврат'));
   if(o.tracking)product.append(el('small','','Трек '+o.tracking))
  }else{
   parcel=ledgerParcel(o);
@@ -87,18 +88,39 @@ function ledgerItem(r,o){
  foot.append(day);body.append(caption,chinaLine(o),amount,product,parcel,foot);
  return button
 }
-function statementRow(r){
+// One gallery cell per item. Only the first cell of each run paints its background.
+// The label uses the existing match line, so the grid never reserves a header row.
+const ledgerGrid=$('statementRows');
+let ledgerColumns=2;
+function paintPayment(row,{r,index,position}){
+ const count=ledgerItems(r).length,col=position%ledgerColumns;
+ row.querySelector('.ledger-batch')?.remove();
+ if(index&&col)return;
+ const span=Math.min(count-index,ledgerColumns-col),end=index+span;
+ row.style.setProperty('--span',span);
+ const band=el('div','ledger-batch');
+ const label=r.byn>0?'Общий возврат':'Общий платёж';
+ const local=byn(Math.abs(r.byn)),foreign=yuan(Math.abs(r.cny));
+ const number='№'+r.id;
+ band.setAttribute('aria-label',[label+' '+number,local,foreign].join(' · '));
+ band.append(el('span','ledger-label',span===count?label:number));
+ if(end===count){
+  const total=el('span','ledger-total');
+  total.append(el('span','',local),el('span','ledger-dot',' · '),el('span','',foreign));
+  band.append(total)
+ }else band.append(el('span','',(span===1?end:index+1+'–'+end)+' из '+count));
+ row.append(band)
+}
+function statementRow(entry){
+ const {r,index}=entry;
  const row=el('div','ledger-row'+(r.byn>0?' credit':''));
  const items=ledgerItems(r);
  if(items.length){
+  row.append(ledgerItem(r,items[index]));
   if(items.length>1){
-   row.classList.add('parcel-grid','ledger-group');
-   const header=el('div','ledger-batch');
-   header.append(el('strong','','Общий платёж · позиций '+items.length),
-    el('span','',byn(-r.byn)+' · '+yuan(-r.cny)));
-   row.append(header)
+   row.classList.add('ledger-group');
+   paintPayment(row,entry)
   }
-  for(const o of items)row.append(ledgerItem(r,o));
   return row
  }
  row.classList.add('ledger-unlinked');
@@ -122,10 +144,19 @@ function statementRow(r){
 }
 // Search whole operations, keeping all shares and the original total together.
 let statementEntries=[];
-const ledgerGallery=createGallery($('statementRows'),entry=>statementRow(entry.r),{
- wide:entry=>ledgerItems(entry.r).length!==1,
- cell:node=>node.classList.contains('ledger-group')||node.classList.contains('ledger-unlinked')?node:node.firstElementChild
+const ledgerGallery=createGallery(ledgerGrid,statementRow,{
+ wide:entry=>!ledgerItems(entry.r).length,
+ cell:node=>node.classList.contains('ledger-unlinked')?node:node.firstElementChild
 });
+function syncLedgerColumns(){
+ if(!ledgerGrid.clientWidth)return;
+ const columns=getComputedStyle(ledgerGrid).gridTemplateColumns.split(' ').length;
+ if(columns===ledgerColumns)return;
+ ledgerColumns=columns;
+ for(const [entry,row] of ledgerGallery.mounted)if(row.classList.contains('ledger-group'))paintPayment(row,entry)
+}
+if(typeof ResizeObserver==='function')new ResizeObserver(syncLedgerColumns).observe(ledgerGrid);
+else window.addEventListener('resize',syncLedgerColumns);
 function statementSearch(r){
  const values=[r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),yuan(Math.abs(r.cny))];
  for(const o of ledgerItems(r)){
@@ -142,8 +173,16 @@ function filterStatement(){
  const query=$('ledgerSearch').value.toLocaleLowerCase('ru').trim();
  const amount=query.replace(/^(\d+)\.(\d{1,2})$/,'$1,$2');
  const matches=query?statementEntries.filter(({search})=>search.includes(query)||search.includes(amount)):statementEntries;
- ledgerGallery.set(statementEntries,matches);
  const rows=matches.map(entry=>entry.r);
+ syncLedgerColumns();
+ const cells=[];
+ let position=0;
+ for(const r of rows){
+  const items=ledgerItems(r);
+  if(!items.length){cells.push({r});position=0;continue}
+  for(let index=0;index<items.length;index++)cells.push({r,index,position:position++})
+ }
+ ledgerGallery.set(cells);
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
