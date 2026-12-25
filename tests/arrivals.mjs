@@ -167,5 +167,22 @@ export async function checkArrivals(parseHTML,base,request,read){
  await $('live').onclick();await frame(second);
  assert.equal($('eventKind').textContent,'Нет подтверждения');assert.equal($('lens').hidden,true);
  offline=false;await $('retryArrival').onclick();assert.equal($('eventKind').textContent,'Уже отмечена');
+ // Taking a photo opens a camera without a file chooser or an automatic scan.
+ unsupported=false;
+ const requests=capture.length,prior=calls.length;
+ await $('take').onclick();
+ assert.equal(capture.length,requests+1,'open the camera directly for a photo');
+ assert.equal(capture.at(-1).video.facingMode.ideal,'environment');
+ assert.equal(capture.at(-1).audio,false);
+ assert.ok($('cameraView').open&&!$('shutter').hidden&&!$('shutter').disabled);
+ assert.equal(tick,null,'wait for an explicit shutter press');
+ pixels=blank;await $('shutter').onclick();
+ assert.equal(calls.length,prior);
+ assert.ok($('cameraView').open,'retry a blurry shot without reopening the camera');
+ pixels=first;await $('shutter').onclick();
+ assert.equal(calls.length,prior+1);
+ assert.equal($('cameraView').open,false);
+ assert.equal($('eventKind').textContent,'Уже отмечена');
+ assert.equal(tick,null);
  console.log('PASS: live Code 128 frames, first / repeat / unknown tones, stationary code, continuous loop, standard weighing, no weight edits, mute, undo and retry.');
 }
