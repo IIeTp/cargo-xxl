@@ -36,6 +36,14 @@ function comparePdd(rows,orders){
  const fields=Object.keys(importFields);
  const same=(key,a,b)=>key==='parcels'?JSON.stringify(a)===JSON.stringify(b):a===b;
  // The preview and translation work per commercial item. Scanning works per allocation.
+ // A page may omit the native line id present in a later file. Never
+ // auto-select an unknown line of an existing order with uncertain identity.
+ const orderKey=o=>o.market+'/'+o.account+'/'+o.orderId;
+ const existingOrders=new Set(),provisional=new Set();
+ for(const o of orders)if(o.market){
+  existingOrders.add(orderKey(o));
+  if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
+ }
  const split=new Map();
  for(const o of orders)if(o.parts>1){
   if(!split.has(o.line))split.set(o.line,[]);
@@ -63,7 +71,10 @@ function comparePdd(rows,orders){
   const before=old&&Object.fromEntries(fields.map(k=>[k,k==='cny'?old.amount:old[k]]));
   const diff=old?fields.filter(k=>!same(k,before[k],row[k])&&(!optionalPddFields.includes(k)||row[k])):[];
   const shouldRefresh=old?.refresh===true||row.stage==='refunded'&&old?.stage!=='refunded';
-  items.push({row,old,before,diff,selected:!old||shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)),kind:!old?'add':diff.length?'update':'force'})
+  const uncertain=!old&&row.market&&existingOrders.has(orderKey(row))&&
+   (row.lineId.startsWith('item-')||provisional.has(orderKey(row)));
+  const selected=old?shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)):!uncertain;
+  items.push({row,old,before,diff,selected,uncertain,kind:!old?'add':diff.length?'update':'force'})
  }
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
@@ -194,6 +205,7 @@ function renderImportItem(item){
   item.picker=recipientPicker('Получатель '+row.id,item.who||'',name=>{item.who=name},pddNames);
   item.picker.restore(item.pendingName);item.pendingName=null;
   details.append(title);
+  if(item.uncertain)details.append(el('small','pdd-caution','Этот заказ уже есть. Номер позиции не подтверждён. Сравни с покупками перед добавлением.'));
   side.append(el('small','','Получатель'),item.picker.box)
  }else{
   details.append(el('strong','item-name',old.title));side.append(el('small','',whoKey(old)||'Без получателя'));
@@ -265,6 +277,8 @@ function previewPdd(text){
  }
  const {items,duplicates,conflicts,cancelled}=comparePdd(rows,orders);
  pddItems=items;
+ const uncertain=items.filter(x=>x.uncertain).length;
+ if(uncertain)warnings.push('Проверь возможные повторы · '+uncertain);
  if(duplicates)warnings.push('Повторы '+duplicates);
  if(cancelled)warnings.push('Отменённые в базе '+cancelled);
  if(conflicts.length)warnings.push('Пропущены противоречивые записи ('+conflicts.length+') '+conflicts.slice(0,3).join(', '));

@@ -18,6 +18,10 @@ const state={shipment:{gross:500,tare:10,charge:500},saved:{},version:4,delivery
 for(const o of old)state.saved[o.id]={who:'Ирина',cost:700,currency:'BYN'};
 state.pdd={[row(2).id]:{stage:'waiting',refresh:true},[row(3).id]:{stage:'signed',refresh:false}};
 state.orders[2][7]=null;delete state.saved[row(4).id];
+const prior='a8-'+'3'.repeat(32);
+state.orders.push(['2026-03-09 16:04:23',prior,'Книга','','书','',1,799,'','','']);
+state.saved[prior]={who:'Ирина'};
+state.pdd[prior]={market:'1688',account:'alternate',orderId:'9033997766',lineId:'item-123',line:prior,parts:1,part:1};
 let posted,redirect;
 const location=new URL('http://127.0.0.1:8777/#pdd-import-12345678-0000-0000-0000-000000000000');
 location.replace=x=>{redirect=x};location.reload=()=>{};
@@ -87,6 +91,9 @@ assert.deepEqual(posted.rows.map(r=>[r.id,r.action,r.who]),[[row(0).id,'add','Ю
   $('pddInbox').value=JSON.stringify({format:'cargoxxl/market-1',rows});
   $('pddInbox').oninput()
  };
+ receive([{...split,account:'alternate'}]);
+ assert.match($('pddStatus').textContent,/возможные повторы/);
+ assert.equal($('pddSave').disabled,true);
  receive([{...split,qty:4}]);
  assert.match($('pddStatus').textContent,/Проверь формат/);
  receive([split,extra]);

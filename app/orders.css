@@ -9,7 +9,7 @@
 .amount>div+div{padding-left:22px;border-left:1px solid var(--border)}
 .amount strong{display:block;font-size:21px;white-space:nowrap}
 .amount small{display:block;white-space:nowrap}
-/* Four filters share the gallery gutter, independent of the product count. */
+/* Filters share the gallery gutter, independent of the product count. */
 :root{--gallery-gap:18px}
 .order-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gallery-gap)}
 .order-field,.order-search{position:relative;min-width:0;height:44px}
@@ -529,6 +529,9 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .list-filters.search-only .filter-row{display:block}
 .list-filters.search-only .filter-row :is(.filter-more,.filter-toggle,.order-sort){display:none}
 
-@media(min-width:1051px){
+@media(min-width:601px) and (max-width:990px){
+ .order-filters:has(#marketField:not([hidden])) .order-search{grid-column:1/-1}
+}
+@media(min-width:991px){
  .order-filters:has(#marketField:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
 }

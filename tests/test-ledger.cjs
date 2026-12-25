@@ -118,10 +118,52 @@ async function checkRecipient(browser,engine){
   console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
  }finally{await p.close()}
 }
+async function checkShops(browser){
+ const p=await browser.newPage({viewport:{width:1280,height:940},hasTouch:true});
+ const state=example(),errors=[];
+ p.setDefaultTimeout(5000);
+ p.on('pageerror',error=>errors.push(error.message));
+ for(const [market,prefix] of [['1688','a8'],['taobao','tb']]){
+  const id=prefix+'-'+'e'.repeat(32);
+  state.orders.push(['2026-03-09 16:04:23',id,'Тест '+market,'L','商品','',1,799,'ZTO','','https://cbu01.alicdn.com/demo.jpg']);
+  state.pdd[id]={market,orderId:'9033997766',account:'demo',lineId:'81928',goodsId:'123456789',line:id,parts:1,part:1};
+  state.saved[id]={who:''}
+ }
+ await p.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin===origin&&u.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
+  if(u.origin===origin&&u.pathname==='/api/state')return r.fulfill({json:state});
+  if(['img.pddpic.com','cbu01.alicdn.com'].includes(u.hostname))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'});
+  return r.abort()
+ });
+ try{
+  await p.goto(origin+'/#orders');
+  for(const [market,title,link] of [
+   ['1688','1688','https://detail.1688.com/offer/123456789.html'],
+   ['taobao','Taobao','https://item.taobao.com/item.htm?id=123456789']
+  ]){
+   if(market==='taobao'){
+    await p.setViewportSize({width:390,height:844});
+    await p.locator('#toggleFilters').click()
+   }
+   await p.locator('#shopFilterButton').click();
+   await p.locator('#orderOptions [data-value="'+market+'"]').click();
+   const cards=p.locator('#rows .card:visible');
+   assert.equal(await cards.count(),1);
+   await cards.first().locator('.photo').click();await p.locator('#orderView').waitFor();
+   assert.equal(await p.locator('#productLink').getAttribute('href'),link);
+   assert.match(await p.locator('#productLink').innerText(),new RegExp(title));
+   assert.match(await p.locator('#numberCopy').innerText(),/9033997766/);
+   await p.keyboard.press('Escape');await p.locator('#orderView').waitFor({state:'hidden'})
+  }
+  assert.deepEqual(errors,[])
+ }finally{await p.close()}
+}
 async function check(engine){
  const browser=await engine.launch();
  try{
   await checkRecipient(browser,engine);
+  await checkShops(browser);
   const p=await browser.newPage({viewport:{width:1440,height:940},hasTouch:true});
   p.setDefaultTimeout(4000);
   const errors=[],edits=[],writes=[];

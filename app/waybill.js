@@ -268,7 +268,7 @@ function renderBill(l,group){
  file.append(path);title.prepend(file);
  lead.append(title,el('p','dim',(b.number===l.name?'':b.number+' · ')+'Карго 8777 · Отправка '+b.date));
  if(!done){
-  const edit=el('button'),replace=el('button');
+  const edit=el('button','with-icon'),replace=el('button','with-icon');
   edit.append(document.querySelector('.shipment-edit').cloneNode(true),el('span','','Изменить'));
   replace.append($('uploadBill').querySelector('svg').cloneNode(true),el('span','','Загрузить заново'));
   edit.title='Изменить накладную';replace.title='Загрузить заново';

@@ -13,7 +13,8 @@ function setProductLink(link,goodsId,market){
   link.href=market==='1688'?'https://detail.1688.com/offer/'+goodsId+'.html':
    market==='taobao'?'https://item.taobao.com/item.htm?id='+goodsId:'https://mobile.yangkeduo.com/goods.html?goods_id='+goodsId;
   link.setAttribute('aria-label','Открыть товар на '+name+' в новой вкладке');
-  if(link.firstChild?.nodeType===3)link.firstChild.textContent='Товар на '+name+(link.querySelector('svg')?'':' ↗')
+  const label=link.querySelector('span')||link;
+  label.textContent='Товар на '+name+(label===link?' ↗':'')
  }
  else link.removeAttribute('href');
  return available
