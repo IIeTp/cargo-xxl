@@ -90,7 +90,20 @@ try{
  query('');assert.equal(all.indeterminate,true);
  assert.deepEqual(checks.map(c=>c.checked),[true,false]);
  await confirm();
- assert.equal($('loadParcels').children.length,1);
+ const contents=$('loadParcels');
+ assert.equal(contents.children.length,2,'a shared track keeps a card per purchase');
+ assert.equal(contents.querySelectorAll('.gallery-group').length,2);
+ assert.match(contents.querySelector('.track-band').textContent,/Одна посылка.*YT000001/);
+ assert.deepEqual([...contents.querySelectorAll('.item-name')].map(e=>e.textContent),['Товар 0','Товар 1']);
+ const linked=[...contents.querySelectorAll('.check input')];
+ linked[1].checked=true;linked[1].onchange();
+ assert.ok(linked.every(box=>box.checked));
+ assert.equal($('moveLoadParcels').textContent,'Перенести · 1');
+ $('moveLoadParcels').onclick();
+ assert.match($('loadPrompt').textContent,/Посылок · 1.*Позиций · 2/);
+ $('cancelLoad').onclick();
+ $('clearLoadPicks').onclick();
+ assert.ok(linked.every(box=>!box.checked));
  assert.match($('loadStats').textContent,/2 из 2/);
  // Actual payment may be known before the scale gives a packaging weight.
  assert.ok(!$('viewLoadOrders').hidden&&$('checkLoadArrival').hidden===false);
@@ -169,7 +182,7 @@ try{
  assert.equal(provisional.estimatedGrams[rows[0].id],100);
  assert.equal(provisional.delivery[rows[0].id],125);
  assert.doesNotMatch($('loadParcels').textContent,/предварительн|≈/i);
- assert.match($('loadParcels').querySelector('.item-foot').textContent,/Взвешено 100 г/);
+ assert.deepEqual([...$('loadParcels').querySelectorAll('.item-foot')].map(e=>e.textContent),['Без веса','100 г']);
  assert.equal(input.value,'');
  assert.doesNotMatch(editor.textContent,/BYN|доставк|Доля упаковки/i);
  const firstCard=$('rows').firstElementChild;
