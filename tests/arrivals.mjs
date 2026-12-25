@@ -97,6 +97,7 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal(capture.length,0);
  assert.equal(calls.length,0);
  await $('live').onclick();
+ assert.ok(!$('scanGuide').hidden,'automatic scanner shows the guide');
  assert.equal(cues.length,0);
  await frame(first,5);
  assert.equal(calls.length,1);assert.equal(cues.length,1);
@@ -188,14 +189,22 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.equal(capture.at(-1).video.facingMode.ideal,'environment');
  assert.equal(capture.at(-1).audio,false);
  assert.ok($('cameraView').open&&!$('shutter').hidden&&!$('shutter').disabled);
+ assert.ok($('scanGuide').hidden,'manual photos must show the entire image without a guide');
+ assert.doesNotMatch($('cameraHint').textContent,/рамк/);
  assert.equal(tick,null,'wait for an explicit shutter press');
- pixels=blank;await $('shutter').onclick();
+ pixels=Buffer.alloc(800*600*4,255);await $('shutter').onclick();
  assert.equal(calls.length,prior);
  assert.ok($('cameraView').open,'retry a blurry shot without reopening the camera');
- pixels=first;await $('shutter').onclick();
+ assert.deepEqual([canvas.width,canvas.height],[800,600]);
+ first.copy(pixels,800*4*8);await $('shutter').onclick();
  assert.equal(calls.length,prior+1);
  assert.equal($('cameraView').open,false);
  assert.equal($('eventKind').textContent,'Уже отмечена');
  assert.equal(tick,null);
+ pixels=blank;
+ await $('live').onclick();
+ assert.ok(!$('scanGuide').hidden,'automatic scanner restores the guide after a photo');
+ assert.deepEqual([canvas.width,canvas.height],[800,96]);
+ $('closeCamera').onclick();
  console.log('PASS: live Code 128 frames, first / repeat / unknown tones, stationary code, continuous loop, standard weighing, no weight edits, mute, undo and retry.');
 }

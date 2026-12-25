@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const origin='http://127.0.0.1:18770',track='TEST7000000004';
 const label=execFileSync('zint',['-b','CODE128','--quietzones','--scale=2','--notext','--filetype=PNG','--direct','-d',track]);
+const sideLabel=execFileSync('magick',['png:-','-rotate','90','-gravity','east','-background','white','-extent','1280x1600','png:-'],{input:label});
 async function check(engine){
  const browser=await engine.launch();
  try{
@@ -113,7 +114,7 @@ async function check(engine){
     const paint=()=>{
      if(!window.stream.active)return;
      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-     ctx.drawImage(label,120,840,840,240);requestAnimationFrame(paint)
+     ctx.drawImage(label,120,window.edgeLabel?26:840,840,240);requestAnimationFrame(paint)
     };
     paint();return window.stream
    }}})
@@ -161,8 +162,14 @@ async function check(engine){
   p.on('filechooser',chooser=>pickers.push(chooser));
   const take=p.getByRole('button',{name:'Сделать фото',exact:true});
   const shutter=p.locator('#shutter:enabled');
+  await p.evaluate(()=>{
+   window.edgeLabel=true;
+   Object.defineProperty(window,'ImageCapture',{value:undefined,configurable:true})
+  });
   const beforePhoto=await p.evaluate(()=>window.reads);
   await take.tap();await shutter.waitFor();
+  assert.ok(await p.locator('#scanGuide').isHidden());
+  assert.equal(await p.locator('#video').evaluate(v=>getComputedStyle(v).objectFit),'contain');
   await p.waitForTimeout(500);
   assert.equal(await p.evaluate(()=>window.reads),beforePhoto,'manual mode must not decode before pressing the shutter');
   await p.locator('#closeCamera').tap();
@@ -170,6 +177,25 @@ async function check(engine){
   await take.tap();await shutter.waitFor();
   await shutter.tap();await camera.waitFor({state:'hidden'});
   await first.waitFor();
+  assert.equal(await p.locator('#track').inputValue(),track);
+  assert.equal(await p.evaluate(()=>window.largestRead),1080*1920,'full fallback camera frame');
+  assert.equal(await p.evaluate(()=>window.stream.active),false);
+  await p.evaluate(base64=>{
+   window.shots=0;
+   Object.defineProperty(window,'ImageCapture',{value:class{
+    async takePhoto(){
+     window.shots++;
+     if(window.shots===1)return new Promise(resolve=>window.finishPhoto=resolve);
+     return new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'image/png'})
+    }
+   }})
+  },sideLabel.toString('base64'));
+  await take.tap();await shutter.tap();
+  await p.waitForFunction(()=>window.shots===1);
+  await p.locator('#closeCamera').tap();
+  await p.evaluate(()=>window.finishPhoto(new Blob()));
+  await take.tap();await shutter.tap();await first.waitFor();
+  assert.equal(await p.evaluate(()=>window.shots),2);
   assert.equal(await p.locator('#track').inputValue(),track);
   assert.equal(await p.evaluate(()=>window.stream.active),false);
   await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});
@@ -196,10 +222,11 @@ async function check(engine){
   assert.equal(await camera.isVisible(),false);
   assert.equal(pickers.length,1);
   assert.equal(await p.locator('#track').inputValue(),'TEST123');
-  await (await choose()).setFiles({name:'label.png',mimeType:'image/png',buffer:label});
+  await (await choose()).setFiles({name:'label.png',mimeType:'image/png',buffer:sideLabel});
   await first.waitFor();
   assert.equal(await p.locator('#track').inputValue(),track);
   assert.equal(pickers.length,2);
+  console.log('PASS',engine.name(),'full photo, label at top, still capture cancellation, rotated label at right in camera and gallery');
   assert.equal(await p.evaluate(()=>window.cameraRequests),0);
   console.log('PASS',engine.name(),'gallery cancellation, no extra chooser or camera, repeat selection');
   console.log('PASS',engine.name(),'direct camera, cancel, manual capture, access denied and separate gallery');
