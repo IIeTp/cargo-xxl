@@ -187,15 +187,16 @@ $('searchBox').onsubmit=e=>{
 };
 $('track').oninput=()=>{if(feed)stop();$('scanEvent').hidden=true;$('scanHint').textContent=helpText;initial()};
 let frame=null;
-function findCode(src,mode){
- const live=mode==='live',guided=mode!=='gallery';
+function findCode(src,live=false){
  const w=src.videoWidth||src.naturalWidth,h=src.videoHeight||src.naturalHeight;
  if(!w||!h)return '';
- // Map the visible guide back through object-fit:cover, excluding cropped pixels.
- const guide=$('scanGuide');
- const scaleToScreen=guided?Math.max(src.clientWidth/w,src.clientHeight/h):1;
- const cropW=guided?Math.min(w,guide.offsetWidth/scaleToScreen):w;
- const cropH=guided?Math.min(h,guide.offsetHeight/scaleToScreen):h;
+ // Only automatic scans use the guide. Scale stills uniformly, edge to edge.
+ let cropW=w,cropH=h;
+ if(live){
+  const guide=$('scanGuide'),scaleToScreen=Math.max(src.clientWidth/w,src.clientHeight/h);
+  cropW=Math.min(w,guide.offsetWidth/scaleToScreen);
+  cropH=Math.min(h,guide.offsetHeight/scaleToScreen)
+ }
  if(!cropW||!cropH)return '';
  const scale=Math.min(1,(live?1280:2000)/Math.max(cropW,cropH));
  const width=Math.max(1,Math.round(cropW*scale));
@@ -213,16 +214,23 @@ function findCode(src,mode){
  if(!live)frame=null;
  return ParcelCode.scan(pixels.data,width,height,live)
 }
-async function scanPhoto(url){
+async function readPhoto(file,ticket){
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  return ticket===epoch?findCode(img):''
+ }finally{URL.revokeObjectURL(url)}
+}
+async function scanPhoto(file){
  if(scanningReceipt)return;
  stop();$('scanEvent').hidden=true;const ticket=epoch;$('track').value='';$('scanHint').textContent='Читаю штрихкод…';initial();
- try{const img=new Image();img.src=url;await img.decode();if(ticket!==epoch)return;
-  const code=findCode(img,'gallery');
+ try{
+  const code=await readPhoto(file,ticket);
+  if(ticket!==epoch)return;
   if(code){
    $('scanHint').textContent=helpText;await recordScan(code)
   }else $('scanHint').textContent='Не удалось прочитать код. Сними ближе, без бликов и с полями по краям штрихкода.'
  }catch{if(ticket===epoch)$('scanHint').textContent='Фото не открылось. Попробуй JPEG или PNG.'}
- finally{if(url.startsWith('blob:'))URL.revokeObjectURL(url)}
 }
 const gallery=$('gallery');
 $('choose').onclick=()=>{
@@ -240,15 +248,34 @@ $('choose').onclick=()=>{
 gallery.onchange=()=>{
  const file=gallery.files[0];
  gallery.value='';
- if(file&&!scanningReceipt)scanPhoto(URL.createObjectURL(file))
+ if(file)scanPhoto(file)
 };
 $('take').onclick=()=>openCamera('photo');
 $('live').onclick=()=>openCamera('live');
-shutter.onclick=()=>{
+async function capturePhoto(ticket){
+ if(window.ImageCapture?.prototype?.takePhoto&&feed.getVideoTracks){
+  try{
+   const shot=await new window.ImageCapture(feed.getVideoTracks()[0]).takePhoto();
+   if(ticket!==epoch)return '';
+   return await readPhoto(shot,ticket)
+  }catch{
+   // Some cameras expose the API but cannot take a still on this track.
+  }
+ }
+ return ticket===epoch?findCode($('video')):''
+}
+shutter.onclick=async()=>{
  if(!feed||shutter.disabled||scanningReceipt)return;
+ const ticket=epoch;
+ shutter.disabled=true;
+ $('cameraHint').textContent='Читаю штрихкод…';
  let code;
- try{code=findCode($('video'),'photo')}
- catch{$('cameraHint').textContent='Кадр недоступен. Попробуй ещё раз.';return}
+ try{code=await capturePhoto(ticket)}
+ catch{
+  if(ticket===epoch)$('cameraHint').textContent='Кадр недоступен. Попробуй ещё раз.';
+  return
+ }finally{if(ticket===epoch)shutter.disabled=false}
+ if(ticket!==epoch)return;
  if(!code){
   $('cameraHint').textContent='Штрихкод не читается. Поднеси ближе и сними ещё раз.';
   return
@@ -264,6 +291,7 @@ async function openCamera(mode){
  initial();$('track').value='';$('scanEvent').hidden=true;$('lens').hidden=false;
  $('liveText').textContent='Остановить камеру';
  shutter.hidden=!photo;
+ $('scanGuide').hidden=photo;
  if(photo)$('cameraTitle').textContent='Фото штрихкода';else cameraTitle();
  $('cameraHint').textContent='Разреши доступ к камере';
  $('cameraHint').before($('scanEvent'));camera.showModal();
@@ -285,7 +313,7 @@ async function openCamera(mode){
    if(token===epoch){stop();$('scanHint').textContent='Камера отключена. Запусти сканирование снова.'}
   });
   if(photo){
-   $('cameraHint').textContent='Помести штрихкод в рамку и нажми на круг.';
+   $('cameraHint').textContent='';
    shutter.disabled=false;
    return
   }
@@ -296,7 +324,7 @@ async function openCamera(mode){
   // Three empty frames re-arm the same label after it leaves the guide.
   const step=async()=>{
    if(token!==epoch||sheet.open)return;
-   let key='';try{key=normal(findCode(vid,'live'))}catch{}
+   let key='';try{key=normal(findCode(vid,true))}catch{}
    if(key){
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
