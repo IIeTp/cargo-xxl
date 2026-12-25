@@ -18,23 +18,6 @@ const importGroups={
  force:['pddForce','Без изменений','Обновить принудительно','Данные совпадают. Для повторной записи и сверки с выпиской отметь нужные заказы.']
 };
 const pddPageSize=100,pddLimitBytes=32*1024*1024;
-let pddMatches=[];
-const incomingFilters=listFilters('incoming',()=>showImportGroup(pddGroup),{
- fields:[['person','Получатель',()=>[['','Все получатели'],[noWho,'Без получателя'],...[...pddNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>[name,name])],'orderPerson'],
-  chinaField,['track','Трек',[['all','Все треки'],['known','Есть трек'],['missing','Без трека']]]],
- sort:[['default','По порядку'],['new','Сначала новые'],...productSort.slice(1,3)]
-});
-function matchesImport(item,filters){
- const {row,old}=item,person=old?whoKey(old):item.who||'';
- if(filters.person&&filters.person!==(person||noWho))return false;
- const track=row.tracking||old?.tracking,stage=row.stage||old?.stage||'unknown';
- if(filters.track!=='all'&&!!track!==(filters.track==='known'))return false;
- if(filters.china==='pending'){
-  if(!['waiting','transit'].includes(stage)||old&&(!activeParcel(old)||arrivedOrder(old)))return false
- }else if(filters.china!=='all'&&stage!==filters.china)return false;
- return filterText(filters.query,row.id,track,person,row.original,row.sku,incomingTitle(row),old?.title,
-  importTitle(item),item.translation?.title,item.translation?.variant)
-}
 let pddGroup='add',pddPage=0,pddNames,pddVisible=[];
 function comparePdd(rows,orders){
  const existing=new Map(orders.map(o=>[o.id,o])),unique=new Map(),conflicts=new Set();
@@ -61,6 +44,23 @@ function comparePdd(rows,orders){
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
 function importSelected(){return pddItems.filter(x=>x.selected)}
+let pddMatches=[];
+const incomingFilters=listFilters('incoming',()=>showImportGroup(pddGroup),{
+ fields:[['person','Получатель',()=>[['','Все получатели'],[noWho,'Без получателя'],...[...pddNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>[name,name])],'orderPerson'],
+  chinaField,['track','Трек',[['all','Все треки'],['known','Есть трек'],['missing','Без трека']]]],
+ sort:[['default','По порядку'],['new','Сначала новые'],...productSort.slice(1,3)]
+});
+function matchesImport(item,filters){
+ const {row,old}=item,person=old?whoKey(old):item.who||'';
+ if(filters.person&&filters.person!==(person||noWho))return false;
+ const track=row.tracking||old?.tracking,stage=row.stage||old?.stage||'unknown';
+ if(filters.track!=='all'&&!!track!==(filters.track==='known'))return false;
+ if(filters.china==='pending'){
+  if(!['waiting','transit'].includes(stage)||old&&(!activeParcel(old)||arrivedOrder(old)))return false
+ }else if(filters.china!=='all'&&stage!==filters.china)return false;
+ return filterText(filters.query,row.id,track,person,row.original,row.sku,incomingTitle(row),old?.title,
+  importTitle(item),item.translation?.title,item.translation?.variant)
+}
 function importTotals(){
  const chosen=importSelected(),adds=chosen.filter(x=>x.kind==='add'),forced=chosen.filter(x=>x.kind==='force').length;
  const group=pddMatches;
