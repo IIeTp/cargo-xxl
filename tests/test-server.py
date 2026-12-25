@@ -443,7 +443,8 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         before=api()
         for bad in [dict(gross=0),dict(pieces=-1),dict(insurancePct=10001),dict(total=0.1),
-                    dict(number=''),dict(date='30.02'),dict(carrier='other'),dict(photo='invalid')]:
+                    dict(number=''),dict(date='30.02'),dict(carrier='other'),dict(photo='invalid'),
+                    dict(volumeMl=101000),dict(landingMicros=-1),dict(landingMicros=0.1)]:
             load('create',422,name='Без записи',waybill=dict(bill,**bad))
         assert before==api()
         created=load('create',name=bill['number'],waybill=bill)
@@ -461,7 +462,7 @@ with tempfile.TemporaryDirectory() as tmp:
         before=api()
         load('waybill',id=two,waybill=bill)
         load('waybill',409,id=two,waybill=bill,previous=bill['number'],version=before['version'])
-        updated=dict(bill,insurancePct=0,insurance=0,total=1480)
+        updated=dict(bill,insurancePct=0,insurance=0,total=1480,volumeMl=100250,landingMicros=3650)
         load('waybill',id=two,previous=bill['number'],waybill=updated)
         after=api()
         assert after['loads'][str(two)]==dict(before['loads'][str(two)],waybill=updated)
