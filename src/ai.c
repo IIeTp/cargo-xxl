@@ -96,6 +96,7 @@ static bool endpoint(const char *url){
     return true;
 }
 static int grant_info(sqlite3 *db,json_t *out){
+    json_object_set_new(out,"registrationOpen",json_boolean(registration_open(db)));
     sqlite3_stmt *s=stmt(db,"SELECT grant_all FROM ai_policy WHERE id=1");
     if(!s)return 500;
     int rc=sqlite3_step(s);

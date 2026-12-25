@@ -71,6 +71,8 @@ button.brand:enabled:hover{color:var(--accent)}
 #accountTabs button{flex:1}
 #grants label{cursor:pointer}
 #grants input{flex:none}
+#grants h3{margin:20px 0 10px;font-size:17px}
+#publicModelWarning{margin:8px 0 0;font-size:14px;color:var(--accent-strong)}
 #grants .grant-all{border-radius:var(--radius-field);padding:14px;gap:16px;background:var(--soft)}
 #grants .grant-all:has(:checked){background:var(--tint)}
 .grant-all small{margin-top:5px;font-weight:400;line-height:1.45}

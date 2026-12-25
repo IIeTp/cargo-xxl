@@ -50,6 +50,32 @@ bool setup_needed(sqlite3 *db){
     bool missing=s&&sqlite3_step(s)==SQLITE_DONE;
     sqlite3_finalize(s);return missing;
 }
+bool existing_only(void){
+    const char *value=getenv("CARGO_EXISTING_ONLY");
+    return value&&!strcmp(value,"1");
+}
+bool registration_open(sqlite3 *db){
+    sqlite3_stmt *s=query(db,"SELECT enabled FROM registration_policy WHERE id=1");
+    if(!s)return false;
+    int rc=sqlite3_step(s);
+    bool enabled=rc==SQLITE_DONE?!existing_only():rc==SQLITE_ROW&&sqlite3_column_int(s,0)==1;
+    sqlite3_finalize(s);
+    return enabled;
+}
+int set_registration(sqlite3 *db,const Account *a,json_t *in,json_t **out){
+    if(!a->root)return 403;
+    json_t *enabled=json_object_get(in,"enabled");
+    if(json_object_size(in)!=1||!json_is_boolean(enabled))return 422;
+    sqlite3_stmt *s=query(db,"INSERT INTO registration_policy(id,enabled) VALUES(1,?) "
+                             "ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled");
+    if(!s)return 500;
+    sqlite3_bind_int(s,1,json_is_true(enabled));
+    int rc=sqlite3_step(s);
+    sqlite3_finalize(s);
+    if(rc!=SQLITE_DONE)return 500;
+    *out=json_pack("{s:O}","enabled",enabled);
+    return 200;
+}
 // Only the authenticated account record can select the file. The first
 // workspace keeps the original database, including all pre-upgrade orders.
 sqlite3 *workspace(sqlite3 *db,const Account *a,bool create){
@@ -141,6 +167,7 @@ static int signup(sqlite3 *db,const char *login,const char *pass,bool root,sqlit
     int status=500;
     Account a={.root=root};random_hex(a.space,12);
     if(root!=setup_needed(db)){status=409;goto done;}
+    if(!root&&!registration_open(db)){status=403;goto done;}
     sqlite3_stmt *s=query(db,"INSERT INTO accounts(login,password_hash,space,super) VALUES(?,?,?,?)");
     if(!s)goto done;
     sqlite3_bind_text(s,1,login,-1,SQLITE_STATIC);sqlite3_bind_text(s,2,hash,-1,SQLITE_STATIC);
@@ -167,21 +194,23 @@ int account_access(sqlite3 *db,struct evhttp_request *r,const char *op,json_t *i
     const char *login=str(in,"login"),*pass=str(in,"password");
     if(!login||strlen(login)<3||strlen(login)>64||strspn(login,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")!=strlen(login)
        ||!pass||!*pass||strlen(pass)>256)return 422;
-    // The local service has one network peer. Bound expensive failed attempts.
-    static time_t start;static unsigned attempts;
+    // A burst of public signups must not use up the login allowance.
+    static time_t start;static unsigned logins,signups;
+    bool login_attempt=!strcmp(op,"login");
+    unsigned *attempts=login_attempt?&logins:&signups;
     time_t now=time(NULL);
-    if(now-start>=60){attempts=0;start=now;}
-    if(attempts>=16)return 429;
-    ++attempts;
+    if(now-start>=60){logins=signups=0;start=now;}
+    if(*attempts>=16)return 429;
+    ++*attempts;
     sqlite3_int64 id=0;
-    if(!strcmp(op,"login")){
+    if(login_attempt){
         sqlite3_stmt *s=query(db,"SELECT id,password_hash FROM accounts WHERE login=?");
         if(!s)return 500;
         sqlite3_bind_text(s,1,login,-1,SQLITE_STATIC);
         if(sqlite3_step(s)==SQLITE_ROW&&!crypto_pwhash_str_verify(col(s,1),pass,strlen(pass)))id=sqlite3_column_int64(s,0);
         sqlite3_finalize(s);
         if(!id)return 401;
-        --attempts;
+        --logins;
     }else{
         bool setup=!strcmp(op,"setup");
         if(!setup&&json_is_true(json_object_get(in,"super")))return 403;

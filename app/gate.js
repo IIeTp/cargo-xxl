@@ -37,7 +37,7 @@ function loginPage({setup,closed=false}){
  const password=$('loginPassword'),repeat=$('loginRepeat'),error=$('gateError'),submit=$('loginSubmit'),toggle=$('changeLoginMode');
  function draw(){
   const login=mode==='login';
-  $('gateTitle').textContent=setup?'Первый запуск':login?'Вход':'Новый администратор';
+  $('gateTitle').textContent=setup?'Первый запуск':login?'Вход':'Регистрация';
   $('gateNote').textContent=login?'Войди, чтобы открыть свои заказы.':
     (setup?'Создай единственного суперадминистратора. Ему будут доступны все данные из прежней базы. ':'У тебя будет отдельное пространство с собственными заказами и получателями. ')+
     'Логин от 3 символов латиницей. Пароль от 12 символов.';
@@ -62,7 +62,10 @@ function loginPage({setup,closed=false}){
    password.value=repeat.value='';
    location.reload()
   }catch(err){
-   error.textContent=err.message==='409'?(setup?'Аккаунт уже создан. Обнови страницу для входа.':'Этот логин занят.'):
+   if(mode==='register'&&err.message==='403'){
+    closed=true;mode='login';draw();
+    error.textContent='Регистрация закрыта. Можно войти в существующий аккаунт.'
+   }else error.textContent=err.message==='409'?(setup?'Аккаунт уже создан. Обнови страницу для входа.':'Этот логин занят.'):
     err.message==='401'?'Проверь логин и пароль.':err.message==='429'?'Подожди минуту перед следующей попыткой.':
     err.message==='422'?'Проверь длину логина и пароля.':'Не удалось связаться с сервером.';
    submit.disabled=toggle.disabled=false

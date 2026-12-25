@@ -337,9 +337,15 @@ if(account){
   if(misplaced)checkConnection(false,true);
   if(account.super)fillGrants(data)
  }
- const all=$('grantAll'),grants=$('grants');
+ const all=$('grantAll'),grants=$('grants'),registration=$('registrationOpen');
+ function publicModelWarning(){
+  $('publicModelWarning').hidden=!(registration.checked&&all.checked)
+ }
  function fillGrants(data){
+  registration.checked=data.registrationOpen===true;
+  registration.disabled=typeof data.registrationOpen!=='boolean';
   all.checked=data.grantAll;all.disabled=false;
+  publicModelWarning();
   $('grantHint').textContent=all.checked?'После отключения общего доступа сохранятся индивидуальные разрешения.':
    'Можно выбрать отдельных администраторов. У каждого будет свой промпт.';
   const rows=$('grantRows');rows.replaceChildren();
@@ -363,6 +369,24 @@ if(account){
  }
  all.onchange=()=>saveGrant(all,{grantAll:all.checked});
  let settingsRequest=0;
+ registration.onchange=async()=>{
+  const request=settingsRequest,enabled=registration.checked;
+  grants.inert=true;
+  message(note,'Сохраняю настройки регистрации…');
+  try{
+   const saved=await postAccount('registration',{enabled});
+   if(request!==settingsRequest)return;
+   registration.checked=saved.enabled;
+   message(note,saved.enabled?'Регистрация открыта.':'Регистрация закрыта.')
+  }catch(err){
+   if(request!==settingsRequest)return;
+   registration.checked=!enabled;
+   message(note,failAccount(err),true)
+  }finally{
+   grants.inert=false;
+   publicModelWarning()
+  }
+ };
  async function openSettings(){
   const request=++settingsRequest;
   const loading=$('settingsLoading'),form=$('aiForm'),tabBar=$('accountTabs');
