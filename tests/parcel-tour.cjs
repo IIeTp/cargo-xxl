@@ -10,7 +10,7 @@ const state={version:1,account:{login:'demo',space:'a'.repeat(24)},orders:[],sav
 const items=names.map((title,i)=>{
  const id='261105-'+String(10000000000001+i),date='2026-11-05',photo='sample/'+i+'.png';
  const variant=['Оранжевая · USB-C','Шалфей','Синяя · 450 мл','Бежевый'][i];
- state.orders.push([date+' 13:15:00',id,title,variant,'PDD','',1,2350,'ZTO',i?code+i:code,photo]);
+ state.orders.push([date+' 13:15:00',id,title,variant,'PDD','',1,2350,'ZTO',i<2?code:code+i,photo]);
  state.saved[id]={who:'Анна',cost:1050,currency:'BYN'};
  if(i<2)state.membership[id]=1;
  state.pdd[id]={stage:'signed'};
@@ -125,6 +125,8 @@ async function capture(browser,width){
     await shot('load-move');
     await p.locator('#cancelLoad').click();
     await p.locator('#clearLoadPicks').click();
+    await p.locator('#loadParcels').evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    await shot('shared-parcel');
     continue
    }
    await shot(key)
