@@ -506,7 +506,7 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 .filter-row .filter-toggle{display:none}
 .filter-row .filter-reset{color:var(--accent);padding:0 12px;font-size:14px;min-height:44px}
 .filter-row .filter-toggle:is(.active,[aria-expanded=true]){color:var(--accent);background:var(--tint);border-color:var(--tint-hover)}
-#contentsFilters,#peopleFilters,#myFilters,#incomingFilters,#arrivalFilters{margin-top:14px}
+#peopleFilters,#myFilters,#incomingFilters,#arrivalFilters{margin-top:14px}
 #personalFilters{margin:14px 0}
 .list-filters .filter-empty{margin:14px 0;text-align:center;color:var(--muted)}
 @container list-filters (width < 1080px){
@@ -522,6 +522,20 @@ main:has(#ordersPage:not([hidden]) #orderBatch:not([hidden]))+.notice{bottom:cal
 }
 @container list-filters (width < 370px){
  .list-filters .order-search input[type=search]::placeholder{font-size:14px}
+}
+/* The recipient stays next to search in the freight summary. The remaining
+   filters use the same disclosure and listbox as the other compact bars. */
+#contentsFilters .filter-row{grid-template-columns:minmax(0,1fr) 164px 44px 44px}
+#contentsFilters .order-sort{grid-area:1/4}
+#contentsFilters .filter-row>.order-field:not(.order-sort) svg{display:none}
+#contentsFilters .filter-row>.order-field:not(.order-sort) button{padding-inline:13px 32px}
+#contentsFilters .order-search input{font-size:14px}
+@container list-filters (width < 492px){
+ #contentsFilters .filter-row{grid-template-columns:minmax(0,1fr) 44px 44px}
+ #contentsFilters .order-sort{grid-area:1/3}
+ #contentsFilters .filter-row>.order-field:not(.order-sort){grid-area:2/1/3/-1}
+ #contentsFilters .filter-more{grid-row:3}
+ #contentsFilters .order-search input{font-size:16px}
 }
 @media(max-height:560px){
  #freeParcelFilters .filter-more,#incomingFilters .filter-more{max-height:100px;overflow:auto}

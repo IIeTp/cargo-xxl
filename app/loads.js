@@ -214,7 +214,9 @@ function renderDetail(l){
  const group=members(l.id),boxes=parcels(group),open=l.status==='open',done=l.status==='delivered';
  $('loadTitle').textContent=l.name;
  const dates=[['Создан',l.created],['Закрыт',l.closed],['Доставлен',l.delivered]].filter(([,s])=>s).map(([v,s])=>v+' '+loadDate(s));
- $('loadDates').replaceChildren(el('span','stage '+l.status,stages[l.status]),document.createTextNode(dates.pop()||''));
+ $('loadStage').className='stage '+l.status;
+ $('loadStage').textContent=stages[l.status];
+ $('loadDates').textContent=dates.pop()||'';
  $('loadHistory').hidden=!dates.length;
  $('loadHistory').textContent=dates.join(' · ');
  const available={rename:!done,reopen:!open,close:open&&group.length,remove:open&&!group.length,deliver:l.status==='closed'};
@@ -223,7 +225,9 @@ function renderDetail(l){
  $('addLoadBill').hidden=done||!!l.waybill;
  $('collectParcels').hidden=!open;$('viewLoadOrders').hidden=!group.length;
  const paid=configured(l),gross=l.gross??l.waybill?.gross;
- $('shipmentCost').textContent=paid?byn(l.charge):done?'Нет данных':'Указать';
+ const cost=$('shipmentCost');
+ if(paid&&l.waybill)cost.replaceChildren(billValue(l.charge,2),el('small','',' BYN'));
+ else cost.textContent=paid?byn(l.charge):done?'Нет данных':'Указать';
  $('shipmentSummary').textContent=paid
   ?'Вес '+grams(l.gross)+' · '+(l.tare==null?'Упаковка не указана':'Упаковка '+grams(l.tare))
   :gross?'Вес по накладной · '+grams(gross):'';
@@ -279,7 +283,7 @@ const loadCards=createGroupedGallery($('loadParcels'),({items,group,canMove,sync
 const contentsFilters=listFilters('contents',()=>{
  const l=loads[selectedLoad],group=members(selectedLoad);
  renderLoadParcels(l,group,parcels(group))
-},{fields:[personField,chinaField,statusField],sort:productSort});
+},{primary:personField,fields:[chinaField,statusField],sort:productSort});
 function renderLoadParcels(l,group,boxes){
  const list=$('loadParcels'),bar=$('loadBatch'),all=$('allLoadParcels'),move=$('moveLoadParcels');
  if(bar.hidden||list.dataset.source!==String(l.id))loadPicks.clear();
@@ -289,6 +293,7 @@ function renderLoadParcels(l,group,boxes){
  const filters=contentsFilters.read();
  const visible=sortProducts(boxes.filter(items=>matchesGroup(items,filters)),filters.sort,items=>items);
  const ordered=visible.flat();
+ $('contentsCount').textContent=ordered.length===group.length?group.length:ordered.length+' из '+group.length;
  const rows=visible.map(items=>({items,group:ordered,canMove:items.every(movable),sync}));
  const allowed=new Set(rows.filter(r=>r.canMove).map(r=>r.items[0].id));
  const eligible=new Set(boxes.filter(items=>items.every(movable)).map(items=>items[0].id));

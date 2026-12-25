@@ -22,7 +22,7 @@
  <div id="loadDetail" hidden>
   <div class="topline load-heading">
    <button id="backLoads" class="load-icon" aria-label="Все грузы" title="Все грузы"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
-   <div><h1 id="loadTitle"></h1><p class="dim" id="loadDates"></p></div>
+   <div class="load-identity"><h1 id="loadTitle"></h1><span id="loadStage"></span><p class="dim" id="loadDates"></p></div>
    <button id="manageLoad" class="load-icon" aria-label="Управление грузом" title="Управление грузом" aria-haspopup="dialog" aria-controls="loadMenu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>Управление грузом</span>
    </button>
@@ -87,8 +87,14 @@
    </form>
   </dialog>
   <div class="load-content">
-   <div class="heading-tools"><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза</h2><button class="link" id="collectParcels" aria-label="Добавить посылки">Добавить<span> посылки</span></button></div>
-   <p class="dim" id="loadStats"></p><div id="contentsFilters"></div>
+   <div class="contents-heading">
+    <div class="contents-caption">
+     <h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4Zm0 0 9 4 9-4m-9 4v10M7.5 5l9 4v4"/></svg>Состав груза <span id="contentsCount"></span></h2>
+     <p class="dim" id="loadStats"></p>
+    </div>
+    <div id="contentsFilters"></div>
+    <button class="link with-icon" id="collectParcels" aria-label="Добавить посылки" title="Добавить посылки"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span>Добавить посылки</span></button>
+   </div>
    <div id="loadParcels" class="parcel-grid product-gallery gallery"></div>
    <p class="dim" id="loadHistory" hidden></p>
   </div>

@@ -404,7 +404,7 @@ async function check(engine){
   assert.equal(await p.evaluate(()=>history.state?.panel),undefined);
   const bill=el('billSummary');
   const overview=p.locator('.load-overview.has-bill');
-  for(const width of [2547,1280,768,390,320]){
+  for(const width of [2547,1440,1280,1157,1024,768,390,320]){
    await p.setViewportSize({width,height:1024});
    const shape=await overview.evaluate(panel=>{
     const expense=panel.querySelector('#editShipment').getBoundingClientRect();
@@ -412,16 +412,41 @@ async function check(engine){
     return {stacked:invoice.top>=expense.bottom-1,overflow:panel.scrollWidth-panel.clientWidth,
      width:panel.clientWidth,inner:Math.max(...[...panel.querySelectorAll('#billSummary,#editShipment')].map(e=>e.scrollWidth-e.clientWidth))}
    });
-   if(process.env.GITHUB_EVENT_NAME==='pull_request')
+   if(process.env.GITHUB_EVENT_NAME==='pull_request'){
     await overview.screenshot({path:'/tmp/parcel-tour/overview-'+engine.name()+'-'+width+'.png'});
-   assert.ok(shape.stacked===(width<=1050)&&shape.width<=1584&&shape.overflow<=1&&shape.inner<=1,JSON.stringify({width,shape}));
+    await p.evaluate(()=>{window.scrollTo(0,0);document.getElementById('pageScroll').scrollTop=0});
+    await p.screenshot({path:'/tmp/parcel-tour/freight-'+engine.name()+'-'+width+'.png'})
+   }
+   assert.ok(shape.stacked===(width<1000)&&shape.width<=1584&&shape.overflow<=1&&shape.inner<=1,JSON.stringify({width,shape}));
+   const caption=await el('contentsFilters').evaluate(host=>{
+    const title=document.getElementById('loadTitle').getBoundingClientRect();
+    const stage=document.getElementById('loadStage').getBoundingClientRect();
+    const stats=document.getElementById('loadStats').getBoundingClientRect();
+    const search=host.querySelector('input').getBoundingClientRect();
+    return {inline:stage.top<title.bottom-1,filtersInline:search.top<stats.bottom,overflow:host.scrollWidth-host.clientWidth}
+   });
+   assert.ok(caption.inline===(width>550)&&caption.filtersInline===(width>=1000)&&caption.overflow<=1,JSON.stringify({width,caption}));
+   assert.ok(await el('contentsPerson').isVisible()||await el('contentsPersonButton').isVisible());
   }
+  assert.equal(await bill.locator('.bill-insured').innerText(),'Есть · 3%');
+  assert.match(await bill.locator('summary').innerText(),/Ещё 4 строки/);
   await bill.locator('summary').click();
-  assert.equal(await bill.locator('.bill-total dd').innerText(),'5,20 USD');
-  assert.deepEqual(await bill.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
+  assert.equal(await bill.locator('.bill-extras .bill-fact:visible').count(),4);
+  assert.ok(await bill.locator('.bill-amount').isVisible());
+  await bill.locator('summary').click();
+  await el('contentsToggle').click();
+  assert.ok(await el('contentsMore').isVisible());
+  await el('contentsToggle').click();
+  const receipt=el('billReceipt'),openBill=bill.getByRole('button',{name:'Все данные накладной'});
+  await openBill.scrollIntoViewIfNeeded();
+  const initialHeight=await overview.evaluate(panel=>panel.clientHeight);
+  await openBill.press('Enter');await receipt.waitFor();
+  assert.equal(await overview.evaluate(panel=>panel.clientHeight),initialHeight);
+  assert.equal(await receipt.locator('.bill-total dd').innerText(),'5,20 USD');
+  assert.deepEqual(await receipt.locator('.bill-breakdown dl').evaluateAll(tables=>tables.map(t=>t.children.length)),[9,9]);
   for(const width of [1280,320,390]){
    await p.setViewportSize({width,height:1280});
-   const shape=await bill.evaluate(panel=>{
+   const shape=await receipt.evaluate(panel=>{
     const [a,b]=[...panel.querySelectorAll('dl')].map(t=>t.getBoundingClientRect());
     const rows=[...panel.querySelectorAll('.bill-line')];
     return {columns:a.top===b.top?2:1,overflow:panel.scrollWidth-panel.clientWidth,
@@ -430,9 +455,11 @@ async function check(engine){
    });
    assert.ok(shape.aligned&&shape.columns===(width>600?2:1)&&shape.overflow<=1&&shape.maxWidth<=560,JSON.stringify(shape));
    if(process.env.GITHUB_EVENT_NAME==='pull_request'&&width!==320)
-    await bill.locator('.bill-breakdown').screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
+    await receipt.screenshot({path:'/tmp/parcel-tour/bill-'+engine.name()+'-'+width+'.png'})
   }
-  await bill.locator('summary').click();
+  await p.keyboard.press('Escape');await receipt.waitFor({state:'hidden'});
+  assert.ok(await openBill.evaluate(button=>document.activeElement===button));
+  await openBill.click();await el('dismissReceipt').click();await receipt.waitFor({state:'hidden'});
   await p.setViewportSize({width:390,height:844});
   await el('goOrders').click();
   await el('orderSearch').fill('кубик');

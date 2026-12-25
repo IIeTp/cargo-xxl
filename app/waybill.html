@@ -1,4 +1,12 @@
 <input type="file" id="billFile" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog id="billReceipt" aria-labelledby="receiptHeading" closedby="any">
+ <div class="load-sheet-head">
+  <div><h2 id="receiptHeading">Накладная</h2><p class="dim" id="receiptNumber"></p></div>
+  <button class="load-icon" id="dismissReceipt" type="button" aria-label="Закрыть накладную" autofocus><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+ </div>
+ <div id="receiptBody"></div>
+ <div id="receiptActions" class="bill-actions"></div>
+</dialog>
 <dialog id="billDialog" aria-labelledby="billTitle">
  <form id="billForm" novalidate>
   <div class="receipt-title bill-heading">
