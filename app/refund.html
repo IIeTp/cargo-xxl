@@ -1,0 +1,24 @@
+<dialog id="refundDialog" aria-labelledby="refundTitle">
+ <div class="refund-top">
+  <div class="heading-tools">
+   <div><h2 id="refundTitle">Возврат от магазина</h2><p class="dim" id="refundSource"></p></div>
+   <button id="refundCancel" type="button" autofocus>Отмена</button>
+  </div>
+  <div class="refund-summary" aria-live="polite">
+   <div><small>Зачислено</small><strong id="refundTotal"></strong></div>
+   <div><small>Распределено</small><strong id="refundUsed"></strong></div>
+   <div><small id="refundLeftLabel">Свободно</small><strong id="refundLeft"></strong></div>
+  </div>
+  <div class="refund-tools">
+   <input type="search" id="refundSearch" aria-label="Поиск покупок" placeholder="Товар, заказ, трек или получатель" autocomplete="off">
+   <button type="button" id="refundChosen" aria-pressed="false"></button>
+  </div>
+ </div>
+ <div id="refundRows" tabindex="0" role="group" aria-label="Покупки для возврата"></div>
+ <div class="refund-foot">
+  <p class="dim" id="refundHint">Частичный возврат уменьшает цену товара. Полный исключает из долга товар и его доставку.</p>
+  <label id="refundClear" hidden><input type="checkbox" id="refundConfirm">Отвязать все покупки и оставить зачисление свободным</label>
+  <p id="refundError" role="alert"></p>
+  <button type="button" class="main wide" id="refundSave">Сохранить возврат</button>
+ </div>
+</dialog>

@@ -102,7 +102,7 @@ static int check_parcel(sqlite3 *db,Parcel *p){
         "SELECT k.parcel,o.id,o.carrier,coalesce(i.load_id,0),l.status,f.order_id,s.status "
         "FROM parcel_keys k JOIN orders o ON o.id=k.order_id "
         "LEFT JOIN manual_items m ON m.order_id=o.id LEFT JOIN load_items i ON i.order_id=o.id "
-        "LEFT JOIN loads l ON l.id=i.load_id LEFT JOIN pdd_refunds f ON f.order_id=o.id "
+        "LEFT JOIN loads l ON l.id=i.load_id LEFT JOIN returned_orders f ON f.order_id=o.id "
         "LEFT JOIN parcel_statuses s ON s.tracking=k.parcel "
         "WHERE k.parcel IN (?1,?2) AND m.batch IS NOT ?3");
     if(!st)return 500;

@@ -47,3 +47,27 @@ CREATE VIEW IF NOT EXISTS bank_refunds AS
  AND d.day IN (date(o.ordered_at),date(o.ordered_at,'-5 hours'))
  AND NOT EXISTS(SELECT 1 FROM bank_operations x WHERE x.source=1 AND x.amount=d.amount AND x.day<=c.day AND x.id<>d.id)
  AND NOT EXISTS(SELECT 1 FROM bank_operations x WHERE x.source=1 AND x.amount=c.amount AND x.day>=d.day AND x.id<>c.id);
+
+-- A credit can cover parts of several purchases, including individual items
+-- of a shared debit. The bank's original numbers and the debit stay intact.
+CREATE TABLE IF NOT EXISTS bank_credit_links(
+ credit INTEGER NOT NULL REFERENCES bank_operations(id) ON DELETE CASCADE,
+ order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+ share INTEGER NOT NULL CHECK(share BETWEEN 1 AND 99999999999),
+ full_refund INTEGER NOT NULL CHECK(full_refund IN (0,1)),
+ PRIMARY KEY(credit,order_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS credit_by_item ON bank_credit_links(order_id);
+CREATE UNIQUE INDEX IF NOT EXISTS one_final_credit ON bank_credit_links(order_id) WHERE full_refund=1;
+
+-- Financial closure is per purchase, even for multiple goods on one label.
+-- Only pdd_refunds represents evidence sent by the marketplace itself.
+CREATE VIEW IF NOT EXISTS returned_orders AS
+ SELECT order_id FROM pdd_refunds UNION SELECT order_id FROM bank_credit_links WHERE full_refund=1;
+
+-- Resolve a manually allocated credit only once, even if a later import
+-- adds the marketplace evidence that would otherwise infer the same link.
+CREATE VIEW IF NOT EXISTS automatic_bank_refunds AS
+ SELECT f.payment,f.credit FROM bank_refunds f
+ WHERE NOT EXISTS(SELECT 1 FROM bank_credit_links r WHERE r.credit=f.credit)
+ AND NOT EXISTS(SELECT 1 FROM bank_links b JOIN bank_credit_links r USING(order_id) WHERE b.payment=f.payment);

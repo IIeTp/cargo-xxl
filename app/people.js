@@ -62,7 +62,7 @@ function balanceFor(name,items=mine(name),history=payments.filter(p=>p.name===na
  for(const o of items){
   if(!billable(o))continue;
   charged++;
-  const price=valueOfOrder(o),charge=freight(o);
+  const price=netCost(o),charge=freight(o);
   if(price===null)missingPrice++;else goods+=price;
   if(charge===null)missingDelivery++;else shipping+=charge;
   if(matchesBank(o)&&debitOf(o)?.needsReview)review++

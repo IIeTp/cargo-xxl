@@ -281,6 +281,18 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
             "title",json_array_get(row,2),"variant",json_array_get(row,3),"qty",json_array_get(row,6),
             "cny",json_array_get(row,7),"photo",json_array_get(row,10),"cost",price,
             "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId"));
+        // Expose only this item's refund, never another recipient's share,
+        // the transaction id, the bank date or the free amount.
+        json_int_t refund=0;
+        size_t j;json_t *part;
+        json_array_foreach(property(property(state,"creditLinks"),id),j,part){
+            refund+=json_integer_value(property(part,"share"));
+            if(json_is_true(property(part,"full"))){
+                json_object_set_new(item,"status",json_string("returned"));
+                json_object_set_new(item,"fullRefund",json_true());
+            }
+        }
+        if(refund)json_object_set_new(item,"refund",json_integer(refund));
         if(property(pdd,"market"))json_object_set(item,"market",property(pdd,"market"));
         // Only the recipient's own loads. Never expose the waybill, tariff,
         // other recipients or the contents of the complete load.

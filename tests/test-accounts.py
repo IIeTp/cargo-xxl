@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as work:
     try:
         anon=Client()
         assert anon.send('state',status=401)['setup']
-        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','manual','link']:
+        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','manual','refund','link']:
             anon.send(path,{},401)
         anon.send('register',dict(login='second',password=password),409)
         def signup(n):
@@ -130,6 +130,7 @@ with tempfile.TemporaryDirectory() as work:
         user.headers['X-Cargo-Space']=info['space']
         user.send('people',dict(action='create',version=2,name='Bypass'),403)
         user.send('manual',dict(version=2),403)
+        user.send('refund',dict(credit=1,items=[],version=2),403)
         user.send('remove',dict(kind='item',id=row['id'],count=1,receiptId=0,confirm=True,version=2),403)
         user.headers['X-Cargo-Space']=u['space']
         first=row['id'];assert admin.send('pdd')[first]['refresh']
@@ -157,6 +158,18 @@ with tempfile.TemporaryDirectory() as work:
         assert data['items'][0]['grams']==100 and data['items'][0]['delivery'] is None
         assert 'estimatedGrams' not in data['items'][0]
         assert all(w not in json.dumps(data) for w in ['Internal','Alias','Unknown','hidden','ABC199991',first,'Secret note','Freight'])
+        # A credit can span recipients. A personal link only discloses its own share.
+        with sqlite3.connect(db) as cx:
+            cx.execute("INSERT INTO bank_operations VALUES(88,'2026-03-19','2026-03-20',1950,900,0,0,2,1)")
+        admin.update('refund',credit=88,items=[dict(id=first,share=120,full=False),dict(id=other['id'],share=630,full=True)])
+        limited=anon.send('report',dict(token=link))
+        assert limited['paid']==230 and limited['items']==[dict(data['items'][0],refund=120)]
+        assert not user.send('state')['creditLinks']
+        admin.update('refund',credit=88,items=[dict(id=first,share=325,full=True)])
+        closed=anon.send('report',dict(token=link))
+        assert closed['items']==[dict(data['items'][0],status='returned',refund=325,fullRefund=True)]
+        admin.update('refund',credit=88,items=[])
+        assert anon.send('report',dict(token=link))==data
         admin.update('loads',action='assign',id=1,orders=[first,other['id']])
         admin.send('state',dict(version=admin.send('state')['version'],changes={first:dict(who='Alias',cost=320,currency='BYN')},
             shipment=dict(id=1,gross=50000,tare=5000,charge=50000)),verb='PUT')
