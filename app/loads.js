@@ -386,6 +386,7 @@ function createParcelPicker(){
   syncSelectAll(pickAll,visible.filter(r=>marked.has(r.id)).length,count);
   $('pickAllLabel').textContent=(visible.length<rows.length?'Все найденные':'Выбрать все')+' · '+count;
   $('clearParcelPicks').hidden=!total;
+  $('mpFromLoad').hidden=!!total;
   $('pickEmpty').hidden=!!count;
   pickList.hidden=!count;
   $('saveLoad').disabled=!total;
@@ -467,8 +468,13 @@ function loadDialog(action,items=[]){
  loadModal.classList.toggle('collecting',free.length>0);
  loadModal.classList.toggle('many-parcels',free.length>=6);
  $('loadChoices').hidden=!free.length;
- if(free.length)parcelPicker.render(free);
- else if(collect){
+ // The manual action shares a slot with Clear. Never take a row from the gallery.
+ $('saveLoad').hidden=collect&&!free.length;
+ if(free.length){
+  $('clearParcelPicks').before($('mpFromLoad'));
+  parcelPicker.render(free)
+ }else if(collect){
+  $('loadChoices').before($('mpFromLoad'));
   $('loadPrompt').textContent='Нет свободных посылок. Для переноса из другого груза выбери покупки и нажми «В сборный груз».';
   $('saveLoad').disabled=true
  }

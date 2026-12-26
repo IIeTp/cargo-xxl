@@ -6,7 +6,12 @@
 #ordersPage #pddOpen{background:var(--surface);color:var(--ink);border-color:var(--border)}
 #ordersPage #pddOpen:hover{background:var(--soft)}
 #mpNew svg,#mpFromLoad svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
-#mpFromLoad{display:inline-flex;align-items:center;gap:6px;justify-content:center}
+#mpFromLoad{display:inline-flex;align-items:center;gap:6px;justify-content:center;min-height:44px}
+.pick-tools #mpFromLoad{padding:4px 0;font-size:14px;white-space:nowrap}
+@media(max-width:410px){
+ .pick-tools #mpFromLoad span{display:none}
+ .pick-tools #mpFromLoad::after{content:'Создать'}
+}
 #mpUnknown{margin:12px auto 0}
 #mp, #mpPick{
  --mp-pad:26px;--mp-height:45px;
