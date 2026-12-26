@@ -15,6 +15,10 @@ async function run(engine,width){
    'import socket,sqlite3,sys',
    'with sqlite3.connect(sys.argv[1]) as db:',
    ' db.executescript(open("schema.sql").read())',
+   ' db.executescript(open("src/bank.sql").read())',
+   ' db.executemany("INSERT INTO bank_cny VALUES(?,?,?,?,?,0,?,0,1)",[',
+   '  (1,"2026-03-10","2026-03-11",-10000,-4501,1),(2,"2026-03-11","2026-03-12",-1030,-470,1),',
+   '  (3,"2026-03-11","2026-03-12",5000,2290,1),(4,"2026-03-11","2026-03-12",-2900,-1300,0)])',
    ' db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,?)",("",))',
    'with socket.socket() as sock:',
    ' sock.bind(("127.0.0.1",0))',
@@ -55,6 +59,7 @@ async function run(engine,width){
   const {loadId}=await created.json();
   await p.goto(base+'/#orders');
   await $('#mpNew').click();
+  assert.equal(await $('.mp-owner-name').textContent(),'Без получателя');
   await input('name').fill('Настольная лампа');
   await input('variant').fill('Оранжевая · USB-C');
   await input('price').fill('39,90');
@@ -75,6 +80,7 @@ async function run(engine,width){
   await input('url').fill('https://shop.example/goods/10');
   await input('weight').fill('430');
   await $(width<600?'#mpAdd':'#mpAddRail').click();
+  assert.equal(await $('.mp-owner-name').textContent(),'Без получателя');
   await input('name').fill('Беспроводные наушники');
   await input('variant').fill('Шалфей · Bluetooth');
   await $('.mp-picture').click();
@@ -148,6 +154,56 @@ async function run(engine,width){
   await $('#loadParcels').getByText('Товар без трека').first().waitFor();
   const final=await state();
   assert.equal(final.membership[final.orders.at(-1)[1]],loadId);
+  await $('#goOrders').click();
+  await $('#mpNew').click();
+  await input('name').fill('Набор чашек');
+  await input('price').fill('20');
+  await $('#mpRows [data-step="1"]').click();
+  await $('#mpPayment').click();
+  assert.equal(await $('.mp-debit').count(),2);
+  await $('#mpChoices input').fill('100.00');
+  await $('.mp-debit').click();
+  assert.equal(await $('#mpPortion').inputValue(),'18,00');
+  assert.match(await $('.mp-portion-note').textContent(),/27,01 BYN/);
+  await $('#mpPortion').fill('45,02');
+  assert.ok(await apply.isDisabled());
+  await $('#mpPortion').fill('18,00');
+  await apply.click();
+  assert.ok(await input('cost').evaluate(el=>el.readOnly));
+  assert.equal(await input('cost').inputValue(),'18,00');
+  await save();
+  const first=(await state()).orders.at(-1)[1];
+  assert.deepEqual((await state()).bankLinks[first],{payment:1,kind:'split',share:1800});
+  await $('#goBank').click();
+  await $('#filterOther').click();
+  const partial=$('.ledger-unlinked').filter({hasText:'Часть платежа без пары'});
+  assert.match(await partial.textContent(),/осталось 27,01 BYN/);
+  await partial.getByText('Новая посылка').click();
+  assert.equal(await $('#mpPortion').inputValue(),'27,01');
+  assert.ok(await $('#mpPick').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.PARCEL_TOUR)await p.screenshot({path:path.join(process.env.PARCEL_TOUR,'manual-payment-'+width+'.png')});
+  await apply.click();
+  await input('name').fill('Кофейник');
+  await input('price').fill('30');
+  await $(width<600?'#mpAdd':'#mpAddRail').click();
+  await input('name').fill('Подставка');
+  await input('price').fill('30');
+  assert.equal(await input('cost').inputValue(),'13,50');
+  await save();
+  const complete=await state();
+  assert.deepEqual(Object.values(complete.bankLinks).map(x=>x.share).sort((a,b)=>a-b),[1350,1351,1800]);
+  await $('#mpNew').click();
+  await input('price').fill('10');
+  await $('#mpPayment').click();
+  assert.equal(await $('.mp-debit').count(),1);
+  assert.match(await $('.mp-debit').textContent(),/3%/);
+  await $('#mpPick .mp-header button').click();
+  await input('price').fill('');
+  await $('#mpClose').click();
+  await $('#goBank').click();
+  await $('#filterMatch').click();
+  assert.match(await $('#ledgerStatus').textContent(),/Списаний · 1 · Позиций · 3 · 45,01 BYN/);
+  assert.equal(await $('#statementRows .ledger-item').count(),3);
   assert.deepEqual(errors,[]);
   console.log('PASS manual parcel',engine.name(),width)
  }catch(err){

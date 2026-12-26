@@ -433,6 +433,8 @@ static int apply_orders(sqlite3 *db,json_t *changes){
     // Allow edits to other fields on legacy orders without reinterpreting their currency.
     sqlite3_stmt *st=prepare(db,"UPDATE orders SET who=?,grams=?,cost=?,currency=? WHERE id=? AND EXISTS(SELECT 1 FROM parcel_keys WHERE order_id=?5) "
         "AND (?4 IS NULL OR ?4='BYN' OR (cost=?3 AND currency=?4)) "
+        "AND ((cost IS ?3 AND currency IS ?4) OR NOT EXISTS(SELECT 1 FROM bank_links b "
+        "JOIN manual_items m ON m.order_id=b.order_id WHERE b.order_id=orders.id)) "
         "AND ((who=?1 AND grams IS ?2) OR NOT EXISTS(SELECT 1 FROM load_items i JOIN loads l ON l.id=i.load_id "
         "WHERE i.order_id=orders.id AND l.status='delivered'))");
     if(!st)return 500;

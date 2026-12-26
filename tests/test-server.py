@@ -694,7 +694,53 @@ with tempfile.TemporaryDirectory() as tmp:
         api(dict(version=api()['version'],action='close',id=load),path='/api/loads')
         manual(422,attach=a,**more)
         manual(422,**change)
+
+        # Two distinct tracking numbers can share a bank debit across saves.
+        slip=statement_pdf('10.03.2026 10:15:00 Retail CHN Test Shop -100.00 CNY 11.03.2026 0.00 -45.01',
+                           '10.03.2026 10:16:00 Retail CHN Test Shop +20.00 CNY 11.03.2026 0.00 +9.00',
+                           '11.03.2026 10:15:00 Retail CHN Test Shop -10.00 CNY 12.03.2026 0.00 -4.50',inline=True)
+        assert api(slip,200,'/api/bank',api()['version'])=={'added':3}
+        before=api()
+        charges={r['byn']:r['id'] for r in before['ledger']}
+        debit=charges[-4501]
+        for invalid in [dict(payment=debit,portion=0),dict(payment=debit,portion=4502),
+                        dict(payment=charges[900],portion=1),dict(payment=99999,portion=1),
+                        dict(payment=debit,portion=10),dict(payment=debit,portion=1,items=[item,item])]:
+            manual(422,**invalid)
+            assert api()==before
+        first=dict(tracking='SPLIT001',items=[dict(later,qty=2,unit=1000),dict(later,unit=2000)],
+                   payment=debit,portion=1801)
+        paid=manual(**first)
+        state=api()
+        x,y=[r[1] for r in state['orders'][-2:]]
+        for oid,share in [(x,901),(y,900)]:
+            assert state['saved'][oid]==dict(who='',cost=share,currency='BYN')
+            assert state['bankLinks'][oid]==dict(payment=debit,share=share,kind='split')
+        api(dict(version=state['version'],changes={x:dict(who='',cost=700,currency='BYN')}),422)
+        assert api(slip,200,'/api/bank',state['version'])=={'added':0}
+        second=dict(tracking='SPLIT002',items=[later],payment=debit,portion=2700)
+        manual(422,**{**second,'portion':2701})
+        assert api()==state
+        manual(**second)
+        manual(409,version=state['version'],**second)
+        manual(422,payment=debit,portion=1,items=[later])
+        settled=api()
+        z=settled['orders'][-1][1]
+        assert settled['saved'][z]['cost']==2700
+        assert sum(t['share'] for t in settled['bankLinks'].values() if t['payment']==debit)==4501
+        edit=dict(batch=paid['batch'],tracking=first['tracking'],
+                  items=[dict(r,id=oid) for r,oid in zip(first['items'],(x,y))])
+        manual(422,**edit)
+        manual(422,**edit,payment=debit,portion=1802)
+        assert api()==settled
+        manual(**edit,payment=debit,portion=1700)
+        assert api()['saved'][x]['cost']==850
+        manual(**edit,payment=0)
+        detached=api()
+        assert detached['saved'][x]==dict(who='') and detached['bankLinks']=={z:settled['bankLinks'][z]}
+        manual(**edit,payment=charges[-450],portion=450)
+        assert api()['bankLinks'][x]['share']==225
         final=api()
     with serve(path) as api:
         assert api()==final
-    print('PASS: manual parcels, optional prices, rollback, grouping, receipt identity, closed loads and restart.')
+    print('PASS: manual parcels, bank portions, rounding, reimport, rollback, grouping, receipt identity, closed loads and restart.')

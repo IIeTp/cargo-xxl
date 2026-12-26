@@ -145,7 +145,7 @@ function renderParcel(o){
  edit.append(label,picker.box);
  const pay=el('button','link wide',valueOfOrder(o)===null?'Ввести списание в BYN':'Изменить сумму списания');
  pay.onclick=()=>{
-  if(o.manual&&!o.amount){
+  if(o.manual){
    if(camera.open)stop();
    if(loadFor(o)&&loadFor(o).status!=='open')return showOrder(o);
    return openManual({edit:o})

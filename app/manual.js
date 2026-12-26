@@ -1,6 +1,7 @@
 const openManual=(()=>{
 const modal=$('mp'), pick=$('mpPick'), form=$('mpForm'), choices=$('mpChoices'), scroll=modal.querySelector('.mp-scroll');
 const icons={
+ card:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M2 10h20M6 15h4',
  close:'M6 6l12 12M6 18 18 6', plus:'M5 12h14M12 5v14', minus:'M5 12h14',
  down:'m6 9 6 6 6-6', check:'m4 12 5 5L20 6',
  parcel:'M21 11V7L12 2 3 7v10l9 5 3-1.6M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5M19 14v8m-4-4h8',
@@ -39,10 +40,13 @@ const small=window.matchMedia?.('(max-width:760px)');
 const extras=new Set();
 let rows=[],active=0,attached='',manualStage=false,beforeMatch,fromLoad=0;
 let startPoint='',lastTab=null,scanFrom='',mpEditing=null,busy=false;
+const paymentButton=$('mpPayment');
+let debits=[],payment=null,portion=0,shares=[];
+const itemCost=(row,i)=>payment?shares[i]??null:cents(row.cost);
 const attachment=()=>matches(track.value).filter(o=>!mpEditing?.includes(o));
 function summarize(){
  const totals=$('mpTotal'),main=totals.querySelector('b');
- const byn=rows.map(r=>cents(r.cost)).filter(n=>n!==null);
+ const byn=rows.map(itemCost).filter(n=>n!==null);
  const cny=rows.map(amount).filter(n=>n!==null);
  const total=(a,u)=>a.length?number(a.reduce((s,n)=>s+n,0),u):'Без цены';
  const n=Math.max(byn.length,cny.length);
@@ -84,9 +88,118 @@ function portrait(row,button=null){
 }
 function openPick(title){
  $('mpPickTitle').textContent=title;choices.replaceChildren();
+ pick.scrollTop=0;
  if(!pick.open)pick.showModal()
 }
 pick.querySelector('.mp-header button').onclick=()=>pick.close();
+
+// Only suggest a portion. A selection is committed together with the parcel.
+function basket(){
+ const weights=rows.map(amount);
+ if(!weights.every(n=>n>0&&n<=999999999))return null;
+ const sum=weights.reduce((a,b)=>a+b,0);
+ return {weights,sum,fees:[withPaymentFee(sum),weights.reduce((s,n)=>s+withPaymentFee(n),0)]}
+}
+function allocation(value){
+ if(rows.length===1)return [value];
+ const goods=basket();
+ if(!goods||goods.sum>2147483647)return [];
+ const parts=splitMoney(value,goods.weights);
+ return parts.every(n=>n>0)?parts:[]
+}
+function refreshShares(){
+ shares=payment?allocation(portion):[];
+ paymentButton.hidden=!debits.length;
+ paymentButton.dataset.linked=String(!!payment);
+ $('mpPaymentText').textContent=payment?
+  (portion<-payment.r.byn?'Доля · ':'')+byn(portion):'Без пары · '+debits.length
+}
+function setPayment(debit,value){
+ payment=debit;portion=value;pick.close();renderRows()
+}
+function choosePortion(debit){
+ openPick('Сумма на посылку');
+ const {r,left,cny,others}=debit,goods=basket();
+ const info=el('div','mp-debit-info');
+ info.append(el('span','',formatDay(r.date)+' · Платёж № '+r.id),el('b','',byn(-r.byn)+' · '+yuan(-r.cny)));
+ if(r.fee)info.append(el('small','','Комиссия по выписке · '+byn(r.fee)));
+ if(others.length){
+  info.append(el('span','','На других посылках · '+byn(-r.byn-left)),el('strong','','Доступно · '+byn(left)));
+  const names=[...new Set(others.map(o=>o.tracking||o.title))];
+  info.append(el('small','',names.slice(0,3).join(' · ')+(names.length>3?' и ещё '+(names.length-3):'')))
+ }
+ const input=el('input');input.id='mpPortion';input.type='text';input.inputMode='decimal';input.maxLength=12;input.autocomplete='off';
+ const label=el('label');label.append(el('span','mp-label','На эту посылку, BYN'),input);
+ const actions=el('div','mp-portion-tools'),note=el('div','mp-portion-note');
+ note.setAttribute('role','status');
+ const apply=btn('Привязать платёж',()=>setPayment(debit,cents(input.value)),'main mp-full');
+ function update(){
+  const n=cents(input.value);
+  const problem=!n?'Введи сумму больше нуля.':n>left?'Доступно только '+byn(left)+'.':
+   n>2147483647?'Слишком большая сумма.':!allocation(n).length?
+    (!goods?'Укажи цену в юанях для каждого товара.':'Проверь цены и сумму для распределения по товарам.'):'';
+  apply.disabled=!!problem;
+  note.dataset.error=String(!!problem);
+  note.textContent=problem||(n===left?'Если платёж общий, укажи только долю этой посылки.':'Для других посылок останется '+byn(left-n)+'.');
+  if(!problem&&rows.length>1)note.append(' Разделим по стоимости товаров в юанях.')
+ }
+ const use=n=>{input.value=moneyInput(n);update()};
+ const fee=goods&&goods.sum<cny&&goods.fees.includes(cny);
+ let suggested=left;
+ if(goods&&goods.sum<cny&&!fee){
+  suggested=splitMoney(left,[goods.sum,cny-goods.sum])[0];
+  if(suggested>0&&suggested<left)actions.append(btn('По цене · '+yuan(goods.sum),()=>use(suggested),'link'))
+ }
+ actions.append(btn(others.length?'Весь остаток':'Весь платёж',()=>use(left),'link'));
+ if(fee)info.append(el('small','','Сумма совпадает с учётом комиссии 3%'));
+ use(debit===payment?portion:suggested);
+ input.oninput=update;
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!apply.disabled)apply.click()}};
+ choices.append(info,label,actions,note,apply,btn('Выбрать другой платёж',chooseDebit,'mp-full mp-link-action'));
+ if(payment)choices.append(btn('Отвязать платёж',()=>setPayment(null,0),'mp-full mp-link-action'))
+}
+function chooseDebit(){
+ openPick('Платёж из выписки');
+ const search=el('input'),options=el('div','mp-pick-list'),goods=basket();
+ search.type='search';search.placeholder='Дата, сумма в BYN или ¥';search.setAttribute('aria-label','Найти платёж');
+ const clean=s=>s.replace(/\s/g,'').replaceAll('.',',');
+ const ranked=debits.map(d=>{
+  const {r,left,cny}=d;
+  const hint=goods?.sum===cny?'Совпадает сумма':goods?.fees.includes(cny)?'Возможно, +3%':'';
+  const day=formatDay(r.date),local=byn(-r.byn),foreign=yuan(-r.cny);
+  const rank=(hint?2:0)+(r.date===date.value?1:0);
+  return {d,rank,hint,day,local,foreign,match:clean([day,local,foreign,byn(left),'№'+r.id].join('|'))}
+ }).sort((a,b)=>b.rank-a.rank||b.d.r.date.localeCompare(a.d.r.date)||b.d.r.id-a.d.r.id);
+ function filter(){
+  const q=clean(search.value);
+  options.replaceChildren();options.scrollTop=0;
+  const results=ranked.filter(x=>x.match.includes(q));
+  if(!results.length)options.append(el('p','','Нет списаний по этому запросу.'));
+  let offset=0;
+  function more(){
+   for(const {d,hint,day,local,foreign} of results.slice(offset,offset+40)){
+    const b=btn('',()=>choosePortion(d),'mp-choice mp-debit');
+    b.setAttribute('aria-pressed',String(d===payment));
+    const meta=el('span'),prices=el('span');
+    meta.append(el('b','',day),el('small','','№ '+d.r.id+(d.r.pdd?' · Pinduoduo':'')));
+    prices.append(el('b','',local),el('small','',foreign));
+    b.append(meta,prices);
+    if(d.others.length||hint)b.append(el('span','mp-debit-hint',d.others.length?'Осталось '+byn(d.left):hint));
+    options.append(b)
+   }
+   offset+=40;
+   if(offset<results.length){
+    const next=btn('Показать ещё',()=>{next.remove();more()},'mp-link-action');
+    options.append(next)
+   }
+  }
+  more()
+ }
+ search.oninput=filter;
+ choices.append(search,options);
+ filter()
+}
+paymentButton.onclick=()=>payment?choosePortion(payment):chooseDebit();
 function choosePhoto(row,source=''){
  openPick('Фото товара');
  const label=el('label'),url=el('input');url.maxLength=2048;
@@ -158,7 +271,7 @@ function people(row){
  function filter(){
   const name=recipientName(search.value,names);
   list.replaceChildren();
-  for(const person of [...names,'']){
+  for(const person of ['',...names]){
    const label=person||'Без получателя';
    if(name&&!label.toLowerCase().includes(name.toLowerCase()))continue;
    const b=btn('',()=>choose(person),'mp-choice');b.setAttribute('aria-pressed',String(person===row.who));
@@ -182,7 +295,7 @@ function confirmRemove(index){
 }
 // The item list owns only thumbnails. A single editor follows the active item.
 function drawTab(tab,row,i){
- const cost=cents(row.cost),sum=amount(row);
+ const cost=itemCost(row,i),sum=amount(row);
  const title=row.name.trim()||'Товар '+(i+1);
  const subtitle=(row.who||'Без получателя')+' · '+(qtyOf(row)||'—')+' шт.';
  const price=cost!==null?number(cost,'BYN'):sum!==null?number(sum,'¥'):'Без цены';
@@ -218,12 +331,20 @@ function drawList(){
 }
 function renderRows(){
  const view=$('mpRows'),position=scroll.scrollTop,row=rows[active];
- hideWarning();drawList();
+ hideWarning();refreshShares();drawList();
  const root=$('mpRow').content.firstElementChild.cloneNode(true),find=q=>root.querySelector(q);
  decorate(root);
  const photo=find('.mp-picture'),owner=find('.mp-owner');
- function caption(){
-  find('.mp-byn .mp-label').textContent='Списано за '+(qtyOf(row)||'—')+' шт.';
+ function caption(reprice=false){
+  if(payment&&reprice){
+   refreshShares();
+   rows.forEach((r,i)=>drawTab(list.children[i],r,i))
+  }
+  if(payment){
+   const cost=find('[name=cost]');
+   cost.readOnly=true;cost.value=moneyInput(itemCost(row,active));cost.placeholder='Укажи ¥'
+  }
+  find('.mp-byn .mp-label').textContent=payment?'Из выписки':'Списано за '+(qtyOf(row)||'—')+' шт.';
   find('[data-step="-1"]').disabled=qtyOf(row)<=1;
   find('[data-step="1"]').disabled=qtyOf(row)>=9999;
   drawTab(list.children[active],row,active)
@@ -244,12 +365,12 @@ function renderRows(){
  details.ontoggle=()=>{if(details.isConnected&&small?.matches)row.more=details.open};
  for(const input of root.querySelectorAll('input')){
   const k=input.name;input.value=row[k];
-  input.oninput=()=>{hideWarning();row[k]=input.value;caption();summarize()};
-  if(k==='price'||k==='cost')input.onblur=()=>{const v=cents(input.value);if(v!==null)input.value=row[k]=number(v).replace(/\s/g,'')};
+  input.oninput=()=>{hideWarning();row[k]=input.value;caption(k==='price'||k==='qty');summarize()};
+  if(k==='price'||k==='cost'&&!payment)input.onblur=()=>{const v=cents(input.value);if(v!==null)input.value=row[k]=moneyInput(v)};
  }
  for(const step of root.querySelectorAll('[data-step]'))step.onclick=()=>{
   row.qty=String(Math.max(1,Math.min(9999,(qtyOf(row)||0)+Number(step.dataset.step))));
-  find('[name=qty]').value=row.qty;caption();summarize();hideWarning()
+  find('[name=qty]').value=row.qty;caption(true);summarize();hideWarning()
  };
  suggestPhoto();caption();view.replaceChildren(root);summarize();scroll.scrollTop=position
 }
@@ -257,7 +378,7 @@ small?.addEventListener?.('change',()=>{if(modal.open)renderRows()});
 $('mpRemove').onclick=()=>confirmRemove(active);
 $('mpAddRail').onclick=$('mpAdd').onclick=()=>{
  if(rows.length>=500)return fail('В одной посылке можно сохранить до 500 позиций.');
- rows.push({...blank(),who:rows[active].who});active=rows.length-1;renderRows();
+ rows.push(blank());active=rows.length-1;renderRows();
  scroll.scrollTop=0;
  $('mpRows').querySelector('[name=name]').focus({preventScroll:true})
 };
@@ -320,7 +441,7 @@ $('mpScan').onclick=()=>openCamera('live',(code,error)=>{
  track.value=code;hideWarning();track.oninput()
 });
 function packed(){
- return JSON.stringify([rows.map(({more,...item})=>item),track.value,stage.value,carrier.value,load.value,store.value,date.value,$('mpStore').value,$('mpReference').value])
+ return JSON.stringify([rows.map(({more,...item})=>item),payment?.r.id,portion,track.value,stage.value,carrier.value,load.value,store.value,date.value,$('mpStore').value,$('mpReference').value])
 }
 function closeForm(){
  if(pick.open)pick.close();modal.close();
@@ -337,14 +458,17 @@ modal.oncancel=e=>{e.preventDefault();cancel()};
 $('mpClose').onclick=$('mpCancel').onclick=cancel;
 
 const moneyInput=n=>n===null?'':number(n).replace(/\s/g,'');
-function openForm({edit=null,key='',cargoId=0}={}){
+function openForm({edit=null,key='',cargoId=0,debit=null}={}){
  lastTab=document.activeElement;fromLoad=cargoId;scanFrom=key;
  mpEditing=edit?orders.filter(o=>o.manual?.batch===edit.manual.batch):null;
+ debits=ledger.map(r=>availableDebit(r,edit?.manual.batch)).filter(Boolean);
+ payment=edit?debits.find(d=>d.r===debitOf(edit))||null:null;
+ portion=payment?mpEditing.reduce((sum,o)=>sum+linkFor(o).share,0):0;
  form.reset();hideWarning();active=0;attached='';beforeMatch=null;extras.clear();
  $('mpTitle').lastElementChild.textContent=edit?'Изменить посылку':'Новая посылка';
  rows=[blank()];if(key)rows[0].more=true;
  load.replaceChildren(optionFor('','Без груза',''),...sortedLoads().filter(l=>l.status==='open').map(l=>optionFor(l.id,l.name,false)));
- track.value=key;load.value=String(cargoId||'');date.value=today();manualStage=!!(key||edit&&(edit.tracking||parcelState(edit)!=='waiting'));
+ track.value=key;load.value=String(cargoId||'');date.value=debit?.date||today();manualStage=!!(key||edit&&(edit.tracking||parcelState(edit)!=='waiting'));
  if(key)stage.value='arrived';
  if(edit){
   track.value=edit.tracking;carrier.value=edit.carrier;date.value=edit.date.slice(0,10);stage.value=parcelState(edit);
@@ -353,7 +477,7 @@ function openForm({edit=null,key='',cargoId=0}={}){
   $('mpReference').value=edit.manual.reference;
   rows=mpEditing.map(o=>({
    id:o.id,name:o.title,variant:o.variant,who:info(o).who||'',weight:String(info(o).grams||''),
-   qty:String(o.qty),price:moneyInput(o.amount===null?null:o.amount/o.qty),cost:moneyInput(valueOfOrder(o)),
+   qty:String(o.qty),price:moneyInput(o.amount===null?null:o.amount/o.qty),cost:payment?'':moneyInput(valueOfOrder(o)),
    urlPhoto:o.path,url:o.product
   }));
   active=mpEditing.indexOf(edit)
@@ -361,7 +485,8 @@ function openForm({edit=null,key='',cargoId=0}={}){
  track.disabled=$('mpScan').disabled=!!edit&&attachment().length>0;
  showDelivery(!!key||!!cargoId);purchase.open=false;
  store.onchange();showDate();selectTrack();renderRows();startPoint=packed();
- modal.showModal();$('mpTitle').focus({preventScroll:true});scroll.scrollTop=0
+ modal.showModal();$('mpTitle').focus({preventScroll:true});scroll.scrollTop=0;
+ if(debit)choosePortion(debits.find(d=>d.r===debit))
 }
 function validate(){
  if(track.value.trim()&&!/^[A-Z0-9]{5,64}$/.test(normal(track.value)))return fail('Проверь трек-номер на наклейке.',$('mpTrack'));
@@ -377,10 +502,12 @@ function validate(){
   if(!r.name.trim())return invalid('name','Укажи название товара.');
   if(!qtyOf(r))return invalid('qty','Укажи целое количество от 1 до 9 999.');
   if(r.price.trim()&&(cents(r.price)===null||amount(r)>999999999))return invalid('price','Укажи цену за штуку в юанях. Например, 39,90.');
-  if(r.cost.trim()&&!(cents(r.cost)>0))return invalid('cost','Укажи сумму в BYN за всю позицию или оставь поле пустым.');
+  if(payment&&rows.length>1&&!amount(r))return invalid('price','Укажи цену в юанях для распределения платежа.');
+  if(!payment&&r.cost.trim()&&!(cents(r.cost)>0))return invalid('cost','Укажи сумму в BYN за всю позицию или оставь поле пустым.');
   if(r.weight.trim()&&!/^[1-9]\d{0,8}$/.test(r.weight))return invalid('weight','Укажи фактический вес в целых граммах.');
   if(r.url.trim()&&!validUrl(r.url.trim()))return invalid('url','Проверь ссылку на товар. Она должна начинаться с https://');
  }
+ if(payment&&!shares.length)return fail('Проверь сумму и цены товаров для распределения платежа.',paymentButton);
  return true
 }
 
@@ -398,8 +525,9 @@ form.onsubmit=async e=>{
    version,batch:first?.manual.batch||'',attach:attached,receiptId:first?receiptOf(first)?.id||0:0,
    load:Number(load.value),date:date.value+' 12:00:00',tracking:normal(track.value),carrier:carrier.value.trim(),
    shop:shopName(),reference:$('mpReference').value.trim(),status:stage.value,
+   payment:payment?.r.id||0,portion:payment?portion:undefined,
    items:rows.map(r=>({id:r.id,title:r.name.trim(),variant:r.variant.trim(),who:r.who,photo:r.urlPhoto,
-    product:r.url.trim(),qty:qtyOf(r),unit:cents(r.price),cost:cents(r.cost),grams:r.weight.trim()?Number(r.weight):null}))
+    product:r.url.trim(),qty:qtyOf(r),unit:cents(r.price),cost:payment?null:cents(r.cost),grams:r.weight.trim()?Number(r.weight):null}))
   });
   const action=fromLoad&&load.value?'freight':scanFrom&&track.value?'scan':'orders';
   history.replaceState({manual:result.batch,action},'','/#'+action);

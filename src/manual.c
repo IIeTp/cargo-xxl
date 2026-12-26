@@ -1,6 +1,7 @@
 // The caller owns an IMMEDIATE transaction, the workspace and its revision.
 // An entry is one shop order. Multiple entries may share one physical parcel.
 #include "accounts.h"
+#include "cargo.h"
 #include <curl/curl.h>
 #include <stdio.h>
 #include <string.h>
@@ -58,9 +59,11 @@ static void new_id(char id[36]){
     memcpy(id,"mp-",3);
     sodium_bin2hex(id+3,33,bytes,sizeof bytes);
 }
+enum { MAX_ITEMS=500 };
 typedef struct {
     const char *batch,*tracking,*carrier,*shop,*ref,*date,*stage,*attach;
-    json_int_t load,receipt;
+    json_int_t load,receipt,payment;
+    bool split;
     char key[65],old[65];
     bool shared;
 } Parcel;
@@ -124,7 +127,50 @@ static int check_parcel(sqlite3 *db,Parcel *p){
     return p->shared==confirmed&&confirmed==(*p->attach!=0)?200:422;
 }
 
-static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids){
+// A debit can pay for many independently edited parcels. Release only this
+// entry's shares inside the transaction, then reserve at most the free BYN.
+static int plan_payment(sqlite3 *db,Parcel *p,json_t *input,json_t *items,int32_t *parts){
+    p->payment=json_object_get(input,"payment")?integer(input,"payment"):0;
+    if(p->payment<0)return 422;
+    if(*p->old){
+        int status=run(db,"DELETE FROM bank_links WHERE order_id IN "
+            "(SELECT order_id FROM manual_items WHERE batch=?)",p->batch,NULL);
+        if(status!=200)return status;
+        // An older open form must not silently unlink an existing payment.
+        if(sqlite3_changes(db)&&!json_object_get(input,"payment"))return 422;
+    }
+    if(!p->payment)return json_object_get(input,"portion")?422:200;
+    json_int_t portion=integer(input,"portion");
+    if(portion<1||portion>INT32_MAX)return 422;
+    sqlite3_stmt *st=query(db,
+        "SELECT -d.byn,coalesce(sum(b.share),0) FROM bank_cny d "
+        "LEFT JOIN bank_links b ON b.payment=d.id LEFT JOIN manual_items m ON m.order_id=b.order_id "
+        "WHERE d.id=? AND d.byn<0 AND d.cny<0 AND d.retail=1 "
+        "GROUP BY d.id HAVING count(b.order_id)=count(m.order_id)");
+    if(!st)return 500;
+    sqlite3_bind_int64(st,1,p->payment);
+    int rc=sqlite3_step(st);
+    if(rc!=SQLITE_ROW){
+        sqlite3_finalize(st);
+        return rc==SQLITE_DONE?422:500;
+    }
+    int64_t total=sqlite3_column_int64(st,0),used=sqlite3_column_int64(st,1);
+    sqlite3_finalize(st);
+    if(portion>total-used)return 422;
+    size_t count=json_array_size(items);
+    p->split=count>1||portion<total;
+    if(count==1){parts[0]=(int32_t)portion;return 200;}
+    int32_t weights[MAX_ITEMS];
+    for(size_t i=0;i<count;i++){
+        json_t *row=json_array_get(items,i);
+        json_int_t qty=integer(row,"qty"),unit=integer(row,"unit");
+        if(qty<1||qty>9999||unit<1||unit>999999999/qty)return 422;
+        weights[i]=(int32_t)(qty*unit);
+    }
+    return cargo_allocate((int32_t)portion,weights,(int32_t)count,parts)?200:422;
+}
+
+static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids,int32_t share){
     const char *title=string(row,"title",200),*variant=string(row,"variant",160),*who=string(row,"who",64);
     const char *photo=string(row,"photo",2048),*product=string(row,"product",2048);
     const char *id=string(row,"id",35);
@@ -150,7 +196,8 @@ static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids){
     if(integer(row,"unit")>=0)sqlite3_bind_int64(st,6,integer(row,"unit")*qty);
     bind_text(st,7,p->tracking);bind_text(st,8,p->carrier);bind_text(st,9,photo);bind_text(st,10,who);
     if(integer(row,"grams")>0)sqlite3_bind_int64(st,11,integer(row,"grams"));
-    if(integer(row,"cost")>0)sqlite3_bind_int64(st,12,integer(row,"cost"));
+    json_int_t cost=p->payment?share:integer(row,"cost");
+    if(cost>0)sqlite3_bind_int64(st,12,cost);
     bind_text(st,13,p->batch);
     int status=execute(st);
     if(status!=200)return status;
@@ -161,6 +208,15 @@ static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids){
     bind_text(st,1,id);bind_text(st,2,p->batch);bind_text(st,3,p->shop);bind_text(st,4,p->ref);bind_text(st,5,product);
     status=execute(st);
     if(status!=200)return status;
+    if(p->payment){
+        if(share<1)return 422;
+        st=query(db,"INSERT INTO bank_links(order_id,payment,kind,share) VALUES(?,?,?,?)");
+        if(!st)return 500;
+        bind_text(st,1,id);sqlite3_bind_int64(st,2,p->payment);
+        bind_text(st,3,p->split?"split":"exact");sqlite3_bind_int(st,4,share);
+        status=execute(st);
+        if(status!=200)return status;
+    }
     if(!p->load)return run(db,"DELETE FROM load_items WHERE order_id=?",id,NULL);
     st=query(db,"INSERT INTO load_items(order_id,load_id) SELECT ?1,id FROM loads WHERE id=?2 AND status='open' "
         "ON CONFLICT(order_id) DO UPDATE SET load_id=excluded.load_id");
@@ -178,7 +234,7 @@ int write_manual(sqlite3 *db,json_t *input,char batch[36]){
         .receipt=integer(input,"receiptId"),.load=integer(input,"load")};
     json_t *items=json_object_get(input,"items");
     if(!prior||!p.tracking||!p.carrier||!p.shop||!p.ref||!p.date||!p.stage||!p.attach||p.load<0||p.receipt<0||
-       !json_array_size(items)||json_array_size(items)>500||
+       !json_array_size(items)||json_array_size(items)>MAX_ITEMS||
        (strcmp(p.stage,"waiting")&&strcmp(p.stage,"transit")&&strcmp(p.stage,"arrived"))||
        (*p.tracking&&(strlen(p.tracking)<5||strspn(p.tracking,"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=strlen(p.tracking)))||
        (!*p.tracking&&!strcmp(p.stage,"arrived")&&(!*prior||!p.receipt)))return 422;
@@ -192,10 +248,12 @@ int write_manual(sqlite3 *db,json_t *input,char batch[36]){
     json_t *ids=json_object(),*row;
     int status=*prior?previous(db,&p,ids):200;
     if(status==200)status=check_parcel(db,&p);
+    int32_t parts[MAX_ITEMS]={0};
+    if(status==200)status=plan_payment(db,&p,input,items,parts);
     size_t i;
     json_array_foreach(items,i,row){
         if(status!=200)break;
-        status=save_row(db,&p,row,ids);
+        status=save_row(db,&p,row,ids,parts[i]);
     }
     if(status==200&&json_object_size(ids))status=422;
     json_decref(ids);

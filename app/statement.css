@@ -37,6 +37,7 @@
 .ledger-row.credit .ledger-amount b{color:var(--ok)}
 .ledger-unlinked{display:grid;grid-template-columns:158px minmax(0,1fr) minmax(120px,auto);align-items:center;gap:16px;padding:16px 0}
 .ledger-row button.link{min-height:40px;margin-top:6px;padding:6px 10px;font-size:13px}
+.ledger-row button.link+button{margin-left:6px}
 .gallery-group .ledger-match{visibility:hidden}
 .ledger-total{overflow:hidden;text-overflow:ellipsis}
 @container(max-width:225px){
