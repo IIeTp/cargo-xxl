@@ -316,10 +316,10 @@ async function run(engine,width){
   };
   const gallery=$('#refundRows.gallery.product-gallery');
   assert.equal(await gallery.locator('.parcel-card').count(),await $('.refund-row').count());
-  const photo=await lampShare.locator('.photo').boundingBox();
-  assert.ok(Math.abs(photo.height*3/4-photo.width)<1);
+  const cover=await lampShare.locator('.photo').boundingBox();
+  assert.ok(Math.abs(cover.height*3/4-cover.width)<1);
   assert.ok((await lampShare.locator('.check input').boundingBox()).width>=48);
-  if(width<600)assert.ok(Math.abs(photo.width*2-width)<6);
+  if(width<600)assert.ok(Math.abs(cover.width*2-width)<6);
   await lampShare.locator('.photo').click();
   await amount(lampShare).fill('5,01');
   await $('#refundSearch').fill('нет такой покупки');

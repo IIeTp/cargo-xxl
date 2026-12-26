@@ -83,7 +83,7 @@ const groups=[
  ['Сверка','unmatched','manual','import'],
  ['Ещё','profile','settings','translate']
 ];
-const names={compare:'1 · Цена и статус',itemFirst:'2 · Сначала товар',trackingFirst:'3 · Доставка',many:'1 200 покупок',customer:'Мои покупки',priceFirst:'С доставкой',waitingPrice:'До взвешивания',nameFirst:'Сначала товар',orders:'Покупки',gallery:'Крупные фото',selected:'Выбор покупок',assign:'Смена получателя',ownerCard:'Получатель в карточке',ownerChoose:'Выбор получателя',ownerNew:'Новый получатель',loads:'Все грузы',bank:'Списания',detail:'Состав груза',loadSelected:'Выбор посылок',loadMove:'Перенос в другой груз',loadMenu:'Управление грузом',picker:'Добавление посылок',delivery:'Доставка',loadReport:'Отчёт участника',scan:'Сканер',weight:'Взвешивание',arrivals:'Прибытие',people:'Пользователи',payment:'Платежи',personal:'Личная страница',product:'Карточка',edit:'Редактор',status:'Статус',manual:'Ручная сверка',profile:'Получатель',settings:'Настройки',unmatched:'Без пары',translate:'Перевод',import:'Импорт заказов'};
+const names={refund:'Возврат от магазина',compare:'1 · Цена и статус',itemFirst:'2 · Сначала товар',trackingFirst:'3 · Доставка',many:'1 200 покупок',customer:'Мои покупки',priceFirst:'С доставкой',waitingPrice:'До взвешивания',nameFirst:'Сначала товар',orders:'Покупки',gallery:'Крупные фото',selected:'Выбор покупок',assign:'Смена получателя',ownerCard:'Получатель в карточке',ownerChoose:'Выбор получателя',ownerNew:'Новый получатель',loads:'Все грузы',bank:'Списания',detail:'Состав груза',loadSelected:'Выбор посылок',loadMove:'Перенос в другой груз',loadMenu:'Управление грузом',picker:'Добавление посылок',delivery:'Доставка',loadReport:'Отчёт участника',scan:'Сканер',weight:'Взвешивание',arrivals:'Прибытие',people:'Пользователи',payment:'Платежи',personal:'Личная страница',product:'Карточка',edit:'Редактор',status:'Статус',manual:'Ручная сверка',profile:'Получатель',settings:'Настройки',unmatched:'Без пары',translate:'Перевод',import:'Импорт заказов'};
 const qs=s=>document.querySelector(s),boxes=[],tabs=[],nav=[],params=new URLSearchParams(location.search);
 const button=(selector,t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;qs(selector).append(b);return b};
 let group=0;
@@ -100,7 +100,7 @@ function singleLink(name){
 function put(i,name){
  const s=boxes[i],sel=s.querySelector('select'),frame=s.querySelector('iframe');
  sel.value=name;frame.title=names[name];nav[i].textContent=short[name]||names[name];
- const live=name==='many'||name.startsWith('owner')||variants.includes(name)||(!params.has('reference')&&
+ const live=name==='refund'||name==='many'||name.startsWith('owner')||variants.includes(name)||(!params.has('reference')&&
   ['orders','loads','bank','people','customer','gallery','selected','assign','product','edit','status','translate','scan','weight','arrivals'].includes(name));
  const url=(live?'live.html':'app.html')+'?screen='+name;
  s.querySelector('a').href=live?url:singleLink(name);

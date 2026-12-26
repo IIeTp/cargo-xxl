@@ -126,7 +126,7 @@ function openRefund(credit){
   if(!matching.length)empty.textContent=only?'Нет выбранных покупок.':query?'Покупки не найдены.':'Нет покупок для привязки.';
   gallery.set(matching)
  }
- search.oninput=()=>{rows.scrollTop=0;draw()};
+ search.oninput=()=>{dialog.scrollTop=rows.scrollTop=0;draw()};
  chosenOnly.onclick=()=>{only=!only;search.value='';search.oninput();update()};
  confirm.onchange=update;
  cancel.onclick=()=>dialog.close();
@@ -153,5 +153,5 @@ function openRefund(credit){
  dialog.onclose=()=>{
   gallery.clear();search.oninput=chosenOnly.onclick=cancel.onclick=confirm.onchange=save.onclick=dialog.oncancel=dialog.onclose=null
  };
- update();dialog.showModal();rows.scrollTop=0;draw()
+ update();dialog.showModal();dialog.scrollTop=rows.scrollTop=0;draw()
 }
