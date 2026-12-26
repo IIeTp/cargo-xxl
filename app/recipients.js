@@ -167,7 +167,7 @@ const openRecipients=(()=>{
   single=!!order;
   const all=single?[order]:orders.filter(o=>o.selected);
   if(!all.length)return;
-  batch=all.filter(o=>o.amount!==null&&!delivered(o));
+  batch=all.filter(o=>!cancelledImport(o)&&!delivered(o));
   choice=single?whoKey(order):null;
   search.hidden=recipientNames.size<6||!batch.length;search.value='';
   nameInput.value='';nameInput.hidden=true;

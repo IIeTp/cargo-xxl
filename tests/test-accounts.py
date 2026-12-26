@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as work:
     try:
         anon=Client()
         assert anon.send('state',status=401)['setup']
-        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','link']:
+        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','manual','link']:
             anon.send(path,{},401)
         anon.send('register',dict(login='second',password=password),409)
         def signup(n):
@@ -129,6 +129,7 @@ with tempfile.TemporaryDirectory() as work:
         user.update('orders',rows=[dict(row,who='Other tenant',stage='transit')])
         user.headers['X-Cargo-Space']=info['space']
         user.send('people',dict(action='create',version=2,name='Bypass'),403)
+        user.send('manual',dict(version=2),403)
         user.headers['X-Cargo-Space']=u['space']
         first=row['id'];assert admin.send('pdd')[first]['refresh']
         assert not admin.send('pdd')[other['id']]['refresh']
@@ -447,6 +448,22 @@ with tempfile.TemporaryDirectory() as work:
         assert not later.send('ai/settings',{})['granted']
         admin.send('ai/grant',dict(login='user',granted=False))
         user.send('ai/translate',dict(id=first),403)
+        # A manual URL belongs only to the assigned person's report.
+        product='https://shop.example/goods/21'
+        entry=dict(id='',title='Ручная позиция',variant='',who='Manual person',qty=1,unit=None,
+                   cost=401,grams=None,photo='https://images.example/example.jpg',product=product)
+        parcel=dict(batch='',attach='',load=0,receiptId=0,tracking='',carrier='',date='2026-03-10 12:00:00',
+                    shop='Manual shop',reference='PRIVATE-ID',status='waiting',items=[entry])
+        batch=user.update('manual',**parcel)['batch']
+        manual_id=user.send('state')['orders'][-1][1]
+        assert manual_id not in admin.send('state')['manual']
+        admin.send('manual',dict(parcel,batch=batch,version=admin.send('state')['version']),422)
+        report_token=user.send('link',{'name':'Manual person'})['token']
+        report=anon.send('report',dict(token=report_token))
+        assert len(report['items'])==1 and report['items'][0]['product']==product
+        assert report['items'][0]['status']=='waiting' and report['items'][0]['delivery'] is None
+        assert report['items'][0]['cny'] is None and report['items'][0]['cost']==401
+        assert all(w not in json.dumps(report) for w in [manual_id,batch,'Manual shop','PRIVATE-ID'])
         assert password.encode() not in db.read_bytes() and secret.encode() not in db.read_bytes()
         with sqlite3.connect(db) as cx:
             assert cx.execute('SELECT count(*) FROM accounts WHERE super=1').fetchone()==(1,)

@@ -7,6 +7,8 @@ int import_statement(sqlite3 *db,json_t *preview,const char *revision,json_t **o
 int read_state(sqlite3 *db,json_t **out);
 int update_state(sqlite3 *db,json_t *input,json_t **out);
 int scan_arrival(sqlite3 *db,json_t *input,json_t **out);
+int save_manual(sqlite3 *db,json_t *input,json_t **out);
+int write_manual(sqlite3 *db,json_t *input,char batch[36]);
 int update_parcel(sqlite3 *db,json_t *input,json_t **out);
 int update_loads(sqlite3 *db,json_t *input,json_t **out);
 int update_person(sqlite3 *db,json_t *input,json_t **out);

@@ -1,5 +1,5 @@
 const chosen=new Set();
-const paymentOrders=orders.filter(o=>o.amount>0);
+const paymentOrders=orders.filter(o=>o.amount>0&&!(o.manual&&initialState.bankLinks?.[o.id]));
 const pickRows=[];
 let pickFilter='pickAll',statementPayment=null;
 function cents(s){

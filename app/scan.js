@@ -84,7 +84,7 @@ const tracks=new Map(),cancelledTracks=new Map();
 for(const o of orders){
  const key=normal(o.tracking);if(!key)continue;
  // Only use a cancelled import as a fallback when no paid order owns this code.
- if(o.amount===null){cancelledTracks.set(key,o);continue}
+ if(cancelledImport(o)){cancelledTracks.set(key,o);continue}
  if(!tracks.has(key))tracks.set(key,[]);
  tracks.get(key).push(o);
 }
@@ -120,7 +120,7 @@ function renderParcel(o){
  for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',shopReference(o)],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
  if(valueOfOrder(o)!==null){
   if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(valueOfOrder(o),o.qty,'BYN')));
-  meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
+  if(o.amount)meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
   if(matchesBank(o))meta.append(el('div','',sourceName(o)),el('b','',formatDay(debitOf(o).date)))
  }
  box.append(summary,meta);
@@ -144,7 +144,14 @@ function renderParcel(o){
  label.htmlFor=picker.box.querySelector('select').id='rec-'+o.id;
  edit.append(label,picker.box);
  const pay=el('button','link wide',valueOfOrder(o)===null?'Ввести списание в BYN':'Изменить сумму списания');
- pay.onclick=()=>beginPayment(o);
+ pay.onclick=()=>{
+  if(o.manual){
+   if(camera.open)stop();
+   if(loadFor(o)&&loadFor(o).status!=='open')return showOrder(o);
+   return openManual({edit:o})
+  }
+  beginPayment(o)
+ };
  const change=el('details');change.append(el('summary','','Изменить получателя или списание'),edit,pay);box.append(change)
 }
 function lookup(raw,{reveal=true,scanned=false}={}){
@@ -157,6 +164,7 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  if(!result.length){
   message(scanned?'Штрихкод прочитан':'Трек не найден',
    normal(raw)+' · '+(tracks.size?'В покупках нет такого трека. Проверь номер или обнови заказы.':'В базе пока нет треков. Добавь заказы в разделе «Покупки».'));
+  offerManual(normal(raw));
   return
  }
  $('result').replaceChildren();if(result.length>1)$('result').append(el('p','dim multi','Один трек · позиций '+result.length+'. Взвесь каждую отдельно.'));for(const o of result)renderParcel(o);
@@ -341,12 +349,13 @@ shutter.onclick=async()=>{
  stop();$('scanHint').textContent=helpText;
  return recordScan(code)
 };
-async function openCamera(mode){
+async function openCamera(mode,onCode=null){
  if(feed||!$('lens').hidden){stop();$('scanHint').textContent=helpText;return}
  if(scanningReceipt)return;
  prepareSound();stop();
  const token=epoch,photo=mode==='photo';
- initial();$('track').value='';$('scanEvent').hidden=true;$('lens').hidden=false;
+ if(!onCode){initial();$('track').value=''}
+ $('scanEvent').hidden=true;$('lens').hidden=false;
  $('liveText').textContent='Остановить камеру';
  shutter.hidden=!photo;
  $('scanGuide').hidden=photo;
@@ -383,7 +392,7 @@ async function openCamera(mode){
    return
   }
   $('scanHint').textContent=flowMode?'После сигнала покажи следующий штрихкод.':helpText;
-  $('cameraHint').textContent=$('scanHint').textContent;
+  $('cameraHint').textContent=onCode?'Наведи камеру на трек-номер':$('scanHint').textContent;
   let candidate='',consecutive=0,held='',blanks=0;
   // Accept a stable code once. A different label can follow immediately.
   // Three empty frames re-arm the same label after it leaves the guide.
@@ -394,6 +403,7 @@ async function openCamera(mode){
     blanks=0;consecutive=key===candidate?consecutive+1:1;candidate=key;
     if(held!==key&&consecutive>=(matches(key).length?2:3)&&!scanningReceipt){
      held=key;
+     if(onCode){stop();onCode(key);return}
      const cue=await recordScan(key);
      if(cue&&token===epoch){
       // Keep video visible, but do not copy pixels while the cue plays.
@@ -411,6 +421,7 @@ async function openCamera(mode){
  }catch(error){
   if(token!==epoch)return;
   stop();
+  if(onCode)return onCode('',error.name==='NotAllowedError'?'Разреши доступ к камере в настройках сайта.':'Камера недоступна. Введи трек вручную.');
   $('scanHint').textContent=error.name==='NotAllowedError'
    ?'Разреши доступ к камере в настройках сайта или выбери фото из галереи.'
    :'Не удалось открыть камеру. Проверь, свободна ли она, или выбери фото из галереи.'

@@ -124,7 +124,9 @@ static bool init_workspace(sqlite3 *db){
     bool typed=has_column(db,"pdd_details","product_type");
     bool legacy=typed&&!has_column(db,"order_localization","title_ru");
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return false;
-    // Load migration and the one-time bank replay share a version and transaction.
+    // Install the new key rules once, including on existing workspaces.
+    if(!has_column(db,"manual_items","batch")&&sqlite3_exec(db,
+        "DROP VIEW IF EXISTS parcel_keys; DROP TRIGGER IF EXISTS parcel_rekey;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     if(sqlite3_exec(db,(const char *)store_schema,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     bool old_flags=has_column(db,"order_localization","type_ru");
     if((legacy||old_flags)&&sqlite3_exec(db,"DROP VIEW IF EXISTS pdd_sync",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
@@ -294,8 +296,10 @@ static int snapshot(sqlite3 *db,json_t **out,bool full){
     if(!state||read_loads(db,state)!=200){json_decref(state);return 500;}
     st=prepare(db,"SELECT ordered_at,id,title,variant,original,sku,qty,cny,carrier,o.tracking,image_path,"
                   "who,grams,cost,currency,i.load_id,"
-                  "CASE WHEN f.order_id IS NULL AND coalesce(s.status,'') NOT IN ('cancelled','returned','lost') THEN p.parcel END "
-                  "FROM orders o LEFT JOIN load_items i ON i.order_id=o.id "
+                  "CASE WHEN f.order_id IS NULL AND coalesce(s.status,'') NOT IN ('cancelled','returned','lost') THEN p.parcel END,"
+                  "m.batch,m.shop,m.reference,m.product "
+                  "FROM orders o LEFT JOIN manual_items m ON m.order_id=o.id "
+                  "LEFT JOIN load_items i ON i.order_id=o.id "
                   "LEFT JOIN pdd_refunds f ON f.order_id=o.id "
                   "LEFT JOIN parcel_keys p ON p.order_id=o.id AND i.load_id IS NOT NULL AND o.grams IS NULL "
                   "LEFT JOIN parcel_statuses s ON s.tracking=p.parcel ORDER BY position");
@@ -308,6 +312,8 @@ static int snapshot(sqlite3 *db,json_t **out,bool full){
     json_t *orders=json_array(),*saved=json_object();
     json_object_set_new(state,"orders",orders);
     json_object_set_new(state,"saved",saved);
+    json_t *manual=full?json_object():NULL;
+    if(full)json_object_set_new(state,"manual",manual);
     int rc;
     while((rc=sqlite3_step(st))==SQLITE_ROW){
         if(full){
@@ -319,8 +325,10 @@ static int snapshot(sqlite3 *db,json_t **out,bool full){
                 json_array_append_new(order,v);
             }
             json_array_append_new(orders,order);
+            if(text(st,17))json_object_set_new(manual,text(st,1),json_pack("{s:s,s:s,s:s,s:s}",
+                "batch",text(st,17),"shop",text(st,18),"reference",text(st,19),"product",text(st,20)));
         }
-        if(sqlite3_column_type(st,7)==SQLITE_NULL)continue;
+        if(sqlite3_column_type(st,7)==SQLITE_NULL&&!text(st,17))continue;
         json_t *row=json_pack("{s:s}","who",text(st,11));
         if(sqlite3_column_type(st,12)!=SQLITE_NULL)
             json_object_set_new(row,"grams",json_integer(sqlite3_column_int(st,12)));
@@ -423,8 +431,10 @@ static bool valid_name(const char *s){
 static int apply_orders(sqlite3 *db,json_t *changes){
     if(!json_is_object(changes))return 422;
     // Allow edits to other fields on legacy orders without reinterpreting their currency.
-    sqlite3_stmt *st=prepare(db,"UPDATE orders SET who=?,grams=?,cost=?,currency=? WHERE id=? AND cny IS NOT NULL "
+    sqlite3_stmt *st=prepare(db,"UPDATE orders SET who=?,grams=?,cost=?,currency=? WHERE id=? AND EXISTS(SELECT 1 FROM parcel_keys WHERE order_id=?5) "
         "AND (?4 IS NULL OR ?4='BYN' OR (cost=?3 AND currency=?4)) "
+        "AND ((cost IS ?3 AND currency IS ?4) OR NOT EXISTS(SELECT 1 FROM bank_links b "
+        "JOIN manual_items m ON m.order_id=b.order_id WHERE b.order_id=orders.id)) "
         "AND ((who=?1 AND grams IS ?2) OR NOT EXISTS(SELECT 1 FROM load_items i JOIN loads l ON l.id=i.load_id "
         "WHERE i.order_id=orders.id AND l.status='delivered'))");
     if(!st)return 500;
@@ -534,6 +544,18 @@ static bool order_time(const char *s){
     return year>=2015&&year<=2099&&month>=1&&month<=12&&day>=1&&
         day<=days[month]+(month==2&&year%4==0)&&atoi(s+11)<24&&atoi(s+14)<60&&atoi(s+17)<60;
 }
+int save_manual(sqlite3 *db,json_t *input,json_t **out){
+    *out=NULL;
+    if(!order_time(json_string_value(json_object_get(input,"date"))))return 422;
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
+    int status=claim_revision(db,input);
+    char batch[36];
+    if(status==200)status=write_manual(db,input,batch);
+    // Check delivery allocation before committing any position.
+    if(status==200)status=snapshot(db,out,false);
+    if(status==200)json_object_set_new(*out,"batch",json_string(batch));
+    return finish(db,status,out);
+}
 bool valid_order_source(const char *id,const char *original,const char *sku){
     const char *digits="0123456789";
     return (market_id(id)||(field(id,17,31)&&strspn(id,digits)==6&&id[6]=='-'&&strspn(id+7,digits)==strlen(id)-7))&&
@@ -554,7 +576,8 @@ static bool valid_import(json_t *row,const char **v){
 int read_pdd(sqlite3 *db,json_t **out){
     sqlite3_stmt *s=prepare(db,"SELECT id,day,CASE WHEN f.order_id IS NULL THEN stage ELSE 'refunded' END,"
         "goods_id,sku_id,refresh AND f.order_id IS NULL,title_ru,variant_ru "
-        "FROM pdd_sync JOIN order_localization t ON t.order_id=id LEFT JOIN pdd_refunds f ON f.order_id=id");
+        "FROM pdd_sync JOIN order_localization t ON t.order_id=id LEFT JOIN pdd_refunds f ON f.order_id=id "
+        "WHERE id NOT IN (SELECT order_id FROM manual_items)");
     if(!s)return 500;
     int rc;json_t *data=json_object();
     while((rc=sqlite3_step(s))==SQLITE_ROW)
@@ -733,7 +756,7 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
     if(added||updated){
         sqlite3_stmt *clash=prepare(db,
             "SELECT 1 FROM parcel_keys p JOIN orders o ON o.id=p.order_id "
-            "LEFT JOIN market_parcels m ON m.order_id=o.id WHERE o.tracking<>'' GROUP BY p.parcel "
+            "LEFT JOIN market_parcels m ON m.order_id=o.id WHERE o.tracking<>'' AND o.id NOT IN (SELECT order_id FROM manual_items) GROUP BY p.parcel "
             "HAVING count(m.line)>0 AND (count(DISTINCT coalesce(m.market||'/'||m.account,'pdd'))>1 "
             "OR count(DISTINCT nullif(upper(trim(o.carrier)),''))>1 OR count(DISTINCT m.line)<count(m.line)) LIMIT 1");
         if(!clash)goto done;
@@ -744,8 +767,8 @@ int import_orders(sqlite3 *db,json_t *input,json_t **out){
     // A tracking correction must not split one physical parcel across loads.
     if(updated){
         sqlite3_stmt *collision=prepare(db,
-            "SELECT 1 FROM load_items i JOIN orders o ON o.id=i.order_id WHERE o.cny IS NOT NULL AND trim(o.tracking)<>'' "
-            "GROUP BY upper(replace(trim(o.tracking),'-','')) HAVING min(i.load_id)<>max(i.load_id) LIMIT 1");
+            "SELECT 1 FROM load_items i JOIN parcel_keys p ON p.order_id=i.order_id "
+            "GROUP BY p.parcel HAVING min(i.load_id)<>max(i.load_id) LIMIT 1");
         if(!collision)goto done;
         int rc=sqlite3_step(collision);
         sqlite3_finalize(collision);
@@ -847,13 +870,9 @@ int update_person(sqlite3 *db,json_t *input,json_t **out){
 static int move_parcels(sqlite3 *db,json_t *ids,int64_t target){
     if(!json_array_size(ids)||target<0)return 422;
     sqlite3_stmt *find=prepare(db,
-        "SELECT o.id,l.status FROM orders o LEFT JOIN load_items i ON i.order_id=o.id LEFT JOIN loads l ON l.id=i.load_id "
-        "WHERE o.cny IS NOT NULL AND o.id=?1 AND (i.load_id IS NOT NULL OR o.id NOT IN (SELECT order_id FROM pdd_refunds)) "
-        "UNION ALL SELECT o.id,l.status FROM orders src JOIN orders o ON "
-        "upper(replace(trim(o.tracking),'-',''))=upper(replace(trim(src.tracking),'-','')) "
-        "LEFT JOIN load_items i ON i.order_id=o.id LEFT JOIN loads l ON l.id=i.load_id "
-        "WHERE src.id=?1 AND src.cny IS NOT NULL AND o.cny IS NOT NULL AND o.id<>src.id AND trim(src.tracking)<>'' "
-        "AND (i.load_id IS NOT NULL OR o.id NOT IN (SELECT order_id FROM pdd_refunds))");
+        "SELECT p.order_id,l.status FROM parcel_keys src JOIN parcel_keys p ON src.parcel=p.parcel "
+        "LEFT JOIN load_items i ON i.order_id=p.order_id LEFT JOIN loads l ON l.id=i.load_id "
+        "WHERE src.order_id=?1 AND (i.load_id IS NOT NULL OR p.order_id NOT IN (SELECT order_id FROM pdd_refunds))");
     sqlite3_stmt *put=prepare(db,target?
         "INSERT INTO load_items(order_id,load_id) SELECT ?1,id FROM loads WHERE id=?2 AND status='open' "
         "ON CONFLICT(order_id) DO UPDATE SET load_id=excluded.load_id":
@@ -1059,7 +1078,8 @@ int scan_arrival(sqlite3 *db,json_t *input,json_t **out){
         "(SELECT status FROM parcel_statuses WHERE tracking=?1 AND status IN ('delivered','cancelled','returned','lost')) END "
         "FROM orders o LEFT JOIN pdd_refunds f ON f.order_id=o.id "
         "LEFT JOIN load_items i ON i.order_id=o.id LEFT JOIN loads l ON l.id=i.load_id "
-        "WHERE o.cny IS NOT NULL AND upper(replace(trim(o.tracking),'-',''))=?1");
+        "WHERE (o.cny IS NOT NULL OR o.id IN (SELECT order_id FROM manual_items)) "
+        "AND upper(replace(trim(o.tracking),'-',''))=?1");
     if(!st)goto done;
     sqlite3_bind_text(st,1,track,-1,SQLITE_TRANSIENT);
     if(sqlite3_step(st)!=SQLITE_ROW)goto done;

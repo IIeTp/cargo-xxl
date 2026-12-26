@@ -5,7 +5,13 @@ const pageScroller=()=>pageScroll.clientHeight?pageScroll:window;
 const pageOffset=()=>pageScroller().scrollTop??window.scrollY??0;
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=txt;return a};
 // The public product URL is independent of the order and the recipient link.
-function setProductLink(link,goodsId,market){
+function setProductLink(link,goodsId,market,product){
+ if(product?.startsWith('https://')){
+  link.href=product;link.hidden=false;
+  link.setAttribute('aria-label','Открыть товар в новой вкладке');
+  (link.querySelector('span')||link).textContent='Открыть товар';
+  return true
+ }
  const available=typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
  link.hidden=!available;
  if(available){

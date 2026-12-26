@@ -2,7 +2,7 @@ const pdfTabs={Match:'Сопоставлены',Other:'Без пары',Refund:'
 const pdfDate=formatDay;
 const ledgerSum=list=>list.reduce((s,r)=>s+r.byn,0);
 const ledger=[...transactions.values()];
-for(const r of ledger)r.group=r.refundOf!=null?'Refund':r.byn>0?'Credit':r.items.length?'Match':'Other';
+for(const r of ledger)r.group=r.refundOf!=null?'Refund':r.byn>0?'Credit':r.items.length&&!r.partial?'Match':'Other';
 $('filterRefund').hidden=!refunds.size;
 $('filterCredit').hidden=refunds.size>0&&!ledger.some(r=>r.group==='Credit');
 let pdfFilter=ledger.some(r=>r.group==='Match')?'Match':'All';
@@ -74,7 +74,7 @@ function ledgerItem(r,o){
   if(o.tracking)product.append(el('small','','Трек '+o.tracking))
  }else{
   parcel=ledgerParcel(o);
-  day.append(el('span','ledger-match',r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
+  day.append(el('span','ledger-match',o.manual?sourceName(o):r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
   if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
  }
  if(!original){
@@ -82,7 +82,7 @@ function ledgerItem(r,o){
   if(r.needsReview)product.append(el('small','pdd-caution','Проверь сумму и дату после обновления заказа.'));
   if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
  }
- const amount=split?ledgerAmounts(-link.share,r.needsReview?null:-o.amount):ledgerAmounts(r.byn,r.cny);
+ const amount=split?ledgerAmounts(-link.share,r.needsReview||o.amount==null?null:-o.amount):ledgerAmounts(r.byn,r.cny);
  const badge=parcel.querySelector('.tag')||day.querySelector('.tag');
  if(badge)photo.append(badge);
  const foot=el('span','item-foot');
@@ -108,11 +108,12 @@ function statementRow({r},item){
  if(item)return ledgerItem(r,item);
  const row=el('div','ledger-row ledger-unlinked'+(r.byn>0?' credit':''));
  const details=el('div');
- const reason=r.byn>0?'Не вычитается из цены товара':!r.pdd?'Продавец Pinduoduo не подтверждён':
+ const reason=r.partial?'Распределено '+byn(-r.byn-r.available)+' · осталось '+byn(r.available):
+  r.byn>0?'Не вычитается из цены товара':!r.pdd?'Продавец Pinduoduo не подтверждён':
   !r.retail||r.fee?'Проверь вид операции и комиссию':'Нет однозначной пары или цена уже введена вручную';
- details.append(el('strong','',r.byn>0?'Зачисление':r.pdd?'Покупка Pinduoduo':'Списание'),el('small','',reason));
+ details.append(el('strong','',r.partial?'Часть платежа без пары':r.byn>0?'Зачисление':r.pdd?'Покупка Pinduoduo':'Списание'),el('small','',reason));
  if(r.fee)details.append(el('small','','Комиссия '+byn(r.fee)));
- if(r.group==='Other'&&r.retail&&r.pdd&&!r.fee){
+ if(r.group==='Other'&&!r.partial&&r.retail&&r.pdd&&!r.fee){
   const manual=el('button','link','Сопоставить вручную');
   manual.onclick=()=>{
    startPayment(-r.byn,r);
@@ -122,6 +123,11 @@ function statementRow({r},item){
   };
   details.append(manual)
  }
+ if(r.available){
+  const add=el('button','link','Новая посылка');
+  add.onclick=()=>openManual({debit:r});
+  details.append(add)
+ }
  row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.cny));
  return row
 }
@@ -130,6 +136,7 @@ let statementEntries=[];
 const ledgerGallery=createGroupedGallery($('statementRows'),statementRow,paymentBand);
 function statementSearch(r){
  const values=[r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),yuan(Math.abs(r.cny))];
+ if(r.partial)values.push(byn(r.available),'остаток');
  if(r.baseCny)values.push(yuan(r.baseCny),paymentFeeLabel(r));
  for(const o of ledgerItems(r)){
   values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),o.caption);
@@ -161,11 +168,14 @@ function filterStatement(){
  if(sort==='old'||sort==='new')matches.sort((a,b)=>(sort==='new'?-1:1)*a.r.date.localeCompare(b.r.date));
  sortByAmount(matches,sort,entry=>Math.abs(entry.r.byn));
  const rows=matches.map(entry=>entry.r);
- ledgerGallery.set(matches);
+ // A partially used debit has one actionable summary above its assigned
+ // items. It still counts as a single transaction in every tab and total.
+ ledgerGallery.set(matches.flatMap(entry=>entry.r.partial?[{r:entry.r,items:[]},entry]:[entry]));
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
-  Other:'Когда появятся новые заказы, приложение повторит сверку автоматически.',
+  Other:rows.some(r=>r.partial)?'Можно привязать остаток платежа к новой посылке.':
+   'Когда появятся новые заказы, приложение повторит сверку автоматически.',
   Refund:'В чистом расходе учтена разница между списанием и возвратом в BYN.',
   Credit:'Зачисления учтены в чистом расходе. Цены заказов остаются без изменений.',
   All:'Все сохранённые операции по счёту в BYN.'};

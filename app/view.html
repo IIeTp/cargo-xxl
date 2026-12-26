@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https://img.pddpic.com https://*.alicdn.com; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml;base64,{{favicon}}">
 <title>Cargo XXL · Покупки</title>
 <style>
@@ -35,6 +35,7 @@ document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
 {{gallery.css}}
 {{access.css}}
 {{report.css}}
+{{manual.css}}
 </style>
 <div id="orderOptions" role="listbox" tabindex="-1" popover="auto"></div>
 {{access.html}}
@@ -82,6 +83,7 @@ Custom one-dimensional reader bundle for Cargo XXL. Minified, uses native Error.
 {{ocrlicense}}
 </template>
 {{import.html}}
+{{manual.html}}
 <script>{{reader.min.js}}</script>
 <script>
 'use strict';
@@ -100,8 +102,9 @@ const data=initialState.orders;
 const yuan=n=>n===null?'—':(n/100).toFixed(2).replace('.',',')+' ¥';
 const thumbWidth=window.devicePixelRatio>1.5?512:375;
 const orders=data.map(([date,id,title,variant,original,sku,qty,amount,carrier,tracking,path])=>{
- const url=shopPhoto(path);
- return {...(initialState.pdd?.[id]||{}),date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:shopPhoto(path,thumbWidth),selected:false,source:url}
+ const url=shopPhoto(path),manual=initialState.manual?.[id];
+ const origin=manual?{manual,market:'manual:'+manual.shop,orderId:manual.reference||'МП-'+manual.batch.slice(3,11).toUpperCase(),product:manual.product}:initialState.pdd?.[id];
+ return {...origin,date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:shopPhoto(path,thumbWidth),selected:false,source:url}
 });
 let timer;
 function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3600)}
@@ -121,6 +124,7 @@ function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeou
 {{pdd-json.js}}
 {{import.js}}
 {{account.js}}
+{{manual.js}}
 {{updates.js}}
 if(typeof location!=='undefined'&&location.hash==='#arrivals')setScanMode(true);
 if(typeof location!=='undefined'&&location.hash==='#people')switchPage('People');

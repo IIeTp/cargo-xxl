@@ -40,7 +40,11 @@ function comparePdd(rows,orders){
  // auto-select an unknown line of an existing order with uncertain identity.
  const orderKey=o=>o.market+'/'+o.account+'/'+o.orderId;
  const existingOrders=new Set(),provisional=new Set();
- for(const o of orders)if(o.market){
+ const enteredTracks=new Map(),enteredOrders=new Map();
+ for(const o of orders)if(o.manual){
+  if(o.tracking)enteredTracks.set(normal(o.tracking),o);
+  if(o.manual.reference)enteredOrders.set(o.manual.shop+'/'+o.manual.reference,o)
+ }else if(o.market){
   existingOrders.add(orderKey(o));
   if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
  }
@@ -73,8 +77,11 @@ function comparePdd(rows,orders){
   const shouldRefresh=old?.refresh===true||row.stage==='refunded'&&old?.stage!=='refunded';
   const uncertain=!old&&row.market&&existingOrders.has(orderKey(row))&&
    (row.lineId.startsWith('item-')||provisional.has(orderKey(row)));
-  const selected=old?shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)):!uncertain;
-  items.push({row,old,before,diff,selected,uncertain,kind:!old?'add':diff.length?'update':'force'})
+  // A shared label is a reason to compare, never proof that two goods are identical.
+  const manual=!old&&(enteredOrders.get(marketplaceName(row.market)+'/'+shopNumber(row))||
+   (row.parcels||[row]).map(p=>enteredTracks.get(normal(p.tracking))).find(Boolean));
+  const selected=old?shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)):!uncertain&&!manual;
+  items.push({row,old,before,diff,selected,uncertain,manual,kind:!old?'add':diff.length?'update':'force'})
  }
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
@@ -205,7 +212,8 @@ function renderImportItem(item){
   item.picker=recipientPicker('Получатель '+row.id,item.who||'',name=>{item.who=name},pddNames);
   item.picker.restore(item.pendingName);item.pendingName=null;
   details.append(title);
-  if(item.uncertain)details.append(el('small','pdd-caution','Этот заказ уже есть. Номер позиции не подтверждён. Сравни с покупками перед добавлением.'));
+  if(item.manual)details.append(el('small','pdd-caution','Есть ручная запись «'+item.manual.title+'» с таким заказом или треком. Выбери только если это другой товар.'));
+  else if(item.uncertain)details.append(el('small','pdd-caution','Этот заказ уже есть. Номер позиции не подтверждён. Сравни с покупками перед добавлением.'));
   side.append(el('small','','Получатель'),item.picker.box)
  }else{
   details.append(el('strong','item-name',old.title));side.append(el('small','',whoKey(old)||'Без получателя'));

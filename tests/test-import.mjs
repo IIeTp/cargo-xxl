@@ -22,6 +22,10 @@ const prior='a8-'+'3'.repeat(32);
 state.orders.push(['2026-03-09 16:04:23',prior,'Книга','','书','',1,799,'','','']);
 state.saved[prior]={who:'Ирина'};
 state.pdd[prior]={market:'1688',account:'alternate',orderId:'9033997766',lineId:'item-123',line:prior,parts:1,part:1};
+const entered='mp-'+'9'.repeat(32);
+state.orders.push(['2026-03-09 12:00:00',entered,'Ручная запись','','Ручная запись','',1,null,'','M123456','']);
+state.saved[entered]={who:'Ирина'};
+state.manual={[entered]:{batch:'mp-'+'1'.repeat(32),shop:'Dewu',reference:'',product:''}};
 let posted,redirect;
 const location=new URL('http://127.0.0.1:8777/#pdd-import-12345678-0000-0000-0000-000000000000');
 location.replace=x=>{redirect=x};location.reload=()=>{};
@@ -142,6 +146,9 @@ await send([{...row(2),stage:'signed',cny:1600}]);
 assert.ok($('pddSave').disabled);
 console.log('PASS: active shipping updates checked, terminal and price changes require explicit review.');
 
+await send([{...row(1003),tracking:'M123456'}]);
+assert.match($('pddRows').textContent,/Есть ручная запись/);
+assert.ok($('pddSave').disabled);
 // Existing accounts without a configured model use the direct save above.
 // An active provider changes the primary action to a pre-insert preview.
 {

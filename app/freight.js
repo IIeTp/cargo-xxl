@@ -1,4 +1,4 @@
-const actual=orders.filter(o=>o.amount!==null);
+const actual=orders.filter(o=>!cancelledImport(o));
 const actualById=new Map(actual.map(o=>[o.id,o]));
 const valueOfOrder=o=>info(o).currency==='BYN'&&Number.isSafeInteger(info(o).cost)?info(o).cost:null;
 const totalOf=(o,r=freight(o))=>r===null||valueOfOrder(o)===null?null:valueOfOrder(o)+r;
@@ -13,6 +13,15 @@ function refundBalance(payment,credit){
 const linkFor=o=>initialState.bankLinks?.[o.id];
 const debitOf=o=>transactions.get(linkFor(o)?.payment);
 const matchesBank=o=>!!linkFor(o)&&valueOfOrder(o)===linkFor(o).share;
+// BYN shares are the source of truth. CNY is only a hint for choosing a
+// portion, since the bank can include a fee and item prices may be unknown.
+function availableDebit(r,batch){
+ if(!r.retail||r.byn>=0||r.cny>=0||r.imported)return null;
+ const others=batch?r.items.filter(o=>o.manual.batch!==batch):r.items;
+ const left=-r.byn-others.reduce((sum,o)=>sum+linkFor(o).share,0);
+ const cny=others.every(o=>o.amount>0)?-r.cny-others.reduce((sum,o)=>sum+o.amount,0):null;
+ return left>0?{r,left,cny,others}:null
+}
 const withPaymentFee=cny=>Math.floor((cny*103+50)/100);
 function paymentFeeLabel(r){
  if(!r?.baseCny)return '';
@@ -20,9 +29,20 @@ function paymentFeeLabel(r){
 }
 // An approved change to a PDD order must never silently move a bank charge.
 for(const r of transactions.values())r.items=[];
-for(const o of actual)debitOf(o)?.items.push(o);
+for(const o of orders){
+ const r=debitOf(o);
+ if(!r)continue;
+ // A cancelled import may be hidden but its original payment is still linked.
+ if(!o.manual)r.imported=true;
+ if(!cancelledImport(o))r.items.push(o)
+}
 for(const r of transactions.values()){
+ r.available=availableDebit(r)?.left||0;
  if(!r.items.length)continue;
+ if(r.items.every(o=>o.manual)){
+  r.partial=r.available>0;
+  continue
+ }
  r.needsReview=r.items.reduce((sum,o)=>sum+o.amount,0)!==(r.baseCny??-r.cny)||r.items.some(o=>{
   if(o.date.slice(0,10)===r.date)return false;
   const minsk=Date.parse(o.date.replace(' ','T')+'+08:00')+3*3600000;
@@ -39,6 +59,7 @@ function rateFor(o){
 }
 function sourceName(o){
  if(!matchesBank(o))return bankCost(o)?'Вручную':'';
+ if(o.manual)return debitOf(o).items.length>1||debitOf(o).partial?'Доля платежа':'Из выписки';
  if(debitOf(o)?.needsReview)return 'Проверить списание';
  return {exact:'Выписка',repeat:'Равные списания',split:'Общий платёж',previous:'Разница дат'}[linkFor(o).kind]
 }
@@ -55,6 +76,7 @@ function priceRow(o){
   if(r.baseCny)o.ui.priceInfo.append(el('p','',paymentFeeLabel(r)+(r.items.length>1?' за весь платёж':'')));
   if(r.needsReview)o.ui.priceInfo.append(el('p','pdd-caution','Сумма или дата заказа расходится с выпиской.'));
   if(linkFor(o).kind==='split')o.ui.priceInfo.append(el('p','','Доля товара · '+byn(linkFor(o).share)));
+  if(o.manual)o.ui.priceInfo.append(el('p','',r.partial?'Осталось распределить '+byn(r.available):'Изменить платёж можно в редакторе посылки.'));
   if(!matchesBank(o))o.ui.priceInfo.append(el('p','','Цена изменена вручную'))
  }else if(!bankCost(o))o.ui.priceInfo.append(el('p','','Нет подходящего списания в выписке.'));
  const shipping=freight(o),total=totalOf(o,shipping);
@@ -227,6 +249,7 @@ function assignRow(o){
  if(!refunded(o))priceDetails.append(o.ui.finalPrice);
  o.ui.fields.querySelector('.cost').append(priceDetails);
  o.ui.costInput=p;
+ if(o.manual&&linkFor(o))cl.hidden=p.readOnly=true;
  p.onchange=()=>{
   const text=p.value.trim(),n=cents(text);
   if(text&&(!n||n>999999999)){notify('Укажи цену BYN больше нуля с точностью до копейки');p.value=valueOfOrder(o)===null?'':(valueOfOrder(o)/100).toFixed(2).replace('.',',');return}
@@ -324,7 +347,7 @@ function personal(name,items,all=false){
  const cards=items.map(o=>recipientItem({
   title:o.title,variant:o.variant,qty:o.qty,cny:o.amount,cost:valueOfOrder(o),
   status:parcelState(o)==='archived'?'delivered':parcelState(o),
-  grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId,market:o.market
+  grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId,market:o.market,product:o.product
  }));
  const tools=el('div');tools.id='personalFilters';
  view.append(tools,gallery);
@@ -349,12 +372,12 @@ function personal(name,items,all=false){
    if(!charged)t.append(el('b','',parcelLabels[parcelState(o)]+' · Без начислений'));
    else if(totalOf(o,charge)!==null)t.append(el('b','','С доставкой '+byn(totalOf(o,charge))));
    const product=el('a','','Товар на Pinduoduo ↗');
-   if(setProductLink(product,o.goodsId,o.market)){
+   if(setProductLink(product,o.goodsId,o.market,o.product)){
     product.target='_blank';product.rel='noopener noreferrer';t.append(product)
    }
    card.append(parcelCover(o),t);flat.append(card)
   }
-  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https://img.pddpic.com https://*.alicdn.com; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+snapshot.innerHTML+'</main></html>';
+  const page='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https:; font-src data:; style-src \'unsafe-inline\'"><title>Мои покупки · Cargo XXL</title><style>body{font:16px/1.45 var(--font-ui);color:var(--ink);background:var(--paper);margin:32px auto;padding:0 16px;overflow-wrap:anywhere}main{border:1px solid var(--line);border-radius:var(--radius-box);padding:clamp(14px,4vw,28px);background:var(--surface)}h2{margin:0}small,.dim{color:var(--muted)}'+PERSONAL_CSS+$('typeface').textContent+'</style><main>'+snapshot.innerHTML+'</main></html>';
   const a=el('a');a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));a.download='CargoXXL-'+personalName(name).replace(/[^\p{L}\p{N} -]/gu,'_')+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
  };
  $('personal').showModal()

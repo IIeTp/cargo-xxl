@@ -133,7 +133,7 @@ function enableOrderSync(space){
  $('syncPdd').onclick=()=>sync();
  $('syncSingle').onclick=()=>sync(currentOrder.line||currentOrder.id,currentOrder.market,currentOrder.account);
  $('syncSelected').onclick=()=>{
-  const selected=actual.filter(o=>o.selected);
+  const selected=actual.filter(o=>o.selected&&!o.manual);
   if(!selected.length)return;
   const {market,account}=selected[0];
   if(selected.some(o=>o.market!==market||o.account!==account))return notify('Выбери покупки одной площадки и одного аккаунта для обновления.');
@@ -515,7 +515,7 @@ if(account){
  }
  function translate(items,fromCard=false){
   single=fromCard;
-  const paid=items.filter(o=>o.amount!==null);
+  const paid=items.filter(o=>!o.manual&&o.amount!==null);
   batch=single?paid:paid.filter(o=>!fullyTranslated(o));skipped=paid.length-batch.length;
   if(!batch.length){if(skipped)notify('Все выбранные товары уже переведены.');return}
   proposals.clear();pos=applied=0;previewItem();dialog.showModal()
@@ -524,6 +524,7 @@ if(account){
  const editError=$('editError');
  $('editOrder').onclick=()=>{
   const o=currentOrder;
+  if(o.manual)return closePanel(orderView,()=>openManual({edit:o}));
   $('sourceTitle').textContent=o.original;
   $('sourceVariant').textContent=o.sku||'Не указан';
   draftName.value=o.title;draftVariant.value=o.variant;
