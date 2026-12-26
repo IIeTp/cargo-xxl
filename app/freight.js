@@ -346,10 +346,10 @@ $('personal').onclose=()=>{
  personGallery?.clear();personGallery=null;
  $('savePerson').onclick=null
 };
-function personal(name,items,all=false){
+function personal(name,items,all=false,period=''){
  personGallery?.clear();
  if(!name||!items.length)return;
- const view=$('personView'),gallery=el('div','parcel-grid product-gallery');view.replaceChildren(el('h2','',personalName(name)),el('p','dim','Cargo XXL · '+(all?'Все покупки':loads[selectedLoad].name)));
+ const view=$('personView'),gallery=el('div','parcel-grid product-gallery');view.replaceChildren(el('h2','',personalName(name)),el('p','dim','Cargo XXL · '+(all?'Все покупки':period||loads[selectedLoad].name)));
  const cards=items.map(o=>recipientItem({
   title:o.title,variant:o.variant,qty:o.qty,cny:o.amount,cost:valueOfOrder(o),
   status:parcelState(o)==='archived'?'delivered':parcelState(o),

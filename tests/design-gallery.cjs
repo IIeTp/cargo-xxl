@@ -132,6 +132,7 @@ async function run(engine,out){
   await page.goBack();await page.locator('#reportItem').waitFor({state:'hidden'});
   await page.locator('#myScope [data-scope="all"]').click();
   assert.equal(await cards.count(),4);
+  assert.equal(await cards.locator('.parcel-owner').count(),4);
   assert.match(page.url(),/#recipient-example\?load=all$/);
   await page.locator('.report-account summary').click();
   await image('all-loads');

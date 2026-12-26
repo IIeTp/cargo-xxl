@@ -97,6 +97,15 @@ try{
  assert.equal($('accountTotal').textContent,'10,00 BYN');
  assert.equal($('accountDebt').textContent,'15,00 BYN');
  assert.match($('accountRows').textContent,/Покупки · 2/);
+ $('peopleLoad').querySelector('[value="1"]').selected=true;$('peopleLoad').onchange();
+ await $('accountRows').querySelector('.account-page').onclick();
+ assert.match($('openPreview').href,/\?load=1$/);
+ assert.equal($('myItems').querySelectorAll('.my-item').length,2);
+ $('closePreview').onclick();
+ $('accountRows').querySelector('.link').onclick();
+ $('personSummary').querySelector('button').onclick();
+ assert.equal($('personView').querySelectorAll('.personalItem').length,2);
+ $('personal').close();$('personDialog').close();
  $('peopleScope').querySelector('[data-scope="all"]').onclick();
  assert.equal($('accountTotal').textContent,'15,00 BYN');
  assert.equal(contents.children.length,2,'a shared track keeps a card per purchase');

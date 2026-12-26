@@ -100,9 +100,15 @@ function matchesBalance(a,key){
  if(key==='empty')return !a.items.length;
  return true
 }
+let peopleChoices;
 function renderPeople(){
  const rows=$('accountRows');rows.replaceChildren();
- peopleScope.fill(loadChoices.filter(([key])=>key!=='all'&&key!=='current'));
+ if(peopleChoices!==loadChoices){
+  peopleChoices=loadChoices;
+  const options=loadChoices.filter(([key])=>key!=='all'&&key!=='current');
+  // Named loads belong before the longer list of parcel states on phones.
+  peopleScope.fill(options.sort(([a],[b])=>Number(/^\d+$/.test(b))-Number(/^\d+$/.test(a))))
+ }
  const filters=peopleFilters.read();
  // Contributions have no load id. Never subtract an account's lifetime
  // payments from the subtotal of a single shipment.
@@ -168,7 +174,7 @@ function renderPeople(){
   }
   row.append(balance,actions);rows.append(row)
  }
- $('accountPeriod').textContent=peopleScope.value==='current'?'По текущей выборке':peopleScope.title;
+ $('accountPeriod').textContent=peopleScope.value==='current'?'Товары и доставка':peopleScope.title;
  $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
  $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
  const missing=actual.filter(o=>billable(o)&&!whoKey(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
@@ -221,8 +227,11 @@ function openAccount(action,name=''){
   const summary=$('personSummary');
   summary.replaceChildren(el('strong','',balanceLabel(a)),el('small','','Начислено '+byn(a.total)+' · Внесено '+byn(a.paid)));
   if(a.items.length){
-   const report=el('button','link','Отчёт по всем покупкам');report.type='button';
-   report.onclick=()=>personal(name,a.items,true);summary.append(report)
+   const period=recipientPeriod(a.items,loadFor,peopleScope.value);
+   const all=peopleScope.value==='all',items=a.items.filter(o=>matchesScope(o,period.key));
+   const report=el('button','link',all?'Отчёт по всем покупкам':'Отчёт · '+(period.label||peopleScope.title));report.type='button';
+   report.onclick=()=>personal(name,items,all,period.label||peopleScope.title);
+   if(items.length)summary.append(report)
   }
   if(a.partial)summary.append(el('small','',pendingLabel(a)));
   $('paymentAmount').value='';$('paymentNote').value='';

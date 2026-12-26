@@ -15,7 +15,7 @@ function recipientPeriod(items,loadOf,choice){
   else if(!last||load.closed>last.closed||load.closed===last.closed&&load.id>last.id)last=load
  }
  if(open.size)return {key:'open',label:open.size===1?open.values().next().value.name:'Открытые грузы · '+open.size};
- if(last)return {key:String(last.id),label:'Последний приход · '+last.name,last:true};
+ if(last)return {key:String(last.id),label:'Последний приход · '+last.name};
  return {key:'all',label:items.length?'Без груза':''}
 }
 function linkWithLoad(token,scope){
@@ -58,7 +58,7 @@ function loadSwitcher(prefix,onChange){
   select.replaceChildren(...choices.map(([value,title])=>optionFor(value,title,key)));
   root.hidden=false;sync()
  }
- return {fill,choose,get value(){return select.value},get title(){return select.options[select.selectedIndex]?.textContent}}
+ return {fill,get value(){return select.value},get title(){return Array.from(select.options).find(o=>o.selected)?.textContent}}
 }
 // The filtered sequence is also the viewer's navigation order. Searching
 // inside a load never changes its totals or the account-wide balance.
@@ -73,10 +73,11 @@ function reportGallery(host,list,cards,kind){
  });
  const empty=el('p','filter-empty','Покупки не найдены. Измени условия поиска или сбрось фильтры.');
  host.append(empty);
- let visible=[];
- const gallery=createGallery(list,(_,index)=>recipientCard(visible,index,kind));
+ let visible=[],mixed=false;
+ const gallery=createGallery(list,(_,index)=>recipientCard(visible,index,kind,mixed));
  function draw(){
   const {query,status,cost,weight,sort}=filters.read();
+  mixed=cards.some(item=>item.load?.id!==cards[0].load?.id);
   visible=cards.filter(item=>{
    if(status!=='all'&&item.status!==status)return false;
    if(weight!=='all'&&!!item.grams!==(weight==='known'))return false;
@@ -204,12 +205,14 @@ function recipientPrice(item){
  if(item.cny!=null)price.append(el('span','recipient-yuan',currencyText(item.cny,'¥')));
  return price
 }
-function recipientCard(items,index,kind){
+function recipientCard(items,index,kind,mixed){
  const item=items[index];
  const {card,cover,body}=parcelCard([item],{
   kind:kind+' recipient-card',open:source=>openRecipientItem(items,index,source)
  });
- card.setAttribute('aria-label','Открыть карточку · '+item.title);
+ const loadName=mixed?(item.load?.name||'Без груза'):'';
+ card.setAttribute('aria-label',['Открыть карточку',item.title,loadName].filter(Boolean).join(' · '));
+ if(loadName)body.append(ownerLine(loadName));
  cover.append(el('span','tag '+item.status,item.statusLabel));
  const variant=[item.variant,item.qty>1||!item.variant?item.qty+' шт.':''].filter(Boolean).join(' · ');
  body.append(productCaption(item.title,variant,{titleClass:'recipient-title'}));

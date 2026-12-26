@@ -45,12 +45,16 @@ async function checkRecipient(browser,engine){
   {title:'Чашки',variant:'Белые',photo:'demo/1.png',qty:2,grams:null,cost:550,delivery:390,cny:1200,status:'transit'},
   {title:'Плед',goodsId:'1234&test=4',qty:1,grams:400,delivery:null,cost:450,cny:990,status:'returned'}
  ];
+ const loads={};
  await p.route('**/*',r=>{
   const req=r.request(),url=new URL(req.url());
   if(url.hostname==='img.pddpic.com')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>'});
   if(url.origin===origin&&url.pathname==='/')return r.fulfill({path:html,contentType:'text/html; charset=utf-8'});
   requests.push(url.pathname);
-  if(url.origin===origin&&url.pathname==='/api/report')return r.fulfill({json:{name:'Тест',items,paid:500}});
+  if(url.origin===origin&&url.pathname==='/api/report'){
+   assert.deepEqual(req.postDataJSON(),{token:'example'});
+   return r.fulfill({json:{name:'Тест',items,paid:500,loads}})
+  }
   return r.abort()
  });
  try{
@@ -114,6 +118,29 @@ async function checkRecipient(browser,engine){
   await p.locator('#myResetFilters').tap();
   assert.equal(await cards.count(),3);
   assert.deepEqual(requests,['/api/report']);
+  // Direct links carry the selection only in the fragment. Closing the
+  // newest load falls back by close time, even if an older load has a higher id.
+  items[0].load=7;items[1].load=2;
+  loads[7]={id:7,name:'Архив',status:'delivered',closed:'2026-03-07 17:00:00'};
+  loads[2]={id:2,name:'Весна',status:'open',closed:null};
+  await p.goto(origin+'/?direct#recipient-example?load=7');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),1);
+  assert.match(await cards.first().textContent(),/Лампа/);
+  await p.locator('#myScope [data-scope="current"]').click();
+  assert.equal(await cards.count(),1);
+  assert.match(await cards.first().textContent(),/Чашки/);
+  assert.match(await p.locator('#myBalance').textContent(),/13,00 BYN/);
+  loads[2].status='closed';loads[2].closed='2026-04-04 10:00:00';
+  await p.reload();await cards.first().waitFor();
+  assert.equal(await p.locator('#myPeriod').textContent(),'Последний приход · Весна');
+  assert.equal(await cards.count(),1);
+  await p.goto(origin+'/?removed#recipient-example?load=44');
+  await p.locator('#myItems').waitFor();
+  assert.equal(await cards.count(),0);
+  await p.locator('#myScope [data-scope="all"]').click();
+  assert.equal(await cards.count(),3);
+  assert.ok(requests.every(path=>path==='/api/report'));
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'recipient-only gallery, measured price, read-only details, photo and Back')
  }finally{await p.close()}
