@@ -710,6 +710,26 @@ with tempfile.TemporaryDirectory() as tmp:
         links=api()['bankLinks']
         assert len(links)==2 and sum(o['share'] for o in links.values())==1632
     print('PASS: account and currency ambiguity, unrelated merchants, multiple lines, shared parcels and surcharges.')
+    manual_pair=clean('manual-1688.sqlite3')
+    with serve(manual_pair) as api:
+        send(a,c)
+        api(statement_pdf(usd,usd,inline=True),200,'/api/bank',api()['version'])
+        def bind(o,cost,status,version=None,payment=1):
+            change={o['id']:dict(who=o['who'],cost=cost,currency='BYN')}
+            return api(dict(changes=change,payment=payment,version=version or api()['version']),status)
+        before=api()
+        bind(a,3123,422)
+        bind(c,3122,422)
+        assert api()==before
+        bind(c,3123,200)
+        paired=api()
+        assert paired['bankLinks'][c['id']]==dict(payment=1,kind='exact',share=3123)
+        bind(c,3123,409,before['version'])
+        bind(c,3123,422,payment=2)
+        assert api()==paired
+        assert api(statement_pdf(usd,usd,inline=True),200,'/api/bank',paired['version'])=={'added':0}
+        assert api()==paired
+    print('PASS: explicit choice for ambiguous USD, store, sum, reuse and revision checks.')
 
 # A manual parcel is one physical unit with independent prices, people and weights.
 with tempfile.TemporaryDirectory() as tmp:

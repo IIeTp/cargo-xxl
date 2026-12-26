@@ -37,10 +37,11 @@ function ledgerDay(r){
  day.append(el('small','','По счёту '+pdfDate(r.posted)));
  return day
 }
-function ledgerAmounts(belarusian,chinese){
+function ledgerAmounts(belarusian,foreign,usd=false){
  const amounts=el('span','ledger-amount');
  amounts.append(el('b','',(belarusian>0?'+':'−')+byn(Math.abs(belarusian))));
- if(Number.isSafeInteger(chinese))amounts.append(el('small','ledger-cny',(chinese>0?'+':chinese<0?'−':'')+yuan(Math.abs(chinese))));
+ if(Number.isSafeInteger(foreign))amounts.append(el('small','ledger-cny',(foreign>0?'+':foreign<0?'−':'')+
+  currencyText(Math.abs(foreign),usd?'USD':'¥')));
  return amounts
 }
 function ledgerParcel(o){
@@ -74,7 +75,7 @@ function ledgerItem(r,o){
   if(o.tracking)product.append(el('small','','Трек '+o.tracking))
  }else{
   parcel=ledgerParcel(o);
-  day.append(el('span','ledger-match',o.manual?sourceName(o):r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
+  day.append(el('span','ledger-match',o.manual||r.usd!=null?sourceName(o):r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
   if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
  }
  if(!original){
@@ -82,7 +83,7 @@ function ledgerItem(r,o){
   if(r.needsReview)product.append(el('small','pdd-caution','Проверь сумму и дату после обновления заказа.'));
   if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
  }
- const amount=split?ledgerAmounts(-link.share,r.needsReview||o.amount==null?null:-o.amount):ledgerAmounts(r.byn,r.cny);
+ const amount=split?ledgerAmounts(-link.share,r.needsReview||o.amount==null?null:-o.amount):ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null);
  const badge=parcel.querySelector('.tag')||day.querySelector('.tag');
  if(badge)photo.append(badge);
  const foot=el('span','item-foot');
@@ -93,7 +94,7 @@ function paymentBand({r,items},index,end){
  const count=items.length,span=end-index;
  const band=el('div','ledger-batch');
  const label=r.byn>0?'Общий возврат':'Общий платёж';
- const local=byn(Math.abs(r.byn)),foreign=yuan(Math.abs(r.cny));
+ const local=byn(Math.abs(r.byn)),foreign=bankAmount(r);
  const number='№'+r.id;
  band.setAttribute('aria-label',[label+' '+number,local,foreign].join(' · '));
  band.append(el('span','band-label',span===count?label:number));
@@ -109,11 +110,12 @@ function statementRow({r},item){
  const row=el('div','ledger-row ledger-unlinked'+(r.byn>0?' credit':''));
  const details=el('div');
  const reason=r.partial?'Распределено '+byn(-r.byn-r.available)+' · осталось '+byn(r.available):
-  r.byn>0?'Не вычитается из цены товара':!r.pdd?'Продавец Pinduoduo не подтверждён':
-  !r.retail||r.fee?'Проверь вид операции и комиссию':'Нет однозначной пары или цена уже введена вручную';
- details.append(el('strong','',r.partial?'Часть платежа без пары':r.byn>0?'Зачисление':r.pdd?'Покупка Pinduoduo':'Списание'),el('small','',reason));
+  r.byn>0?'Не вычитается из цены товара':!bankShop(r)?'Магазин не определён':
+  !r.retail||r.fee?'Проверь вид операции и комиссию':r.usd!=null?'Для сверки нужны один заказ 1688 и одно списание на дату покупки по Китаю или Минску.':
+  'Нет однозначной пары или цена уже введена вручную';
+ details.append(el('strong','',r.partial?'Часть платежа без пары':r.byn>0?'Зачисление':bankShop(r)?'Покупка '+bankLabel(r):'Списание'),el('small','',reason));
  if(r.fee)details.append(el('small','','Комиссия '+byn(r.fee)));
- if(r.group==='Other'&&!r.partial&&r.retail&&r.pdd&&!r.fee){
+ if(r.group==='Other'&&!r.partial&&r.retail&&bankShop(r)&&!r.fee&&r.available){
   const manual=el('button','link','Сопоставить вручную');
   manual.onclick=()=>{
    startPayment(-r.byn,r);
@@ -128,14 +130,14 @@ function statementRow({r},item){
   add.onclick=()=>openManual({debit:r});
   details.append(add)
  }
- row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.cny));
+ row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null));
  return row
 }
 // Search whole operations, keeping all shares and the original total together.
 let statementEntries=[];
 const ledgerGallery=createGroupedGallery($('statementRows'),statementRow,paymentBand);
 function statementSearch(r){
- const values=[r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),yuan(Math.abs(r.cny))];
+ const values=[bankLabel(r),r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),bankAmount(r)];
  if(r.partial)values.push(byn(r.available),'остаток');
  if(r.baseCny)values.push(yuan(r.baseCny),paymentFeeLabel(r));
  for(const o of ledgerItems(r)){
@@ -145,7 +147,7 @@ function statementSearch(r){
   values.push(paymentLabels[link?.kind])
  }
  const other=transactions.get(r.refundOf)||refunds.get(r.id);
- if(other)values.push(pdfDate(other.date),byn(Math.abs(other.byn)),yuan(Math.abs(other.cny)));
+ if(other)values.push(pdfDate(other.date),byn(Math.abs(other.byn)),bankAmount(other));
  return values.join(' ').toLocaleLowerCase('ru')
 }
 const ledgerFilters=listFilters('ledger',filterStatement,{
@@ -213,7 +215,7 @@ $('statementFile').onchange=async()=>{
   const result=await fetch('/api/bank',{method:'POST',headers:{...requestHeaders,'X-Cargo-Version':String(version),'Content-Type':'application/pdf'},
     body:file,cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!result.ok){
-   message.textContent=({409:'База изменилась в другой вкладке. Обнови страницу и повтори загрузку.',413:'Выписка слишком большая. Выбери меньший период.',422:'Не удалось прочитать операции в юанях. Проверь, что в PDF есть текст, валюта счёта BYN и операции в CNY. Цены не изменены.',503:'Временно не удалось обработать выписку.'})[result.status]||'Не удалось обработать PDF.';
+   message.textContent=({409:'База изменилась в другой вкладке. Обнови страницу и повтори загрузку.',413:'Выписка слишком большая. Выбери меньший период.',422:'Проверь, что PDF содержит текст, счёт в BYN и операции в CNY или платежи 1688 в USD. Цены не изменены.',503:'Временно не удалось обработать выписку.'})[result.status]||'Не удалось обработать PDF.';
    return
   }
   const data=await result.json();

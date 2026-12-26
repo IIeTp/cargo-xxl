@@ -484,11 +484,44 @@ int read_state(sqlite3 *db,json_t **out){
     int status=snapshot(db,out,true);
     return finish(db,status,out);
 }
+// A manual choice from the statement consumes the same payment as automatic
+// matching. The UI can allocate it, but cannot spend it twice or change its sum.
+static int link_payment(sqlite3 *db,json_t *input){
+    json_t *changes=json_object_get(input,"changes");
+    int64_t payment=number(input,"payment");
+    if(payment<=0||!json_object_size(changes))return 422;
+    sqlite3_stmt *st=prepare(db,
+        "WITH selected AS MATERIALIZED ("
+        " SELECT o.id AS oid,j.value->>'cost' AS share,-d.byn AS price"
+        " FROM bank_operations d JOIN bank_channels c USING(source)"
+        " JOIN json_each(?1) j JOIN orders o ON o.id=j.key"
+        " LEFT JOIN market_allocations a ON a.order_id=o.id LEFT JOIN market_lines m ON m.id=a.line"
+        " WHERE d.id=?2 AND d.retail=1 AND d.fee=0 AND d.amount<0 AND d.byn<0"
+        " AND c.market=coalesce(m.market,'pdd') AND o.id NOT GLOB 'mp-*'"
+        " AND o.cost IS NULL AND o.cny>0 AND j.value->>'currency'='BYN'"
+        " AND typeof(j.value->>'cost')='integer' AND j.value->>'cost' BETWEEN 1 AND -d.byn"
+        " AND NOT EXISTS(SELECT 1 FROM bank_links WHERE payment=d.id OR order_id=o.id))"
+        " INSERT INTO bank_links(order_id,payment,kind,share)"
+        " SELECT oid,?2,CASE WHEN ?3=1 THEN 'exact' ELSE 'split' END,share FROM selected"
+        " WHERE (SELECT sum(share) FROM selected)=price");
+    if(!st)return 500;
+    char *payload=json_dumps(changes,JSON_COMPACT);
+    if(!payload){sqlite3_finalize(st);return 500;}
+    int rc=sqlite3_bind_text(st,1,payload,-1,SQLITE_TRANSIENT);
+    free(payload);
+    sqlite3_bind_int64(st,2,payment);
+    sqlite3_bind_int64(st,3,(int64_t)json_object_size(changes));
+    if(rc==SQLITE_OK)rc=sqlite3_step(st);
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE)return 500;
+    return (size_t)sqlite3_changes(db)==json_object_size(changes)?200:422;
+}
 int update_state(sqlite3 *db,json_t *input,json_t **out){
     *out=NULL;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=claim_revision(db,input);
     if(status==200&&json_object_get(input,"shipment"))status=apply_settings(db,json_object_get(input,"shipment"));
+    if(status==200&&json_object_get(input,"payment"))status=link_payment(db,input);
     if(status==200)status=apply_orders(db,json_object_get(input,"changes"));
     if(status==200)status=snapshot(db,out,false);
     return finish(db,status,out);

@@ -29,7 +29,8 @@ function preview(){
  if(batch.length){
   const sum=batch.reduce((n,o)=>n+o.amount,0);
   let caption='Товары на '+yuan(sum);
-  if(statementPayment){
+  if(statementPayment?.usd!=null)caption+=' · в выписке '+bankAmount(statementPayment);
+  else if(statementPayment){
    const paid=Math.abs(statementPayment.cny),diff=sum-paid;
    if(diff<0&&(withPaymentFee(sum)===paid||batch.reduce((n,o)=>n+withPaymentFee(o.amount),0)===paid))
     caption+=' · возможная комиссия 3% · '+yuan(-diff);
@@ -43,11 +44,15 @@ function preview(){
   batch.forEach((o,i)=>{const r=el('div','previewrow');r.append(el('span','',o.title),el('b','',byn(parts[i])));p.append(r)});
   p.append(el('p','explain','Итого '+byn(total)))
  }
- const editing=batch.filter(o=>info(o).cost);
+ const linking=statementPayment&&total===-statementPayment.byn;
+ const editing=batch.filter(o=>info(o).cost||linking&&linkFor(o));
+ if(linking&&editing.length)$('commit').disabled=true;
  $('overlap').textContent=$('charged').value&&!total?'Введи сумму больше нуля с точностью до копейки.':
   total&&batch.length&&!valid?'Сумма слишком мала для распределения.':
-  editing.length?'Сохранение заменит существующие списания ('+editing.length+').':'';
- $('commit').textContent=editing.length?'Заменить списание':'Сохранить списание'
+  linking&&editing.length?'Выбери только покупки без цены и списания.':
+  editing.length?'Сохранение заменит существующие списания ('+editing.length+').':
+  statementPayment&&!linking?'Сумма отличается от выписки. Цена сохранится вручную, платёж останется без пары.':'';
+ $('commit').textContent=linking?'Привязать платёж':editing.length?'Заменить списание':'Сохранить списание'
 }
 const manualFilters=listFilters('manual',filterChoices,{fields:[personField,chinaField,loadField],sort:productSort});
 function filterChoices(){
@@ -56,7 +61,8 @@ function filterChoices(){
  const counts={pickAll:0,pickMissing:0,pickPaid:0};
  for(const entry of pickRows){
   const {search,status,cny}=entry;
-  const found=matchesOrder(entry.o,filters)&&(amount===cny||!!statementPayment&&amount===withPaymentFee(cny)||search.includes(query));
+  const found=(!statementPayment||(entry.o.market||'pdd')===bankShop(statementPayment))&&
+   matchesOrder(entry.o,filters)&&(amount===cny||statementPayment?.cny!=null&&amount===withPaymentFee(cny)||search.includes(query));
   if(found){counts.pickAll++;counts[status]++}
   entry.visible=found&&(pickFilter==='pickAll'||pickFilter===status)
  }
@@ -104,11 +110,13 @@ function startPayment(cost,source=null){
  statementPayment=source;
  const note=$('paymentSource');note.replaceChildren();
  if(source){
-  note.append(el('span','','Выписка от '+formatDay(source.date)),
-   el('strong','',byn(Math.abs(source.byn))+' · '+yuan(Math.abs(source.cny))));
+  note.append(el('span','',bankLabel(source)+' · Выписка от '+formatDay(source.date)),
+   el('strong','',byn(Math.abs(source.byn))+' · '+bankAmount(source)));
+  if(source.usd!=null)note.append(el('span','payment-no-match','Платёж 1688 в USD. Сверь дату и состав заказа. Сумма в BYN взята из выписки.'));
   const paid=Math.abs(source.cny);
-  if(!paymentOrders.some(o=>o.amount===paid)){
-   const candidate=paymentOrders.find(o=>withPaymentFee(o.amount)===paid);
+  const sameShop=paymentOrders.filter(o=>(o.market||'pdd')===bankShop(source));
+  if(source.cny!=null&&!sameShop.some(o=>o.amount===paid)){
+   const candidate=sameShop.find(o=>withPaymentFee(o.amount)===paid);
    note.append(el('span','payment-no-match',candidate?'С учётом возможной комиссии 3% подходит цена '+yuan(candidate.amount)+'. Сверь дату и товар.':
     'В покупках нет отдельного заказа на эту сумму в юанях.'))
   }
@@ -130,8 +138,22 @@ $('clearPicks').onclick=()=>{
  chosen.clear();for(const check of $('picks').querySelectorAll('input'))check.checked=false;
  preview()
 };
-$('commit').onclick=()=>{
+$('commit').onclick=async()=>{
  const {batch,total,parts,valid}=paymentPlan();if(!valid)return;
+ if(statementPayment&&total===-statementPayment.byn){
+  if(pending||conflict)return notify('Дождись сохранения или обнови страницу.');
+  if(batch.some(o=>info(o).cost||linkFor(o)))return notify('Выбери только покупки без цены и списания.');
+  const changes=Object.fromEntries(batch.map((o,i)=>[o.id,{...info(o),cost:parts[i],currency:'BYN'}]));
+  const page=$('bankPage');
+  page.inert=true;pending=true;
+  try{
+   await putStateChanges(changes,statementPayment.id);
+   pending=false;location.replace('/#statement');location.reload()
+  }catch{
+   notify('Не удалось привязать платёж. Обнови страницу и проверь списание.')
+  }finally{page.inert=false;pending=false}
+  return
+ }
  batch.forEach((o,i)=>Object.assign(info(o),{cost:parts[i],currency:'BYN'}));
  chosen.clear();statementPayment=null;$('charged').value='';$('paymentSource').textContent='';$('pickSearch').value='';
  if(batch.length===1&&batch[0].tracking){switchPage('Scan');lookup(batch[0].tracking)}else switchPage('Orders');
