@@ -30,7 +30,8 @@ function previewPhoto(o){
 function chinaLine(item){
  const china=el('span','card-china');
  if(item.manual){
-  china.append(el('span','','Вручную'),el('b','',item.manual.shop||''));
+  if(item.manual.shop)china.append(el('span','','Вручную'),el('b','',item.manual.shop));
+  else china.textContent='Вручную';
   return china
  }
  china.dataset.stage=item.stage||'';

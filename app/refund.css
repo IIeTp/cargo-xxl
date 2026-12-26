@@ -5,10 +5,11 @@
 .refund-top .heading-tools{display:contents}
 #refundCancel{grid-area:1/-2/2/-1}
 #refundSource{margin-top:3px}
-.refund-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--radius-field);background:var(--soft);padding:8px 0}
+.refund-summary{display:grid;grid-template-columns:1fr minmax(min-content,1fr) 1fr;border-radius:var(--radius-field);background:var(--soft);padding:8px 0}
 .refund-summary>div{padding-inline:10px}
 .refund-summary>div+div{border-left:1px solid var(--line)}
 .refund-summary strong,.refund-summary small{display:block}
+.refund-summary small{white-space:nowrap}
 .refund-summary strong{font-size:17px;font-weight:650}
 #refundLeft{color:var(--ok)}
 #refundLeft.over,#refundError{color:var(--alert)}
@@ -43,7 +44,9 @@
 #detailRefunds button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;width:100%;margin-top:6px;padding:8px 12px;background:var(--ok-soft);border-color:transparent;color:var(--ok);font-size:14px}
 #detailRefunds small{display:block}
 #detailRefunds button:enabled:hover{border-color:var(--ok)}
-@media(max-width:1119px){
+@media(max-width:1159px){
+ #refundDialog{--pad:14px;width:calc(100% - 24px)}
+ #refundRows{--gallery-min:220px;--gallery-gap:12px}
  .refund-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px}
  .refund-top .heading-tools{display:flex;grid-column:1/-1;flex-wrap:nowrap}
  .refund-summary>div{padding-inline:8px}

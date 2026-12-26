@@ -96,8 +96,8 @@ function openRefund(credit){
    select:{checked:!!selectedPart,label:'Выбрать · '+o.title,change:toggle}
   });
   const slot=el('span','refund-slot'),facts=el('span','refund-facts');
-  facts.append(el('small','',formatDay(o.date.slice(0,10))),el('small','',shopReference(o)));
-  if(o.tracking)facts.append(desc.firstElementChild);
+  facts.append(el('small','',formatDay(o.date.slice(0,10))),el('small','',o.market?shopReference(o):'№ '+shopNumber(o)));
+  if(o.tracking)facts.append(el('small','parcel-track','Трек '+o.tracking));
   slot.append(facts);
   desc.replaceChildren(slot);
   if(previous)desc.prepend(el('small','refund-previous','Уже возвращено '+byn(previous)));
