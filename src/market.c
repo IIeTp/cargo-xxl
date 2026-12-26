@@ -83,22 +83,33 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
         "FROM market_allocations a JOIN orders o ON o.id=a.order_id JOIN parcel_keys p ON p.order_id=o.id "
         "LEFT JOIN parcel_statuses s ON s.tracking=p.parcel LEFT JOIN load_items i ON i.order_id=o.id "
         "LEFT JOIN parcel_arrivals r ON r.tracking=p.parcel LEFT JOIN pdd_refunds f ON f.order_id=o.id "
-        "LEFT JOIN bank_links b ON b.order_id=o.id WHERE a.line=? ORDER BY a.part",-1,&st,NULL)!=SQLITE_OK)return 500;
+        "LEFT JOIN bank_links b ON b.order_id=o.id WHERE a.line=?1 "
+        "UNION ALL SELECT part,NULL,NULL,qty,1 FROM market_omissions WHERE line=?1 ORDER BY 1",-1,&st,NULL)!=SQLITE_OK)return 500;
     sqlite3_bind_text(st,1,base,-1,SQLITE_STATIC);
-    size_t old=0;int rc;
+    size_t old=0,first=0;int rc;
     bool locked=false;
     json_t *saved=json_array();
     while((rc=sqlite3_step(st))==SQLITE_ROW){
         old++;
         const char *tracking=(const char *)sqlite3_column_text(st,1);
-        json_array_append_new(saved,json_pack("{s:s,s:s,s:i}","tracking",tracking,
+        if(tracking&&!first)first=old;
+        json_array_append_new(saved,json_pack("{s:s?,s:s?,s:i}","tracking",tracking,
             "carrier",sqlite3_column_text(st,2),"qty",sqlite3_column_int(st,3)));
         locked|=sqlite3_column_int(st,4)!=0;
     }
     sqlite3_finalize(st);
     int status=422;
     if(rc!=SQLITE_DONE){status=500;goto done;}
-    if(adding&&old){status=json_array_append(batch,row)==0?200:500;goto done;}
+    if(adding&&old){
+        // Deduplicate against a surviving part even if the base row was deleted.
+        if(!first)goto done;
+        json_t *copy=json_copy(row);
+        if(first>1){
+            char id[48];snprintf(id,sizeof id,"%s-%u",base,(unsigned)first);
+            json_object_set_new(copy,"id",json_string(id));
+        }
+        status=json_array_append_new(batch,copy)==0?200:500;goto done;
+    }
     if(!adding&&!old)goto done;
     if(old>1&&!parts){
         if(*str(row,"tracking"))goto done;
@@ -113,14 +124,17 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
         json_t *piece=parts?json_array_get(parts,i):row,*prior=json_array_get(saved,i);
         const char *tracking=str(piece,"tracking"),*carrier=str(piece,"carrier");
         json_int_t qty=json_integer_value(json_object_get(piece,"qty"));
-        if(!tracking||!carrier||qty<1||qty>units-used)goto done;
-        if(parts&&(!*tracking||(i&&strcmp(str(json_array_get(parts,i-1),"tracking"),tracking)>=0)))goto done;
-        if(prior&&(locked||old>1)&&*str(prior,"tracking")&&*tracking&&strcmp(str(prior,"tracking"),tracking))goto done;
+        const char *previous=str(prior,"tracking");
+        if(qty<1||qty>units-used)goto done;
+        if(parts!=saved&&(!tracking||!carrier))goto done;
+        if(parts&&parts!=saved&&(!*tracking||(i&&strcmp(str(json_array_get(parts,i-1),"tracking"),tracking)>=0)))goto done;
+        if(previous&&(locked||old>1)&&*previous&&*tracking&&strcmp(previous,tracking))goto done;
         if(prior&&locked&&qty!=json_integer_value(json_object_get(prior,"qty")))goto done;
         used+=qty;
         // Cumulative rounding preserves the price down to the last 0.01 CNY.
         json_int_t to=(total*used+units/2)/units;
         if(to<=assigned)goto done;
+        if(prior&&!previous){assigned=to;continue;}
         json_t *part=json_copy(row);
         json_object_del(part,"parcels");
         json_object_set_new(part,"part",json_integer((json_int_t)i+1));
@@ -159,7 +173,7 @@ int market_batch(sqlite3 *db,json_t *rows,json_t *batch){
 // plan and personal reports. Those only need the row key or marketplace.
 int market_details(sqlite3 *db,json_t *items){
     sqlite3_stmt *s=NULL;
-    if(sqlite3_prepare_v2(db,"SELECT order_id,market,account,external_id,line_id,line,part,"
+    if(sqlite3_prepare_v2(db,"SELECT order_id,market,account,external_id,line_id,line,row_number() OVER (PARTITION BY line ORDER BY part),"
         "count(*) OVER (PARTITION BY line) FROM market_parcels",-1,&s,NULL)!=SQLITE_OK)return 500;
     int rc;
     while((rc=sqlite3_step(s))==SQLITE_ROW){

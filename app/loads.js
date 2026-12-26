@@ -63,7 +63,7 @@ function refreshLoadFilter(){
 }
 $('loadFilter').onchange=()=>{scope=$('loadFilter').value;orderStatus='allOrders';update()};
 function viewOrders(key){
- scope=key;refreshLoadFilter();showPersonOrders('',true)
+ showPersonOrders('',key)
 }
 let listOrigin=null;
 function showLoads(id=0,source=null){
@@ -94,6 +94,7 @@ for(const button of $('loadActions').querySelectorAll('button')){
   if(button.id==='viewLoadOrders')viewOrders(String(selectedLoad));
   else if(button.id==='checkLoadArrival')openArrivalScanner();
   else if(button.id==='addLoadBill')chooseBill();
+  else if(button.dataset.loadAction==='remove')removeLoad(loads[selectedLoad]);
   else loadDialog(button.dataset.loadAction)
  }
 }
@@ -227,7 +228,7 @@ function renderDetail(l){
  $('loadDates').textContent=dates.pop()||'';
  $('loadHistory').hidden=!dates.length;
  $('loadHistory').textContent=dates.join(' · ');
- const available={rename:!done,reopen:!open,close:open&&group.length,remove:open&&!group.length,deliver:l.status==='closed'};
+ const available={rename:!done,reopen:!open,close:open&&group.length,remove:true,deliver:l.status==='closed'};
  for(const button of $('loadActions').querySelectorAll('[data-load-action]'))button.hidden=!available[button.dataset.loadAction];
  $('checkLoadArrival').hidden=done||!boxes.length;
  $('addLoadBill').hidden=done||!!l.waybill;
@@ -443,8 +444,7 @@ function loadDialog(action,items=[]){
   rename:['Изменить название',name,'Сохранить'],
   close:['Закрыть груз?',name+' · Состав будет зафиксирован. Можно продолжать взвешивание и уточнять доставку.','Закрыть груз'],
   deliver:['Груз доставлен?',name+' перейдёт в историю. Его посылки исчезнут из текущих покупок. Расчёты и долги сохранятся.','Подтвердить доставку'],
-  reopen:['Вернуть в работу?',name+' снова можно будет редактировать. Даты закрытия и доставки будут сброшены.','Открыть заново'],
-  remove:['Удалить пустой груз?',name+' будет удалён. Покупки останутся в базе.','Удалить груз']
+  reopen:['Вернуть в работу?',name+' снова можно будет редактировать. Даты закрытия и доставки будут сброшены.','Открыть заново']
  }[action];
  if(action==='deliver'&&(!hasDeliveryRate(l)||members(l.id).some(o=>!weightOf(o))||net(l)!==weighed(members(l.id)))){
   description[1]+=' Расчёт доставки ещё не завершён. Чтобы исправить вес или параметры позже, открой груз заново.'
@@ -500,7 +500,6 @@ async function submitLoad(request,error){
   const data=await result.json();
   version=data.version;loads=data.loads;membership=data.membership;
   if(request.waybill||(request.action==='create'&&loadAction==='create'))selectedLoad=data.loadId;
-  if(request.action==='remove')selectedLoad=0;
   if(selectedLoad)archive=loads[selectedLoad].status==='delivered';
   refreshLoadFilter();recalculate();
   for(const o of actual)if(data.delivery[o.id]!==undefined)delivery.set(o,data.delivery[o.id]);
@@ -547,5 +546,5 @@ loadForm.onsubmit=async e=>{
  if(!await submitLoad(request,error))return;
  if(loadAction==='assign')clearOrderSelection();
  loadModal.close();
- notify(({create:'Груз создан',rename:'Название сохранено',assign:'Состав груза обновлён',close:'Груз закрыт',deliver:'Груз доставлен и перемещён в историю',reopen:'Груз снова в работе',remove:'Пустой груз удалён'})[request.action])
+ notify(({create:'Груз создан',rename:'Название сохранено',assign:'Состав груза обновлён',close:'Груз закрыт',deliver:'Груз доставлен и перемещён в историю',reopen:'Груз снова в работе'})[request.action])
 };

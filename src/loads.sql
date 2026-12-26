@@ -12,6 +12,14 @@ CREATE TABLE IF NOT EXISTS loads(
         charge IS NOT NULL AND charge BETWEEN 0 AND 999999999)),
  CHECK((closed IS NULL)=(status='open') AND (delivered IS NOT NULL)=(status='delivered'))
 ) STRICT;
+-- A saved recipient link may refer to a removed load. Do not recycle its ID.
+CREATE TABLE IF NOT EXISTS load_history(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_deleted INTEGER NOT NULL
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS reserve_load_id AFTER DELETE ON loads BEGIN
+ INSERT INTO load_history VALUES(1,old.id)
+ ON CONFLICT(singleton) DO UPDATE SET last_deleted=max(last_deleted,old.id);
+END;
 CREATE TABLE IF NOT EXISTS load_items(
  order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
  load_id INTEGER NOT NULL REFERENCES loads(id)

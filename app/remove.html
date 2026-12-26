@@ -1,0 +1,18 @@
+<dialog id="removeDialog" aria-labelledby="removeTitle" aria-describedby="removeSubject removeEffect removeFinal">
+ <h2 id="removeTitle"></h2>
+ <div id="removeSubject"></div>
+ <fieldset id="removeScope" hidden>
+  <legend>Что удалить</legend>
+  <label><input type="radio" name="removeScope" id="removeOne" value="item">Только этот товар</label>
+  <label><input type="radio" name="removeScope" id="removeWhole" value="parcel"><span id="removeWholeLabel"></span></label>
+ </fieldset>
+ <p id="removeEffect"></p>
+ <label id="removeHistoryLabel" hidden><input type="checkbox" id="removeHistory">Удалить также историю платежей</label>
+ <p id="removeFinal">Отменить удаление будет нельзя.</p>
+ <p id="removeError" role="alert"></p>
+ <div class="remove-actions">
+  <button type="button" id="cancelRemoval" autofocus>Отмена</button>
+  <button type="button" id="confirmRemoval">Удалить</button>
+ </div>
+</dialog>
+<template id="trashIcon"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></svg></template>

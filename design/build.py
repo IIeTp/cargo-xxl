@@ -43,5 +43,6 @@ replace("'/#statement", "'#statement")
 ready = "document.querySelector('main').removeAttribute('inert');"
 replace(ready, ready + '\n' + scenes)
 page = page.replace('<script>', fixture + '<script>', 1)
-for name, text in [('index.html', board), ('app.html', reference), ('live.html', page)]:
+recipient = page.replace(fixture, fixture + '<script>' + (here / 'recipient.js').read_text(encoding='utf-8') + '</script>', 1)
+for name, text in [('index.html', board), ('app.html', reference), ('live.html', page), ('recipient.html', recipient)]:
     (out / name).write_text(text, encoding='utf-8')

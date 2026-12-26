@@ -60,6 +60,15 @@ CREATE TABLE IF NOT EXISTS market_allocations(
  part INTEGER NOT NULL CHECK(part BETWEEN 1 AND 100),
  UNIQUE(line,part)
 ) STRICT;
+-- While other boxes of a commercial line still exist, keep only the missing
+-- quantity and slot for rounding. A sync must not reassign the full price to
+-- the remaining boxes. The last deletion forgets the entire line.
+CREATE TABLE IF NOT EXISTS market_omissions(
+ line TEXT NOT NULL REFERENCES market_lines(id) ON DELETE CASCADE,
+ part INTEGER NOT NULL CHECK(part BETWEEN 1 AND 100),
+ qty INTEGER NOT NULL CHECK(qty>0),
+ PRIMARY KEY(line,part)
+) STRICT;
 -- The first part already has the current title, variant and recipient. Copy
 -- localization flags exactly, including manual edits to only one field.
 CREATE TRIGGER IF NOT EXISTS inherit_market_line AFTER INSERT ON market_allocations

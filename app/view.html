@@ -36,6 +36,7 @@ document.fonts?.load('600 14px "Adwaita UI"').catch(()=>{});
 {{access.css}}
 {{report.css}}
 {{manual.css}}
+{{remove.css}}
 </style>
 <div id="orderOptions" role="listbox" tabindex="-1" popover="auto"></div>
 {{access.html}}
@@ -73,6 +74,7 @@ if(typeof location!=='undefined'){
 {{freight.html}}
 {{waybill.html}}
 {{bank.html}}
+{{remove.html}}
 </div>
 </main><div role="status" id="notice" class="notice"></div>
 <template id="third-party-notices">
@@ -124,6 +126,7 @@ function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeou
 {{pdd-json.js}}
 {{import.js}}
 {{account.js}}
+{{remove.js}}
 {{manual.js}}
 {{updates.js}}
 if(typeof location!=='undefined'&&location.hash==='#arrivals')setScanMode(true);

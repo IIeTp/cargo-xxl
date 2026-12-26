@@ -43,7 +43,7 @@ def serve(path):
                 headers['Content-Type']='application/pdf'
                 conn.request('POST',path,data,headers)
             else:
-                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
+                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual','/api/remove') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
             res=conn.getresponse()
             assert res.status==status,(res.status,status)
             result=res.read()
@@ -310,7 +310,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()==before
         res=api(payment,200,'/api/people')
         api(payment,409,'/api/people')
-        assert res['payments']==[dict(name='Вероника',day='2026-04-04',amount=2301,note='Перевод')]
+        assert res['payments']==[dict(id=1,name='Вероника',day='2026-04-04',amount=2301,note='Перевод')]
         person('payment',amount=199,note='',day='2026-04-05')
         person('payment',expected=422,amount=-2501,note='',day='2026-04-05')
         person('payment',amount=-500,note='Возврат',day='2026-04-05')
@@ -623,6 +623,26 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()['orders']==data['orders']
         assert api()['arrivals']==data['arrivals']
+        # Removing the first package must not let a sync bill the full line
+        # against the surviving package or break the next import.
+        shipment=first['id']
+        def drop_part(ident,receipt=0):
+            api(dict(version=api()['version'],kind='item',id=ident,receiptId=receipt,
+                     count=1,confirm=True),path='/api/remove')
+        drop_part(shipment,data['arrivals']['ZT000001']['id'])
+        assert shipment in api(path='/api/pdd') and shipment not in api()['pdd']
+        assert send(first)['skipped']==1
+        assert send(dict(first,action='update',stage='completed'))['updated']==1
+        assert next(r for r in api()['orders'] if r[1]==shipment+'-2')[7]==667
+        assert 'ZT000001' in api()['arrivals']
+        drop_part(shipment+'-2')
+        assert shipment not in api(path='/api/pdd')
+        assert send(first)['added']==2
+        drop_part(shipment+'-2')
+        short={**first,'action':'update','tracking':'','stage':'completed'}
+        del short['parcels']
+        assert send(short)['updated']==1
+        assert next(r for r in api()['orders'] if r[1]==shipment)[7]==334
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
 
     def clean(name):
@@ -851,3 +871,51 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()==final
     print('PASS: manual parcels, bank portions, rounding, reimport, rollback, grouping, receipt identity, closed loads and restart.')
+    with serve(path) as api:
+        def remove(kind,ident,expected=200,**opts):
+            before=api()
+            payload=dict(kind=kind,id=ident,version=before['version'],confirm=True)
+            result=api({**payload,**opts},expected,'/api/remove')
+            after=api()
+            if expected==200:assert after['version']==result['version']==before['version']+1
+            else:assert after==before
+            return after
+        remove('load',load,422,confirm=False)
+        remove('load',load,409,version=final['version']-1)
+        remove('load',str(load),422)
+        remove('unknown',load,422)
+        # Delete a nonempty closed shipment, keeping the goods, scans and cost.
+        loose=remove('load',load)
+        assert loose['membership']==loose['loads']=={} and loose['saved']==final['saved']
+        assert loose['arrivals']==final['arrivals'] and loose['orders']==final['orders']
+        replacement=api(dict(action='create',name='Другой',version=loose['version'],orders=[]),path='/api/loads')
+        assert replacement['loadId']>load
+        for amount in (300,-120):
+            api(dict(action='payment',amount=amount,name='Тест',day='2026-03-11',note='',version=api()['version']),path='/api/people')
+        refund,deposit=api()['payments']
+        remove('payment',deposit['id'],422)
+        remove('payment',refund['id'])
+        assert api()['payments']==[deposit]
+        remove('person','Тест',422)
+        after=remove('person','Тест',removePayments=True)
+        assert 'Тест' not in after['profiles'] and after['payments']==[]
+        assert after['saved'][a]==dict(final['saved'][a],who='') and after['saved'][b]==final['saved'][b]
+        # Confirmed selection controls the exact set. No effects leak past rollback.
+        remove('parcel',a,409,receiptId=0,count=3)
+        remove('parcel',a,409,receiptId=receipt['id'],count=1)
+        kept=remove('item',a,receiptId=receipt['id'],count=1)
+        assert a not in kept['manual'] and kept['arrivals'][key]==receipt and b in kept['saved']
+        rest=remove('parcel',b,receiptId=receipt['id'],count=2)
+        assert key not in rest['arrivals'] and key not in rest['parcelStatuses']
+        assert set(rest['saved'])=={x,y,z}
+        kept=remove('item',x,receiptId=0,count=1)
+        assert x not in kept['bankLinks'] and kept['ledger']==final['ledger']
+        assert kept['bankLinks'][y]==final['bankLinks'][y] and kept['saved'][y]==final['saved'][y]
+        after=remove('bank',charges[-450])
+        assert after['saved'][y]==dict(who='') and after['saved'][z]==final['saved'][z]
+        assert after['bankLinks']=={z:final['bankLinks'][z]}
+        assert all(r['id']!=charges[-450] for r in after['ledger'])
+        remove('bank',charges[-450],422)
+        with sqlite3.connect(path) as check:assert not check.execute('PRAGMA foreign_key_check').fetchall()
+    with serve(path) as api:assert api()==after
+    print('PASS: confirmed, revision-checked removal, shared parcels, protected refunds, bank shares and load IDs.')

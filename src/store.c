@@ -233,11 +233,11 @@ static int read_people(sqlite3 *db,json_t *state){
     }
     sqlite3_finalize(st);
     if(rc!=SQLITE_DONE)return 500;
-    st=prepare(db,"SELECT name,day,amount,note FROM recipient_payments ORDER BY day DESC,id DESC");
+    st=prepare(db,"SELECT name,day,amount,note,id FROM recipient_payments ORDER BY day DESC,id DESC");
     if(!st)return 500;
     while((rc=sqlite3_step(st))==SQLITE_ROW)
-        json_array_append_new(payments,json_pack("{s:s,s:s,s:I,s:s}","name",text(st,0),"day",text(st,1),
-          "amount",(json_int_t)sqlite3_column_int64(st,2),"note",text(st,3)));
+        json_array_append_new(payments,json_pack("{s:s,s:s,s:I,s:s,s:I}","name",text(st,0),"day",text(st,1),
+          "amount",(json_int_t)sqlite3_column_int64(st,2),"note",text(st,3),"id",(json_int_t)sqlite3_column_int64(st,4)));
     sqlite3_finalize(st);
     return rc==SQLITE_DONE?200:500;
 }
@@ -1009,7 +1009,8 @@ static int change_load(sqlite3 *db,json_t *input,int64_t *id){
     if((create||rename)&&!person_name(name))return 422;
     if(ids&&(!create||!json_is_array(ids)))return 422;
     const char *sql;
-    if(create)sql="INSERT INTO loads(name) VALUES(?1)";
+    if(create)sql="INSERT INTO loads(id,name) SELECT max(coalesce((SELECT max(id) FROM loads),0),"
+                  "coalesce((SELECT last_deleted FROM load_history),0))+1,?1";
     else if(rename)sql="UPDATE loads SET name=?2 WHERE id=?1 AND status<>'delivered'";
     else if(!strcmp(action,"close"))sql="UPDATE loads SET status='closed',closed=CURRENT_TIMESTAMP "
         "WHERE id=? AND status='open' AND EXISTS(SELECT 1 FROM load_items WHERE load_id=loads.id)";
@@ -1052,6 +1053,108 @@ int update_loads(sqlite3 *db,json_t *input,json_t **out){
 
 // Manual changes protect both the order revision and the receipt last seen.
 // The scanner has its own sequence and does not advance the order revision.
+// Each deletion is scoped to the authenticated workspace. Bind the same ID
+// throughout the transaction. Only the final statement must affect a row.
+static int remove_step(sqlite3 *db,const char *sql,json_t *id,bool required){
+    sqlite3_stmt *st=prepare(db,sql);
+    if(!st)return 500;
+    int rc=json_is_integer(id)?sqlite3_bind_int64(st,1,json_integer_value(id)):
+        sqlite3_bind_text(st,1,json_string_value(id),-1,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK)rc=sqlite3_step(st);
+    sqlite3_finalize(st);
+    if(rc==SQLITE_CONSTRAINT||(rc==SQLITE_DONE&&required&&!sqlite3_changes(db)))return 422;
+    return rc==SQLITE_DONE?200:500;
+}
+
+static int remove_orders(sqlite3 *db,json_t *input,bool whole){
+    const char *id=json_string_value(json_object_get(input,"id"));
+    int64_t receipt=number(input,"receiptId"),count=number(input,"count");
+    if(!field(id,1,64)||receipt<0||count<1||(!whole&&count!=1))return 422;
+    // Scans can change without advancing the workspace revision. Check the
+    // receipt and identify the physical parcel on the server, including a
+    // manual batch with no tracking number. A cancelled import has no key.
+    sqlite3_stmt *st=prepare(db,"CREATE TEMP TABLE removing AS "
+        "WITH target AS (SELECT o.id,p.parcel FROM orders o LEFT JOIN parcel_keys p ON p.order_id=o.id "
+        "LEFT JOIN parcel_arrivals r ON r.tracking=p.parcel WHERE o.id=?1 AND coalesce(r.id,0)=?2) "
+        "SELECT o.id,t.parcel,b.payment,a.line FROM target t JOIN orders o ON o.id=t.id OR "
+        "(?3 AND o.id IN (SELECT order_id FROM parcel_keys WHERE parcel=t.parcel)) "
+        "LEFT JOIN bank_links b ON b.order_id=o.id LEFT JOIN market_allocations a ON a.order_id=o.id");
+    if(!st)return 500;
+    sqlite3_bind_text(st,1,id,-1,SQLITE_TRANSIENT);
+    sqlite3_bind_int64(st,2,receipt);
+    sqlite3_bind_int(st,3,whole);
+    int rc=sqlite3_step(st);
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE)return 500;
+    st=prepare(db,"SELECT count(*) FROM removing");
+    if(!st)return 500;
+    int status=sqlite3_step(st)!=SQLITE_ROW?500:sqlite3_column_int64(st,0)==count?200:409;
+    sqlite3_finalize(st);
+    if(status!=200)return status;
+    // Keep other shares, the original bank operation and other parcels intact.
+    const char *sql=
+        "DELETE FROM bank_links WHERE order_id IN (SELECT id FROM removing);"
+        "DELETE FROM bank_markups WHERE payment IN (SELECT payment FROM removing) "
+        "AND NOT EXISTS(SELECT 1 FROM bank_links WHERE payment=bank_markups.payment);"
+        "INSERT INTO market_omissions(line,part,qty) "
+        "SELECT a.line,a.part,o.qty FROM market_allocations a JOIN orders o ON o.id=a.order_id "
+        "WHERE a.order_id IN (SELECT id FROM removing);"
+        "DELETE FROM orders WHERE id IN (SELECT id FROM removing);"
+        "DELETE FROM market_lines WHERE id IN (SELECT line FROM removing) "
+        "AND NOT EXISTS(SELECT 1 FROM market_allocations WHERE line=market_lines.id);"
+        "DELETE FROM parcel_arrivals WHERE tracking IN (SELECT parcel FROM removing EXCEPT SELECT parcel FROM parcel_keys);"
+        "DELETE FROM parcel_statuses WHERE tracking IN (SELECT parcel FROM removing EXCEPT SELECT parcel FROM parcel_keys);"
+        "DROP TABLE temp.removing;";
+    return sqlite3_exec(db,sql,NULL,NULL,NULL)==SQLITE_OK?200:500;
+}
+
+static int apply_removal(sqlite3 *db,json_t *input){
+    const char *kind=json_string_value(json_object_get(input,"kind"));
+    json_t *id=json_object_get(input,"id");
+    if(!kind)return 422;
+    if(!strcmp(kind,"item")||!strcmp(kind,"parcel"))return remove_orders(db,input,!strcmp(kind,"parcel"));
+    if(!strcmp(kind,"person")){
+        if(!person_name(json_string_value(id)))return 422;
+        int status=remove_step(db,"UPDATE orders SET who='' WHERE trim(who)=?1",id,false);
+        if(status!=200)return status;
+        if(json_is_true(json_object_get(input,"removePayments"))){
+            status=remove_step(db,"DELETE FROM recipient_payments WHERE name=?1",id,false);
+            if(status!=200)return status;
+        }
+        return remove_step(db,"DELETE FROM recipients WHERE name=?1",id,true);
+    }
+    if(number(input,"id")<1)return 422;
+    if(!strcmp(kind,"load")){
+        int status=remove_step(db,"DELETE FROM load_items WHERE load_id=?1",id,false);
+        if(status!=200)return status;
+        return remove_step(db,"DELETE FROM loads WHERE id=?1",id,true);
+    }
+    if(!strcmp(kind,"payment")){
+        return remove_step(db,"DELETE FROM recipient_payments WHERE id=?1 AND "
+            "(SELECT coalesce(sum(p.amount),0) FROM recipient_payments p "
+            "WHERE p.name=recipient_payments.name AND p.id<>?1) BETWEEN 0 AND 9007199254740991",id,true);
+    }
+    if(!strcmp(kind,"bank")){
+        // A price edited after reconciliation no longer belongs to the charge.
+        int status=remove_step(db,"UPDATE orders SET cost=NULL,currency=NULL WHERE currency='BYN' AND "
+            "EXISTS(SELECT 1 FROM bank_links b WHERE b.payment=?1 AND b.order_id=orders.id AND b.share=orders.cost)",id,false);
+        if(status==200)status=remove_step(db,"DELETE FROM bank_links WHERE payment=?1",id,false);
+        if(status!=200)return status;
+        return remove_step(db,"DELETE FROM bank_operations WHERE id=?1",id,true);
+    }
+    return 422;
+}
+
+int remove_record(sqlite3 *db,json_t *input,json_t **out){
+    *out=NULL;
+    if(!json_is_true(json_object_get(input,"confirm")))return 422;
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
+    int status=claim_revision(db,input);
+    if(status==200)status=apply_removal(db,input);
+    if(status==200)*out=json_pack("{s:I}","version",(json_int_t)(number(input,"version")+1));
+    return finish(db,status,out);
+}
+
 int update_parcel(sqlite3 *db,json_t *input,json_t **out){
     *out=NULL;
     const char *order=json_string_value(json_object_get(input,"order"));

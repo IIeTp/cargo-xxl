@@ -64,7 +64,7 @@ try{
  $('newLoad').onclick();$('loadName').value='Первый';await confirm();
  $('manageLoad').onclick();assert.ok($('loadMenu').open);
  assert.ok($('viewLoadOrders').hidden&&$('checkLoadArrival').hidden);
- assert.ok(!action('Удалить пустой груз').hidden&&action('Закрыть груз').hidden);
+ assert.ok(!action('Удалить груз').hidden&&action('Закрыть груз').hidden);
  $('dismissLoadMenu').onclick();
  $('collectParcels').onclick();
  assert.equal($('pickParcels').children.length,2);
@@ -91,6 +91,23 @@ try{
  assert.deepEqual(checks.map(c=>c.checked),[true,false]);
  await confirm();
  const contents=$('loadParcels');
+ // Current receipts only contain the two assigned products. Contributions
+ // and the debt are lifetime values, including the third, unassigned order.
+ assert.equal($('peopleLoad').value,'current');
+ assert.equal($('accountTotal').textContent,'10,00 BYN');
+ assert.equal($('accountDebt').textContent,'15,00 BYN');
+ assert.match($('accountRows').textContent,/Покупки · 2/);
+ $('peopleLoad').querySelector('[value="1"]').selected=true;$('peopleLoad').onchange();
+ await $('accountRows').querySelector('.account-page').onclick();
+ assert.match($('openPreview').href,/\?load=1$/);
+ assert.equal($('myItems').querySelectorAll('.my-item').length,2);
+ $('closePreview').onclick();
+ $('accountRows').querySelector('.link').onclick();
+ $('personSummary').querySelector('button').onclick();
+ assert.equal($('personView').querySelectorAll('.personalItem').length,2);
+ $('personal').close();$('personDialog').close();
+ $('peopleScope').querySelector('[data-scope="all"]').onclick();
+ assert.equal($('accountTotal').textContent,'15,00 BYN');
  assert.equal(contents.children.length,2,'a shared track keeps a card per purchase');
  assert.equal(contents.querySelectorAll('.gallery-group').length,2);
  assert.match(contents.querySelector('.track-band').textContent,/Общая посылка.*YT000001/);
@@ -130,7 +147,13 @@ try{
  await undoExternal.onclick();await undoExternal.onclick();
  assert.deepEqual((await read()).arrivals,{});
  $('weighMode').onclick();$('goFreight').onclick();
- assert.ok(action('Удалить пустой груз').hidden&&!action('Закрыть груз').hidden);
+ assert.ok(!action('Удалить груз').hidden&&!action('Закрыть груз').hidden);
+ const priorRemoval=await read();
+ $('manageLoad').onclick();action('Удалить груз').onclick();
+ assert.ok($('removeDialog').open&&!$('loadMenu').open);
+ assert.match($('removeSubject').textContent,/Первый/);
+ $('cancelRemoval').onclick();
+ assert.deepEqual(await read(),priorRemoval);
  assert.equal($('shipmentCost').textContent,'Указать');
  $('editShipment').onclick();assert.ok($('deliveryDialog').open);
  assert.equal($('tare').hasAttribute('required'),false);
@@ -336,6 +359,18 @@ try{
  assert.equal($('personView').querySelectorAll('.personalItem').length,3);
  assert.match($('personView').textContent,/К доплате 17,50 BYN/);
  $('personal').close();$('personDialog').close();
+ $('peopleScope').querySelector('[data-scope="current"]').onclick();
+ assert.match($('accountRows').textContent,/Последний приход · /);
+ assert.equal($('accountTotal').textContent,'12,50 BYN');
+ await $('accountRows').querySelector('.account-page').onclick();
+ assert.equal($('myItems').querySelectorAll('.my-item').length,2);
+ assert.match($('myPeriod').textContent,/Последний приход · /);
+ assert.doesNotMatch($('openPreview').href,/load=/);
+ $('myScope').querySelector('[data-scope="all"]').onclick();
+ assert.equal($('myItems').querySelectorAll('.my-item').length,3);
+ assert.match($('openPreview').href,/\?load=all$/);
+ $('closePreview').onclick();
+ $('peopleScope').querySelector('[data-scope="all"]').onclick();
  assert.equal(visible().length,1);
  $('viewLoadOrders').onclick();
  assert.equal($('chinaFilter').value,'all');

@@ -13,7 +13,7 @@ async function run(engine,out){
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('**/*',route=>{
    const url=new URL(route.request().url());
-   if(url.origin===origin&&['/index.html','/app.html','/live.html'].includes(url.pathname)){
+   if(url.origin===origin&&['/index.html','/app.html','/live.html','/recipient.html'].includes(url.pathname)){
     return route.fulfill({path:path.resolve('build/design'+url.pathname),contentType:'text/html; charset=utf-8'})
    }
    errors.push(url.pathname);return route.abort()
@@ -109,6 +109,44 @@ async function run(engine,out){
   await page.locator('#rows.windowed .order-recipient').first().waitFor();
   assert.match(await page.locator('#orderCount').textContent(),/1200 из 1200/);
   await image('desktop');
+  await page.goto(origin+'/recipient.html');
+  const cards=page.locator('#myItems .my-item');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),2);
+  assert.match(await page.locator('#myBalance').textContent(),/Декабрь · 01.*63,69 BYN/);
+  for(const width of [1440,1024,768,320,390]){
+   await page.setViewportSize({width,height:width>600?900:844});
+   await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.querySelectorAll('#myItems img')].map(img=>img.decode()))});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'recipient page overflow '+width);
+   assert.ok(await page.locator('#myLoadButton').evaluate(b=>b.scrollWidth<=b.clientWidth+1),'clipped selector '+width);
+   if(width===390)assert.equal(await cards.nth(0).locator('.recipient-title').evaluate(n=>n.offsetTop),
+    await cards.nth(1).locator('.recipient-title').evaluate(n=>n.offsetTop));
+   if(width===390||width===1440)await image('loads-'+width)
+  }
+  await page.locator('#myLoadButton').click();
+  await page.locator('#orderOptions [data-value="1"]').waitFor();
+  await image('choose-load');
+  await page.locator('#orderOptions [data-value="1"]').click();
+  assert.equal(await cards.count(),1);
+  assert.match(await cards.first().textContent(),/Термокружка/);
+  assert.match(page.url(),/#recipient-example\?load=1$/);
+  await cards.first().click();
+  assert.equal(await page.locator('#reportStep').innerText(),'1 из 1');
+  await page.goBack();await page.locator('#reportItem').waitFor({state:'hidden'});
+  await page.locator('#myScope [data-scope="all"]').click();
+  assert.equal(await cards.count(),4);
+  assert.equal(await cards.locator('.parcel-owner').count(),4);
+  assert.match(page.url(),/#recipient-example\?load=all$/);
+  await page.locator('.report-account summary').click();
+  await image('all-loads');
+  await page.locator('#myScope [data-scope="current"]').click();
+  assert.equal(await cards.count(),2);
+  assert.match(page.url(),/#recipient-example$/);
+  await page.goto(origin+'/recipient.html?last');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),2);
+  assert.equal(await page.locator('#myPeriod').innerText(),'Последний приход · Декабрь · 01');
+  await image('last-load');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'design gallery, original, new recipient, virtual list')
  }finally{await browser.close()}

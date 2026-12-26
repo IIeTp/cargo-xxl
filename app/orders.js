@@ -207,6 +207,7 @@ function showOrder(o,list=null,restoring=false){
  restoreFields();orderCard(o);currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
+ orderRemovalActions(o);
  $('detailVariant').textContent=o.caption;
  $('shopLabel').textContent=o.manual?marketplaceName(o.market):'Заказ на '+marketplaceName(o.market);
  $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId,o.market,o.product);
@@ -457,8 +458,8 @@ function update(){
   $('resetOrders').hidden=!orders.length
  }
 }
-function showPersonOrders(name,keepScope=false){
- if(!keepScope){scope=name?'all':'current';refreshLoadFilter()}
+function showPersonOrders(name,key='current'){
+ scope=key;refreshLoadFilter();
  shopFilter.options[0].selected=true;filterWho=name;$('orderSearch').value='';orderStatus='allOrders';chinaFilter.options[0].selected=true;
  for(const option of $('orderPerson').options)if(option.value===name)option.selected=true;
  update();switchPage('Orders')

@@ -130,6 +130,7 @@ with tempfile.TemporaryDirectory() as work:
         user.headers['X-Cargo-Space']=info['space']
         user.send('people',dict(action='create',version=2,name='Bypass'),403)
         user.send('manual',dict(version=2),403)
+        user.send('remove',dict(kind='item',id=row['id'],count=1,receiptId=0,confirm=True,version=2),403)
         user.headers['X-Cargo-Space']=u['space']
         first=row['id'];assert admin.send('pdd')[first]['refresh']
         assert not admin.send('pdd')[other['id']]['refresh']
@@ -149,6 +150,7 @@ with tempfile.TemporaryDirectory() as work:
         assert admin.send('state')['profiles']['Alias']=='Маша'
         assert link==admin.send('link',{'name':'Alias'})['token']
         data=anon.send('report',dict(token=link,name='Unknown'))
+        assert data['loads']=={} and 'load' not in data['items'][0]
         assert data['paid']==230 and data['name']=='Маша' and len(data['items'])==1 and data['items'][0]['cost']==320
         assert data['items'][0]['goodsId']=='873' and 'skuId' not in data['items'][0]
         assert other['goodsId'] not in json.dumps(data)
@@ -159,6 +161,8 @@ with tempfile.TemporaryDirectory() as work:
         admin.send('state',dict(version=admin.send('state')['version'],changes={first:dict(who='Alias',cost=320,currency='BYN')},
             shipment=dict(id=1,gross=50000,tare=5000,charge=50000)),verb='PUT')
         data=anon.send('report',dict(token=link))
+        assert data['items'][0]['load']==1
+        assert data['loads']=={'1':dict(id=1,name='Freight',status='open',closed=None)}
         assert len(data['items'])==1 and data['items'][0]['grams'] is None and data['items'][0]['delivery'] is None
         assert 'estimatedGrams' not in data['items'][0]
         assert admin.send('state')['estimatedGrams'][first]==22500
@@ -464,6 +468,17 @@ with tempfile.TemporaryDirectory() as work:
         assert report['items'][0]['status']=='waiting' and report['items'][0]['delivery'] is None
         assert report['items'][0]['cny'] is None and report['items'][0]['cost']==401
         assert all(w not in json.dumps(report) for w in [manual_id,batch,'Manual shop','PRIVATE-ID'])
+        target=dict(kind='person',id='Manual person',confirm=True)
+        # A public link cannot perform an admin action. A different workspace
+        # cannot target the recipient even when its operator is the superuser.
+        anon.send('remove',dict(target,version=1),401)
+        admin.send('remove',dict(target,version=admin.send('state')['version']),422)
+        assert anon.send('report',dict(token=report_token))==report
+        user.update('remove',**target)
+        anon.send('report',dict(token=report_token),404)
+        assert user.send('state')['saved'][manual_id]==dict(who='',cost=401,currency='BYN')
+        user.update('remove',kind='parcel',id=manual_id,count=1,receiptId=0,confirm=True)
+        assert manual_id not in user.send('state')['manual']
         assert password.encode() not in db.read_bytes() and secret.encode() not in db.read_bytes()
         with sqlite3.connect(db) as cx:
             assert cx.execute('SELECT count(*) FROM accounts WHERE super=1').fetchone()==(1,)
