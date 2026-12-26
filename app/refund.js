@@ -52,6 +52,7 @@ function openRefund(credit){
    part.input?.setAttribute('aria-invalid',String(!amount||exceeds))
   }
   chosenOnly.textContent='Выбрано · '+selected.size;
+  chosenOnly.disabled=!selected.size;
   chosenOnly.setAttribute('aria-pressed',String(only));
   $('refundUsed').textContent=byn(total);
   $('refundLeftLabel').textContent=left<0?'Превышение':'Свободно';
@@ -66,7 +67,7 @@ function openRefund(credit){
  function inputs(row,part){
   const editor=el('div','refund-entry'),amount=el('input'),mode=el('select');
   const title=part.entry.o.title;
-  amount.inputMode='decimal';amount.value=part.value;amount.placeholder='Сумма, BYN';
+  amount.inputMode='decimal';amount.value=part.value;amount.placeholder='Сумма';
   amount.setAttribute('aria-label','Возврат в BYN · '+title);
   mode.setAttribute('aria-label','Вид возврата · '+title);
   const kind=part.full?'full':'partial';
@@ -76,7 +77,9 @@ function openRefund(credit){
   amount.oninput=()=>{part.value=amount.value;update()};
   amount.onblur=()=>{if(cents(part.value))amount.value=part.value=money(cents(part.value))};
   mode.onchange=()=>{part.full=mode.value==='full';update()};
-  editor.append(amount,mode);row.append(editor)
+  const field=el('span','refund-amount');
+  field.append(amount,el('small','','BYN'));
+  editor.append(field,mode);row.append(editor)
  }
  function render(entry){
   const {o,previous,remaining}=entry;
