@@ -176,9 +176,9 @@ function chooseDebit(){
  const ranked=debits.map(d=>{
   const {r,left,cny}=d;
   const hint=goods?.sum===cny?'Совпадает сумма':goods?.fees.includes(cny)?'Возможно, +3%':'';
-  const day=formatDay(r.date),local=byn(-r.byn),foreign=bankAmount(r);
+  const day=formatDay(r.date),local=byn(-r.byn),foreign=bankAmount(r),shop=bankLabel(r);
   const rank=(hint?2:0)+(r.date===date.value?1:0);
-  return {d,rank,hint,day,local,foreign,match:clean([day,bankLabel(r),local,foreign,byn(left),'№'+r.id].join('|').toLowerCase())}
+  return {d,rank,hint,day,local,foreign,shop,match:clean([day,shop,local,foreign,byn(left),'№'+r.id].join('|').toLowerCase())}
  }).sort((a,b)=>b.rank-a.rank||b.d.r.date.localeCompare(a.d.r.date)||b.d.r.id-a.d.r.id);
  function filter(){
   const q=clean(search.value.toLowerCase());
@@ -187,11 +187,11 @@ function chooseDebit(){
   if(!results.length)options.append(el('p','','Нет списаний по этому запросу.'));
   let offset=0;
   function more(){
-   for(const {d,hint,day,local,foreign} of results.slice(offset,offset+40)){
+   for(const {d,hint,day,local,foreign,shop} of results.slice(offset,offset+40)){
     const b=btn('',()=>choosePortion(d),'mp-choice mp-debit');
     b.setAttribute('aria-pressed',String(d===payment));
     const meta=el('span'),prices=el('span');
-    meta.append(el('b','',day),el('small','','№ '+d.r.id+(bankLabel(r)?' · '+bankLabel(r):'')));
+    meta.append(el('b','',day),el('small','','№ '+d.r.id+(shop?' · '+shop:'')));
     prices.append(el('b','',local),el('small','',foreign));
     b.append(meta,prices);
     if(d.others.length||hint)b.append(el('span','mp-debit-hint',d.others.length?'Осталось '+byn(d.left):hint));
