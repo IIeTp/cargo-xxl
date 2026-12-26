@@ -30,7 +30,7 @@ jobs:
           export PATH="/usr/lib/llvm-19/bin:$PATH"
           make CC=clang test
           for test in tests/test-*.mjs; do node "$test"; done
-      - name: Fetch comparison source for scanner profiles
+      - name: Fetch comparison source for browser profiles
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
         with:
@@ -48,6 +48,10 @@ jobs:
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
           PARCEL_TOUR=/tmp/parcel-tour node tests/test-manual.cjs
+          if [ -f profile-base/app/refund.js ] && { ! cmp -s profile-base/app/refund.js app/refund.js || ! cmp -s profile-base/app/refund.css app/refund.css; }; then
+            PATH="/usr/lib/llvm-19/bin:$PATH" make -C profile-base public/index.html
+            PARCEL_TOUR=/tmp/parcel-tour node tests/profile-refund.cjs profile-base/public/index.html public/index.html
+          fi
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon

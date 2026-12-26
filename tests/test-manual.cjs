@@ -314,11 +314,19 @@ async function run(engine,width){
    await loaded;
    await $('#statementRows .ledger-row').first().waitFor()
   };
-  await lampShare.locator('strong').click();
+  const gallery=$('#refundRows.gallery.product-gallery');
+  assert.equal(await gallery.locator('.parcel-card').count(),await $('.refund-row').count());
+  const photo=await lampShare.locator('.photo').boundingBox();
+  assert.ok(Math.abs(photo.height*3/4-photo.width)<1);
+  assert.ok((await lampShare.locator('.check input').boundingBox()).width>=48);
+  if(width<600)assert.ok(Math.abs(photo.width*2-width)<6);
+  await lampShare.locator('.photo').click();
   await amount(lampShare).fill('5,01');
+  await $('#refundSearch').fill('нет такой покупки');
+  assert.ok(await $('#refundEmpty').isVisible());
   await $('#refundSearch').fill('с микрофоном');
   assert.equal(await lampShare.count(),0);
-  await phonesShare.locator('label').click();
+  await phonesShare.locator('.card-name').click();
   await phonesShare.locator('select').selectOption('full');
   await amount(phonesShare).fill('18.00');
   assert.ok(await $('#refundSave').isDisabled());
@@ -327,6 +335,7 @@ async function run(engine,width){
   await $('#refundChosen').click();
   assert.equal(await $('.refund-row').count(),2);
   assert.equal(await amount(lampShare).inputValue(),'5,01');
+  assert.equal(await phonesShare.locator('select').inputValue(),'full');
   await p.waitForFunction(()=>document.querySelectorAll('.refund-row img').length===2&&
    [...document.querySelectorAll('.refund-row img')].every(img=>img.naturalWidth>0));
   assert.equal(await $('#refundLeft').textContent(),'4,41 BYN');
@@ -354,8 +363,8 @@ async function run(engine,width){
   await saveRefund();
   assert.ok(await $('#filterCredit').isHidden());
   await $('#statementRows').getByText('Изменить распределение').click();
-  await lampShare.locator('label').click();
-  await phonesShare.locator('label').click();
+  await lampShare.locator('.check input').uncheck();
+  await phonesShare.locator('.photo').click();
   assert.ok(await $('#refundSave').isDisabled());
   await $('#refundConfirm').check();
   await saveRefund();
