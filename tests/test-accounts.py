@@ -130,6 +130,7 @@ with tempfile.TemporaryDirectory() as work:
         user.headers['X-Cargo-Space']=info['space']
         user.send('people',dict(action='create',version=2,name='Bypass'),403)
         user.send('manual',dict(version=2),403)
+        user.send('remove',dict(kind='item',id=row['id'],count=1,receiptId=0,confirm=True,version=2),403)
         user.headers['X-Cargo-Space']=u['space']
         first=row['id'];assert admin.send('pdd')[first]['refresh']
         assert not admin.send('pdd')[other['id']]['refresh']
@@ -467,6 +468,17 @@ with tempfile.TemporaryDirectory() as work:
         assert report['items'][0]['status']=='waiting' and report['items'][0]['delivery'] is None
         assert report['items'][0]['cny'] is None and report['items'][0]['cost']==401
         assert all(w not in json.dumps(report) for w in [manual_id,batch,'Manual shop','PRIVATE-ID'])
+        target=dict(kind='person',id='Manual person',confirm=True)
+        # A public link cannot perform an admin action. A different workspace
+        # cannot target the recipient even when its operator is the superuser.
+        anon.send('remove',dict(target,version=1),401)
+        admin.send('remove',dict(target,version=admin.send('state')['version']),422)
+        assert anon.send('report',dict(token=report_token))==report
+        user.update('remove',**target)
+        anon.send('report',dict(token=report_token),404)
+        assert user.send('state')['saved'][manual_id]==dict(who='',cost=401,currency='BYN')
+        user.update('remove',kind='parcel',id=manual_id,count=1,receiptId=0,confirm=True)
+        assert manual_id not in user.send('state')['manual']
         assert password.encode() not in db.read_bytes() and secret.encode() not in db.read_bytes()
         with sqlite3.connect(db) as cx:
             assert cx.execute('SELECT count(*) FROM accounts WHERE super=1').fetchone()==(1,)

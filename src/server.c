@@ -96,6 +96,7 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
     bool statement=reconcile||!strcmp(path,"/api/statement");
     bool importing=!strcmp(path,"/api/orders");
     bool people=!strcmp(path,"/api/people");
+    bool remove=!strcmp(path,"/api/remove");
     bool loads=!strcmp(path,"/api/loads");
     bool arrivals=!strcmp(path,"/api/arrivals");
     bool parcels=!strcmp(path,"/api/parcels");
@@ -103,7 +104,7 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
     bool link=!strcmp(path,"/api/link"),ai=!strncmp(path,"/api/ai/",8);
     bool translation=!strcmp(path,"/api/translation");
     bool registration=!strcmp(path,"/api/registration");
-    bool posting=link||ai||translation||people||importing||loads||arrivals||parcels||manual||registration;
+    bool posting=link||ai||translation||people||remove||importing||loads||arrivals||parcels||manual||registration;
     if(!strcmp(path,"/api/pdd")&&method!=EVHTTP_REQ_GET){fail(r,405);return;}
     if(!statement&&!posting&&strcmp(path,"/api/pdd")&&strcmp(path,"/api/state")){fail(r,404);return;}
 
@@ -162,6 +163,7 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
                manual?save_manual(db,input,&response):
                loads?update_loads(db,input,&response):
                people?update_person(db,input,&response):
+               remove?remove_record(db,input,&response):
                importing?import_orders(db,input,&response):update_state(db,input,&response);
         json_decref(input);
     }else{fail(r,405);return;}

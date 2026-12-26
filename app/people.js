@@ -220,8 +220,7 @@ function openAccount(action,name=''){
  $('personHistory').hidden=!paying;
  $('paymentDay').required=$('paymentAmount').required=paying;
  $('personError').textContent='';
- $('removePerson').hidden=action!=='rename'||a.items.length>0||a.history.length>0;
- $('removePerson').textContent='Удалить';
+ $('removePerson').hidden=action!=='rename';
  $('savePersonChange').textContent=adding?'Добавить':'Сохранить';
  if(paying){
   const summary=$('personSummary');
@@ -243,7 +242,9 @@ function openAccount(action,name=''){
   for(const p of a.history){
    const row=el('div','payment-line'),title=el('div','',p.amount>0?'Взнос':'Возврат');
    title.append(el('small','',[formatDay(p.day),p.note].filter(Boolean).join(' · ')));
-   row.append(title,el('b',p.amount>0?'':'outstanding',(p.amount>0?'+':'−')+byn(Math.abs(p.amount))));history.append(row)
+   row.append(title,el('b',p.amount>0?'':'outstanding',(p.amount>0?'+':'−')+byn(Math.abs(p.amount))));
+   if(p.id)row.append(removeButton(p.amount>0?'Удалить взнос':'Удалить возврат',()=>removePayment(p,a),true));
+   history.append(row)
   }
  }
  personDialog.showModal();
@@ -255,12 +256,7 @@ personDialog.oncancel=e=>{if(personBusy)e.preventDefault()};
 $('payIn').onclick=()=>paymentKind(false);
 $('payOut').onclick=()=>paymentKind(true);
 $('paymentAmount').oninput=paymentPreview;
-$('removePerson').onclick=()=>{
- $('personError').textContent='Удалить пользователя «'+editingPerson.name+'»?';
- $('removePerson').hidden=true;$('entryName').hidden=true;
- $('savePersonChange').textContent='Подтвердить удаление';
- $('personName').required=false;personAction='remove'
-};
+$('removePerson').onclick=()=>removeRecipient(editingPerson);
 personForm.onsubmit=async event=>{
  event.preventDefault();
  if(personBusy)return;
@@ -272,7 +268,7 @@ personForm.onsubmit=async event=>{
   if(!amount||!$('paymentDay').value){error.textContent='Укажи дату и положительную сумму с точностью до копейки.';return}
   if(refunding&&amount>a.paid){error.textContent='Сумма возврата превышает внесённую сумму.';return}
   Object.assign(request,{amount:refunding?-amount:amount,day:$('paymentDay').value,note:$('paymentNote').value.trim()})
- }else if(action!=='remove'){
+ }else{
   const name=$('personName').value.trim().replace(/\s+/gu,' ');
   if(!name){error.textContent='Введи имя получателя.';return}
   request.display=$('displayName').value.trim().replace(/\s+/gu,' ')||name;

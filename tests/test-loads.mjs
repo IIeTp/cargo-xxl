@@ -64,7 +64,7 @@ try{
  $('newLoad').onclick();$('loadName').value='Первый';await confirm();
  $('manageLoad').onclick();assert.ok($('loadMenu').open);
  assert.ok($('viewLoadOrders').hidden&&$('checkLoadArrival').hidden);
- assert.ok(!action('Удалить пустой груз').hidden&&action('Закрыть груз').hidden);
+ assert.ok(!action('Удалить груз').hidden&&action('Закрыть груз').hidden);
  $('dismissLoadMenu').onclick();
  $('collectParcels').onclick();
  assert.equal($('pickParcels').children.length,2);
@@ -147,7 +147,13 @@ try{
  await undoExternal.onclick();await undoExternal.onclick();
  assert.deepEqual((await read()).arrivals,{});
  $('weighMode').onclick();$('goFreight').onclick();
- assert.ok(action('Удалить пустой груз').hidden&&!action('Закрыть груз').hidden);
+ assert.ok(!action('Удалить груз').hidden&&!action('Закрыть груз').hidden);
+ const priorRemoval=await read();
+ $('manageLoad').onclick();action('Удалить груз').onclick();
+ assert.ok($('removeDialog').open&&!$('loadMenu').open);
+ assert.match($('removeSubject').textContent,/Первый/);
+ $('cancelRemoval').onclick();
+ assert.deepEqual(await read(),priorRemoval);
  assert.equal($('shipmentCost').textContent,'Указать');
  $('editShipment').onclick();assert.ok($('deliveryDialog').open);
  assert.equal($('tare').hasAttribute('required'),false);

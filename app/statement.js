@@ -130,6 +130,7 @@ function statementRow({r},item){
   add.onclick=()=>openManual({debit:r});
   details.append(add)
  }
+ details.append(bankRemoveButton(r));
  row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null));
  return row
 }

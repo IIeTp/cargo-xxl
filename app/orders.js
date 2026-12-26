@@ -207,6 +207,7 @@ function showOrder(o,list=null,restoring=false){
  restoreFields();orderCard(o);currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
+ orderRemovalActions(o);
  $('detailVariant').textContent=o.caption;
  $('shopLabel').textContent=o.manual?marketplaceName(o.market):'Заказ на '+marketplaceName(o.market);
  $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId,o.market,o.product);
