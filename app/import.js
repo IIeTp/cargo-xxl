@@ -49,7 +49,7 @@ function comparePdd(rows,orders){
   if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
  }
  const split=new Map();
- for(const o of orders)if(o.parts>1){
+ for(const o of orders)if(o.parts>1||o.line&&o.line!==o.id){
   if(!split.has(o.line))split.set(o.line,[]);
   split.get(o.line).push(o)
  }

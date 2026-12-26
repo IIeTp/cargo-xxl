@@ -623,6 +623,26 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         assert api()['orders']==data['orders']
         assert api()['arrivals']==data['arrivals']
+        # Removing the first package must not let a sync bill the full line
+        # against the surviving package or break the next import.
+        shipment=first['id']
+        def drop_part(ident,receipt=0):
+            api(dict(version=api()['version'],kind='item',id=ident,receiptId=receipt,
+                     count=1,confirm=True),path='/api/remove')
+        drop_part(shipment,data['arrivals']['ZT000001']['id'])
+        assert shipment in api(path='/api/pdd') and shipment not in api()['pdd']
+        assert send(first)['skipped']==1
+        assert send(dict(first,action='update',stage='completed'))['updated']==1
+        assert next(r for r in api()['orders'] if r[1]==shipment+'-2')[7]==667
+        assert 'ZT000001' in api()['arrivals']
+        drop_part(shipment+'-2')
+        assert shipment not in api(path='/api/pdd')
+        assert send(first)['added']==2
+        drop_part(shipment+'-2')
+        short={**first,'action':'update','tracking':'','stage':'completed'}
+        del short['parcels']
+        assert send(short)['updated']==1
+        assert next(r for r in api()['orders'] if r[1]==shipment)[7]==334
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
 
     def clean(name):

@@ -114,17 +114,22 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
         status=read_pdd(db,&response);
         if(status==200){
             const char *id;json_t *item;
+            json_t *aliases=json_object();
             json_object_foreach(response,id,item){
-                // The extension refreshes the commercial line if any package is still in transit.
-                if(market_id(id)&&id[35]&&json_is_true(json_object_get(item,"refresh"))){
-                    json_t *line=json_object_getn(response,id,35);
-                    if(line)json_object_set_new(line,"refresh",json_true());
-                }
                 const char *stage=json_string_value(json_object_get(item,"stage"));
                 if(stage&&!strcmp(stage,"refunded"))json_object_set_new(item,"refunded",json_true());
                 json_object_del(item,"titleRu");json_object_del(item,"variantRu");
                 json_object_del(item,"goodsId");json_object_del(item,"skuId");json_object_del(item,"stage");
+                // The extension looks up the commercial ID even after the
+                // first box was removed. Never recreate the order in SQLite.
+                if(market_id(id)&&id[35]){
+                    json_t *line=json_object_getn(response,id,35);
+                    if(!line)line=json_object_getn(aliases,id,35);
+                    if(!line)json_object_setn_new(aliases,id,35,json_copy(item));
+                    else if(json_is_true(json_object_get(item,"refresh")))json_object_set_new(line,"refresh",json_true());
+                }
             }
+            json_object_update(response,aliases);json_decref(aliases);
         }
     }else if(statement){
         if(method!=EVHTTP_REQ_POST){fail(r,405);return;}

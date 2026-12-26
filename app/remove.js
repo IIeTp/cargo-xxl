@@ -15,6 +15,10 @@ function removeButton(label,action,iconOnly=false){
 function askRemoval({request,title,subject,effect,whole,blocked}){
  if(removing||removal.open)return;
  const cancel=$('cancelRemoval'),confirm=$('confirmRemoval'),error=$('removeError');
+ const historyCheck=$('removeHistory');
+ $('removeHistoryLabel').hidden=!request.removePayments;
+ historyCheck.checked=false;
+ historyCheck.onchange=()=>{confirm.disabled=!historyCheck.checked};
  const scope=$('removeScope'),one=$('removeOne'),all=$('removeWhole');
  const originalVersion=version;
  $('removeSubject').textContent=subject;
@@ -32,15 +36,16 @@ function askRemoval({request,title,subject,effect,whole,blocked}){
  error.textContent=blocked||'';
  $('removeFinal').hidden=confirm.hidden=!!blocked;
  cancel.textContent=blocked?'Закрыть':'Отмена';
- confirm.disabled=false;
+ cancel.disabled=scope.disabled=historyCheck.disabled=false;
+ confirm.disabled=!!request.removePayments;
  cancel.onclick=()=>removal.close();
  removal.oncancel=e=>{if(removing)e.preventDefault()};
  confirm.onclick=async()=>{
-  if(removing||blocked||!removal.open)return;
+  if(removing||blocked||!removal.open||confirm.disabled)return;
   if(conflict||version!==originalVersion){error.textContent='Данные изменились. Обнови страницу и проверь запись.';return}
   if(pending){error.textContent='Дождись сохранения изменений.';return}
   const target=render();
-  removing=confirm.disabled=cancel.disabled=scope.disabled=true;
+  removing=confirm.disabled=cancel.disabled=scope.disabled=historyCheck.disabled=true;
   error.textContent='';confirm.textContent='Удаляю…';
   try{
    await postAccount('remove',{...target,confirm:true,version:originalVersion});
@@ -61,7 +66,7 @@ function removeLoad(load){
  const group=orders.filter(o=>loadFor(o)===load);
  askRemoval({title:'Удалить груз?',request:{kind:'load',id:load.id},
   subject:loadName(load)+(configured(load)?'\nДоставка · '+byn(load.charge):''),
-  effect:(group.length?'Позиций без груза станет больше на '+group.length+'. Товары и их вес сохранятся. ':'')+
+  effect:(group.length?'В «Без груза» перейдёт позиций · '+group.length+'. Вес и цена товаров сохранятся.\n':'')+
    (load.waybill?'Накладная и стоимость доставки будут удалены.':'Параметры доставки будут удалены.')+
    (group.length?' Балансы получателей пересчитаются.':'')})
 }
@@ -69,7 +74,7 @@ function removeRecipient(a){
  const count=orders.filter(o=>whoKey(o)===a.name).length;
  askRemoval({title:'Удалить пользователя?',subject:a.name,
   request:{kind:'person',id:a.name,removePayments:a.history.length>0},
-  effect:'Личная ссылка перестанет работать.'+(count?'\nПозиций без получателя · '+count+'. Товары и их цены сохранятся.':'')+
+  effect:'Личная ссылка перестанет работать.'+(count?'\nТовары останутся без получателя. Количество позиций · '+count+'.':'')+
     (a.history.length?'\nУдалится история платежей · '+a.history.length+'. Внесено с учётом возвратов · '+byn(a.paid)+'.':'')})
 }
 function removePayment(p,a){
@@ -86,7 +91,7 @@ function bankRemoveButton(r){
   askRemoval({title:label+'?',subject:[pdfDate(r.date),byn(Math.abs(r.byn)),bankAmount(r)].join(' · '),
    request:{kind:'bank',id:r.id},
    effect:(linked.length?'Связанных позиций · '+linked.length+'. Товары сохранятся. '+
-     (prices?'Цены из выписки будут сняты у '+prices+' поз. Балансы пересчитаются. ':''):'')+
+     (prices?'Без цены в BYN останется позиций · '+prices+'. Балансы пересчитаются.\n':''):'')+
      'Операция исчезнет из Cargo XXL. Повторный импорт выписки может вернуть её.'})
  })
 }
@@ -94,12 +99,12 @@ function removeOrder(o){
  const key=parcelKey(o),group=cancelledImport(o)?[o]:actual.filter(item=>parcelKey(item)===key);
  const many=group.length>1;
  const request={kind:'item',id:o.id,count:1,receiptId:cancelledImport(o)?0:receiptOf(o)?.id||0};
- const effect='Начисления за удалённые товары и доставку пересчитаются. Платежи и выписка сохранятся.';
+ const effect='Балансы и стоимость доставки пересчитаются. Платежи и выписка сохранятся.';
  askRemoval({title:many?'Удалить товар?':'Удалить посылку?',subject:o.title+'\n'+(o.tracking||shopReference(o)),
   request:many?request:{...request,kind:'parcel'},
   effect:(many?'Остальные товары этой посылки сохранятся. ':'')+effect,
   whole:many?{count:group.length,title:'Удалить всю посылку?',request:{...request,kind:'parcel',count:group.length},
-   effect:'Удалятся все позиции этой посылки · '+group.length+', включая отметку о приёмке. '+effect}:null})
+   effect:'Удалятся все позиции этой посылки · '+group.length+'.'+(request.receiptId?' Отметка о приёмке тоже удалится.':'')+' '+effect}:null})
 }
 function orderRemovalActions(o){
  const actions=$('orderRemoval'),debit=debitOf(o),credit=refunds.get(debit?.id);

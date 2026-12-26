@@ -246,6 +246,13 @@ async function run(engine,width){
   assert.match(await $('#removeSubject').innerText(),/12,50 BYN/);
   await $('#cancelRemoval').click();
   await $('#closePerson').click();
+  await $('.account-edit').filter({hasText:'Анна'}).click();
+  await $('#removePerson').click();
+  assert.ok(await $('#confirmRemoval').isDisabled());
+  await $('#removeHistory').check();
+  assert.ok(await $('#confirmRemoval').isEnabled());
+  await $('#cancelRemoval').click();
+  await $('#closePerson').click();
   await $('#goOrders').click();
   await $('#rows .card-name').filter({hasText:'Лампа с диммером'}).click();
   await $('#orderRemoval').getByText('Удалить посылку').click();
