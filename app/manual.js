@@ -121,7 +121,7 @@ function choosePortion(debit){
  openPick('Сумма на посылку');
  const {r,left,cny,others}=debit,goods=basket();
  const info=el('div','mp-debit-info');
- info.append(el('span','',formatDay(r.date)+' · Платёж № '+r.id),el('b','',byn(-r.byn)+' · '+yuan(-r.cny)));
+ info.append(el('span','',formatDay(r.date)+' · Платёж № '+r.id),el('b','',byn(-r.byn)+' · '+bankAmount(r)));
  if(r.fee)info.append(el('small','','Комиссия по выписке · '+byn(r.fee)));
  if(others.length){
   info.append(el('span','','Уже распределено · '+byn(-r.byn-left)),el('strong','','Доступно · '+byn(left)));
@@ -171,27 +171,27 @@ function choosePortion(debit){
 function chooseDebit(){
  openPick('Платёж из выписки');
  const search=el('input'),options=el('div','mp-pick-list'),goods=basket();
- search.type='search';search.placeholder='Дата, сумма в BYN или ¥';search.setAttribute('aria-label','Найти платёж');
+ search.type='search';search.placeholder='Дата, магазин или сумма';search.setAttribute('aria-label','Найти платёж');
  const clean=s=>s.replace(/\s/g,'').replaceAll('.',',');
  const ranked=debits.map(d=>{
   const {r,left,cny}=d;
   const hint=goods?.sum===cny?'Совпадает сумма':goods?.fees.includes(cny)?'Возможно, +3%':'';
-  const day=formatDay(r.date),local=byn(-r.byn),foreign=yuan(-r.cny);
+  const day=formatDay(r.date),local=byn(-r.byn),foreign=bankAmount(r),shop=bankLabel(r);
   const rank=(hint?2:0)+(r.date===date.value?1:0);
-  return {d,rank,hint,day,local,foreign,match:clean([day,local,foreign,byn(left),'№'+r.id].join('|'))}
+  return {d,rank,hint,day,local,foreign,shop,match:clean([day,shop,local,foreign,byn(left),'№'+r.id].join('|').toLowerCase())}
  }).sort((a,b)=>b.rank-a.rank||b.d.r.date.localeCompare(a.d.r.date)||b.d.r.id-a.d.r.id);
  function filter(){
-  const q=clean(search.value);
+  const q=clean(search.value.toLowerCase());
   options.replaceChildren();options.scrollTop=0;
   const results=ranked.filter(x=>x.match.includes(q));
   if(!results.length)options.append(el('p','','Нет списаний по этому запросу.'));
   let offset=0;
   function more(){
-   for(const {d,hint,day,local,foreign} of results.slice(offset,offset+40)){
+   for(const {d,hint,day,local,foreign,shop} of results.slice(offset,offset+40)){
     const b=btn('',()=>choosePortion(d),'mp-choice mp-debit');
     b.setAttribute('aria-pressed',String(d===payment));
     const meta=el('span'),prices=el('span');
-    meta.append(el('b','',day),el('small','','№ '+d.r.id+(d.r.pdd?' · Pinduoduo':'')));
+    meta.append(el('b','',day),el('small','','№ '+d.r.id+(shop?' · '+shop:'')));
     prices.append(el('b','',local),el('small','',foreign));
     b.append(meta,prices);
     if(d.others.length||hint)b.append(el('span','mp-debit-hint',d.others.length?'Осталось '+byn(d.left):hint));

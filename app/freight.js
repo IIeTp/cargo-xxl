@@ -3,6 +3,9 @@ const actualById=new Map(actual.map(o=>[o.id,o]));
 const valueOfOrder=o=>info(o).currency==='BYN'&&Number.isSafeInteger(info(o).cost)?info(o).cost:null;
 const totalOf=(o,r=freight(o))=>r===null||valueOfOrder(o)===null?null:valueOfOrder(o)+r;
 const chargedTotal=(o,shipping=freight(o))=>billable(o)?totalOf(o,shipping):null;
+const bankShop=r=>r.market||(r.pdd?'pdd':'');
+const bankLabel=r=>bankShop(r)?marketplaceName(bankShop(r)):'';
+const bankAmount=r=>r.usd!=null?currencyText(Math.abs(r.usd),'USD'):yuan(Math.abs(r.cny));
 const transactions=new Map((initialState.ledger||[]).map(r=>[r.id,r]));
 const refunds=new Map();
 for(const r of transactions.values())if(r.refundOf!=null)refunds.set(r.refundOf,r);
@@ -16,10 +19,10 @@ const matchesBank=o=>!!linkFor(o)&&valueOfOrder(o)===linkFor(o).share;
 // BYN shares are the source of truth. CNY is only a hint for choosing a
 // portion, since the bank can include a fee and item prices may be unknown.
 function availableDebit(r,batch){
- if(!r.retail||r.byn>=0||r.cny>=0||r.imported)return null;
+ if(!r.retail||r.byn>=0||(r.usd??r.cny)>=0||r.imported)return null;
  const others=batch?r.items.filter(o=>o.manual.batch!==batch):r.items;
  const left=-r.byn-others.reduce((sum,o)=>sum+linkFor(o).share,0);
- const cny=others.every(o=>o.amount>0)?-r.cny-others.reduce((sum,o)=>sum+o.amount,0):null;
+ const cny=r.cny!=null&&others.every(o=>o.amount>0)?-r.cny-others.reduce((sum,o)=>sum+o.amount,0):null;
  return left>0?{r,left,cny,others}:null
 }
 const withPaymentFee=cny=>Math.floor((cny*103+50)/100);
@@ -43,7 +46,9 @@ for(const r of transactions.values()){
   r.partial=r.available>0;
   continue
  }
- r.needsReview=r.items.reduce((sum,o)=>sum+o.amount,0)!==(r.baseCny??-r.cny)||r.items.some(o=>{
+ const different=r.usd!=null?r.items.some(o=>o.market!=='1688'):
+  r.items.reduce((sum,o)=>sum+o.amount,0)!==(r.baseCny??-r.cny);
+ r.needsReview=different||r.items.some(o=>{
   if(o.date.slice(0,10)===r.date)return false;
   const minsk=Date.parse(o.date.replace(' ','T')+'+08:00')+3*3600000;
   return !Number.isFinite(minsk)||new Date(minsk).toISOString().slice(0,10)!==r.date
@@ -54,13 +59,14 @@ function rateFor(o){
  if(!valueOfOrder(o)||!o.amount)return '';
  const payment=matchesBank(o)&&debitOf(o);
  // All shares of a single charge have the same rate, even after rounding.
- const rate=payment?payment.byn/payment.cny:valueOfOrder(o)/o.amount;
+ const rate=payment?.cny?payment.byn/payment.cny:valueOfOrder(o)/o.amount;
  return rate.toFixed(4).replace('.',',')
 }
 function sourceName(o){
  if(!matchesBank(o))return bankCost(o)?'Вручную':'';
  if(o.manual)return debitOf(o).items.length>1||debitOf(o).partial?'Доля платежа':'Из выписки';
  if(debitOf(o)?.needsReview)return 'Проверить списание';
+ if(debitOf(o)?.usd!=null)return '1688 · по дате';
  return {exact:'Выписка',repeat:'Равные списания',split:'Общий платёж',previous:'Разница дат'}[linkFor(o).kind]
 }
 function priceRow(o){
@@ -72,7 +78,7 @@ function priceRow(o){
  if(cost!==null&&o.qty>1)o.ui.priceInfo.append(el('small','',unitValue(cost,o.qty,'BYN')));
  if(o.qty>1&&o.amount)o.ui.priceInfo.append(el('small','',unitValue(o.amount,o.qty,'CNY')));
  if(r){
-  o.ui.priceInfo.append(el('p','',(sourceName(o)||'Банк')+' · '+formatDay(r.date)),el('p','',yuan(-r.cny)+' → '+byn(-r.byn)));
+  o.ui.priceInfo.append(el('p','',(sourceName(o)||'Банк')+' · '+formatDay(r.date)),el('p','',bankAmount(r)+' → '+byn(-r.byn)));
   if(r.baseCny)o.ui.priceInfo.append(el('p','',paymentFeeLabel(r)+(r.items.length>1?' за весь платёж':'')));
   if(r.needsReview)o.ui.priceInfo.append(el('p','pdd-caution','Сумма или дата заказа расходится с выпиской.'));
   if(linkFor(o).kind==='split')o.ui.priceInfo.append(el('p','','Доля товара · '+byn(linkFor(o).share)));

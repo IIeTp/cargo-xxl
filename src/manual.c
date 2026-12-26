@@ -143,9 +143,9 @@ static int plan_payment(sqlite3 *db,Parcel *p,json_t *input,json_t *items,int32_
     json_int_t portion=integer(input,"portion");
     if(portion<1||portion>INT32_MAX)return 422;
     sqlite3_stmt *st=query(db,
-        "SELECT -d.byn,coalesce(sum(b.share),0) FROM bank_cny d "
+        "SELECT -d.byn,coalesce(sum(b.share),0) FROM bank_operations d "
         "LEFT JOIN bank_links b ON b.payment=d.id LEFT JOIN manual_items m ON m.order_id=b.order_id "
-        "WHERE d.id=? AND d.byn<0 AND d.cny<0 AND d.retail=1 "
+        "WHERE d.id=? AND d.byn<0 AND d.amount<0 AND d.retail=1 "
         "GROUP BY d.id HAVING count(b.order_id)=count(m.order_id)");
     if(!st)return 500;
     sqlite3_bind_int64(st,1,p->payment);

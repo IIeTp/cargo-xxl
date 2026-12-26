@@ -80,8 +80,27 @@ static const char *account_currency(const char *line){
     }
     return NULL;
 }
-static bool pdd_merchant(const char *s){
-    return !strcasecmp(s,"WEIXIN*Panduo")||!strcasecmp(s,"WEIXIN*Pinduoduo");
+// Keep only a recognized shop. A city, country or payment processor alone
+// cannot identify a merchant. Never import unrelated dollar transactions.
+static const char *merchant(const char *s){
+    if(!strcasecmp(s,"WEIXIN*Panduo")||!strcasecmp(s,"WEIXIN*Pinduoduo"))return "pdd";
+    if(!strcasecmp(s,"WEIXIN*Taobao")||!strcasecmp(s,"ALP*Taobao")||!strcasecmp(s,"Taobao.com"))return "taobao";
+    if(!strcasecmp(s,"1688.com")||!strcasecmp(s,"ALP*1688")||!strcasecmp(s,"WEIXIN*1688"))return "1688";
+    return NULL;
+}
+static void mark_shop(json_t *row,const char *shop){
+    if(!shop)return;
+    if(!strcmp(shop,"pdd"))json_object_set_new(row,"pdd",json_true());
+    else json_object_set_new(row,"market",json_string(shop));
+}
+static const char *next_merchant(const char *p){
+    if(!p)return NULL;
+    p+=strspn(p," \t\r\n\f");
+    size_t n=strcspn(p," \t\r\n\f");
+    char name[48];
+    if(!n||n>=sizeof name)return NULL;
+    memcpy(name,p,n);name[n]=0;
+    return merchant(name);
 }
 
 // The timed export uses single spaces within larger amounts. Only join
@@ -103,7 +122,7 @@ static void join_thousands(char *line){
 }
 int cny_parse(char *text,json_t **result){
     *result=NULL;
-    json_t *rows=json_array(),*previous=NULL;
+    json_t *rows=json_array();
     if(!rows)return 500;
     bool byn=false,want_account=false;
     int skipped=0,rc=422;
@@ -117,20 +136,12 @@ int cny_parse(char *text,json_t **result){
         }
         const char *currency=account_currency(line);
         if(currency){
-            previous=NULL;
             if(!*currency)want_account=true;
             else if(strncmp(currency,"BYN",3)||(currency[3]&&!strchr(" \t",currency[3])))goto reject;
             else byn=true;
             continue;
         }
-        if(previous){
-            if(!digit(*line)){
-                line[strcspn(line," \t")]=0;
-                if(pdd_merchant(line))json_object_set_new(previous,"pdd",json_true());
-            }
-            previous=NULL;
-        }
-        if(!digit(*line)||!strstr(line,"CNY"))continue;
+        if(!digit(*line)||(!strstr(line,"CNY")&&!strstr(line,"USD")))continue;
         bool timed=line[2]=='.';
         if(timed)join_thousands(line);
         char *words[64],*tail=NULL;
@@ -138,28 +149,33 @@ int cny_parse(char *text,json_t **result){
         for(char *v=strtok_r(line," \t",&tail);v&&count<64;v=strtok_r(NULL," \t",&tail))
             words[count++]=v;
         char date[11],posted[11];
-        int64_t cny,byn_amount,fee;
+        int64_t amount,byn_amount,fee;
         size_t operation=timed?2:1;
-        if(count<operation+6||count==64||strcmp(words[count-4],"CNY")||
+        const char *shop=NULL;
+        bool usd=false,cny=false;
+        for(size_t i=operation;i<count;i++){
+            if(!strcmp(words[i],"USD"))usd=true;
+            if(!strcmp(words[i],"CNY"))cny=true;
+            if(!shop&&i>operation)shop=merchant(words[i]);
+        }
+        if(!timed&&!shop)shop=next_merchant(next);
+        if(!cny&&(!usd||!shop||strcmp(shop,"1688")))continue;
+        if(count<operation+6||count==64||cny==usd||strcmp(words[count-4],usd?"USD":"CNY")||
            (timed&&!bank_time(words[1]))||
            !bank_date(words[0],date)||!bank_date(words[count-3],posted)||
            words[0][2]!=words[count-3][2]||
-           !bank_money(words[count-5],&cny)||!bank_money(words[count-2],&fee)||
-           !bank_money(words[count-1],&byn_amount)||!cny||!byn_amount||
-           (cny<0)!=(byn_amount<0)){
+           !bank_money(words[count-5],&amount)||!bank_money(words[count-2],&fee)||
+           !bank_money(words[count-1],&byn_amount)||!amount||!byn_amount||
+           (amount<0)!=(byn_amount<0)){
             ++skipped;continue;
         }
         if(json_array_size(rows)>=10000){rc=413;goto reject;}
-        bool pdd=false;
-        for(size_t i=operation+1;i<count-5;i++){
-            if(pdd_merchant(words[i])){pdd=true;break;}
-        }
         json_t *row=json_pack("{s:s,s:s,s:I,s:I,s:I,s:b,s:b}",
-               "date",date,"posted",posted,"cny",(json_int_t)cny,
+               "date",date,"posted",posted,usd?"usd":"cny",(json_int_t)amount,
                "byn",(json_int_t)byn_amount,"fee",(json_int_t)fee,
-               "retail",!strcmp(words[operation],"Retail"),"pdd",pdd);
+               "retail",!strcmp(words[operation],"Retail"),"pdd",false);
+        mark_shop(row,shop);
         if(!row||json_array_append_new(rows,row)){rc=500;goto reject;}
-        previous=timed||pdd?NULL:row;
     }
     if(!byn||want_account)goto reject;
     *result=json_pack("{s:o,s:i}","rows",rows,"skipped",skipped);

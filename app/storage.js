@@ -20,9 +20,9 @@ function status(kind,title,detail=''){
  $('retrySave').hidden=conflict;
 }
 status('ok','Сервер подключён');
-async function putStateChanges(changes){
+async function putStateChanges(changes,payment){
  const r=await fetch('/api/state',{method:'PUT',headers:requestHeaders,cache:'no-store',
-  body:JSON.stringify({version,changes}),signal:AbortSignal.timeout(10000)});
+  body:JSON.stringify({version,changes,payment}),signal:AbortSignal.timeout(10000)});
  if(r.status===409){
   conflict=true;
   status('error','Есть другая версия','Данные изменились в другой вкладке. Запомни несохранённые правки и обнови страницу.')

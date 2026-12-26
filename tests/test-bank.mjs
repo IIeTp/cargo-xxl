@@ -179,3 +179,38 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.match(get('sums').textContent,/3%.*0,30 ¥/);
  console.log('PASS: show inferred fee, search net and gross CNY, manual matching.')
 }
+{
+ const {window,document}=parseHTML(fs.readFileSync('public/index.html','utf8'));
+ const get=id=>document.getElementById(id);
+ const dollar={id:1,date:day,posted:day,usd:-820,byn:-2400,market:'1688',retail:true,pdd:false};
+ const fixture={...state,orders:state.orders,saved:{0:{who:'',currency:'BYN',cost:2400},1:{who:''},2:{who:''}},
+  pdd:{0:{market:'1688'},1:{market:'1688'},2:{market:'taobao'}},
+  bankLinks:{0:{payment:1,kind:'exact',share:2400}},
+  ledger:[dollar,{...dollar,id:2,usd:-740,byn:-2150},{...state.ledger[1],id:3,pdd:false,market:'taobao'}]};
+ let body;
+ const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+  location:{hash:'#statement',replace(){},reload(){}},setTimeout:()=>0,clearTimeout,fetch:async(url,opt)=>{
+   if(opt.method!=='PUT')return Response.json(fixture);
+   body=JSON.parse(opt.body);return Response.json({version:5})
+  }});
+ for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
+ const grid=get('statementRows');
+ assert.match(grid.textContent,/8,20 USD/);
+ assert.doesNotMatch(grid.textContent,/NaN|Проверь сумму|8,20 ¥/);
+ get('filterOther').onclick();
+ assert.match(grid.textContent,/Taobao/);
+ get('ledgerSearch').value='usd';get('ledgerSearch').oninput();
+ assert.match(grid.textContent,/7,40 USD/);
+ assert.doesNotMatch(grid.textContent,/Taobao/);
+ grid.querySelector('button').onclick();
+ assert.match(get('paymentSource').textContent,/21,50 BYN · 7,40 USD/);
+ get('pickMissing').onclick();
+ const visible=[...get('picks').children].filter(e=>!e.hidden);
+ assert.equal(visible.length,1);
+ const input=visible[0].querySelector('input');input.checked=true;input.onchange();
+ assert.doesNotMatch(get('sums').textContent,/NaN|совпадает|комиссия/);
+ await get('commit').onclick();
+ assert.equal(body.payment,2);
+ assert.deepEqual(body.changes,{'1':{who:'',cost:2150,currency:'BYN'}});
+ console.log('PASS: 1688 USD labels and search, isolated store choices and linking to a statement debit.')
+}

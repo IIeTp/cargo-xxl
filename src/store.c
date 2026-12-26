@@ -124,6 +124,12 @@ static bool init_workspace(sqlite3 *db){
     bool typed=has_column(db,"pdd_details","product_type");
     bool legacy=typed&&!has_column(db,"order_localization","title_ru");
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return false;
+    // The old integer flag already used channel 1 for Pinduoduo and 0 for
+    // unknown CNY payments. Rename in place so every id and FK survives.
+    if(has_column(db,"bank_cny","pdd")&&sqlite3_exec(db,
+        "ALTER TABLE bank_cny RENAME TO bank_operations;"
+        "ALTER TABLE bank_operations RENAME COLUMN cny TO amount;"
+        "ALTER TABLE bank_operations RENAME COLUMN pdd TO source;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     // Install the new key rules once, including on existing workspaces.
     if(!has_column(db,"manual_items","batch")&&sqlite3_exec(db,
         "DROP VIEW IF EXISTS parcel_keys; DROP TRIGGER IF EXISTS parcel_rekey;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
@@ -180,8 +186,8 @@ int init_store(sqlite3 *db){
     return 200;
 }
 static int read_ledger(sqlite3 *db,json_t *state){
-    sqlite3_stmt *st=prepare(db,"SELECT id,day,posted,cny,byn,fee,retail,pdd,f.payment,m.base_cny "
-                                "FROM bank_cny LEFT JOIN bank_refunds f ON f.credit=id "
+    sqlite3_stmt *st=prepare(db,"SELECT id,day,posted,amount,byn,fee,retail,source=1,f.payment,m.base_cny,market,unit "
+                                "FROM bank_operations JOIN bank_channels USING(source) LEFT JOIN bank_refunds f ON f.credit=id "
                                 "LEFT JOIN bank_markups m ON m.payment=id ORDER BY day,id");
     if(!st)return 500;
     json_t *rows=json_array(),*links=json_object();
@@ -191,8 +197,9 @@ static int read_ledger(sqlite3 *db,json_t *state){
     while((rc=sqlite3_step(st))==SQLITE_ROW){
         json_t *row=json_pack("{s:I,s:s,s:s,s:I,s:I,s:I,s:b,s:b}",
           "id",(json_int_t)sqlite3_column_int64(st,0),"date",text(st,1),"posted",text(st,2),
-          "cny",(json_int_t)sqlite3_column_int64(st,3),"byn",(json_int_t)sqlite3_column_int64(st,4),
+          !strcmp(text(st,11),"USD")?"usd":"cny",(json_int_t)sqlite3_column_int64(st,3),"byn",(json_int_t)sqlite3_column_int64(st,4),
           "fee",(json_int_t)sqlite3_column_int64(st,5),"retail",sqlite3_column_int(st,6),"pdd",sqlite3_column_int(st,7));
+        if(*text(st,10))json_object_set_new(row,"market",json_string(text(st,10)));
         if(sqlite3_column_type(st,8)!=SQLITE_NULL)
             json_object_set_new(row,"refundOf",json_integer(sqlite3_column_int64(st,8)));
         if(sqlite3_column_type(st,9)!=SQLITE_NULL)
@@ -477,11 +484,44 @@ int read_state(sqlite3 *db,json_t **out){
     int status=snapshot(db,out,true);
     return finish(db,status,out);
 }
+// A manual choice from the statement consumes the same payment as automatic
+// matching. The UI can allocate it, but cannot spend it twice or change its sum.
+static int link_payment(sqlite3 *db,json_t *input){
+    json_t *changes=json_object_get(input,"changes");
+    int64_t payment=number(input,"payment");
+    if(payment<=0||!json_object_size(changes))return 422;
+    sqlite3_stmt *st=prepare(db,
+        "WITH selected AS MATERIALIZED ("
+        " SELECT o.id AS oid,j.value->>'cost' AS share,-d.byn AS price"
+        " FROM bank_operations d JOIN bank_channels c USING(source)"
+        " JOIN json_each(?1) j JOIN orders o ON o.id=j.key"
+        " LEFT JOIN market_allocations a ON a.order_id=o.id LEFT JOIN market_lines m ON m.id=a.line"
+        " WHERE d.id=?2 AND d.retail=1 AND d.fee=0 AND d.amount<0 AND d.byn<0"
+        " AND c.market=coalesce(m.market,'pdd') AND o.id NOT GLOB 'mp-*'"
+        " AND o.cost IS NULL AND o.cny>0 AND j.value->>'currency'='BYN'"
+        " AND typeof(j.value->>'cost')='integer' AND j.value->>'cost' BETWEEN 1 AND -d.byn"
+        " AND NOT EXISTS(SELECT 1 FROM bank_links WHERE payment=d.id OR order_id=o.id))"
+        " INSERT INTO bank_links(order_id,payment,kind,share)"
+        " SELECT oid,?2,CASE WHEN ?3=1 THEN 'exact' ELSE 'split' END,share FROM selected"
+        " WHERE (SELECT sum(share) FROM selected)=price");
+    if(!st)return 500;
+    char *payload=json_dumps(changes,JSON_COMPACT);
+    if(!payload){sqlite3_finalize(st);return 500;}
+    int rc=sqlite3_bind_text(st,1,payload,-1,SQLITE_TRANSIENT);
+    free(payload);
+    sqlite3_bind_int64(st,2,payment);
+    sqlite3_bind_int64(st,3,(int64_t)json_object_size(changes));
+    if(rc==SQLITE_OK)rc=sqlite3_step(st);
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE)return 500;
+    return (size_t)sqlite3_changes(db)==json_object_size(changes)?200:422;
+}
 int update_state(sqlite3 *db,json_t *input,json_t **out){
     *out=NULL;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=claim_revision(db,input);
     if(status==200&&json_object_get(input,"shipment"))status=apply_settings(db,json_object_get(input,"shipment"));
+    if(status==200&&json_object_get(input,"payment"))status=link_payment(db,input);
     if(status==200)status=apply_orders(db,json_object_get(input,"changes"));
     if(status==200)status=snapshot(db,out,false);
     return finish(db,status,out);
@@ -496,9 +536,10 @@ int import_statement(sqlite3 *db,json_t *preview,const char *revision,json_t **o
     if(!json_array_size(rows)||number(preview,"skipped")!=0)return 422;
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
     int status=500;
-    sqlite3_stmt *st=prepare(db,"SELECT version FROM shipment WHERE id=1");
+    sqlite3_stmt *st=prepare(db,"SELECT version,(SELECT coalesce(max(id),0) FROM bank_operations) FROM shipment WHERE id=1");
     if(!st||sqlite3_step(st)!=SQLITE_ROW)goto done;
     if(strcmp(text(st,0),revision)){status=409;goto done;}
+    int64_t last=sqlite3_column_int64(st,1);
     sqlite3_finalize(st);
     st=prepare(db,bank_import);
     if(!st)goto done;
@@ -506,12 +547,15 @@ int import_statement(sqlite3 *db,json_t *preview,const char *revision,json_t **o
     if(!payload)goto done;
     int rc=sqlite3_bind_text(st,1,payload,-1,SQLITE_TRANSIENT);
     free(payload);
-    if(rc!=SQLITE_OK||sqlite3_step(st)!=SQLITE_DONE)goto done;
-    int added=sqlite3_changes(db);
+    if(rc!=SQLITE_OK)goto done;
+    int added=0;
+    while((rc=sqlite3_step(st))==SQLITE_ROW)if(sqlite3_column_int64(st,0)>last)++added;
+    if(rc!=SQLITE_DONE)goto done;
+    int changed=sqlite3_changes(db);
     // Replaying a statement may resolve previously unmatched payments after
     // an upgrade. The final DML in bank_match updates only newly priced rows.
     if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK)goto done;
-    if((added||sqlite3_changes(db))&&
+    if((changed||sqlite3_changes(db))&&
        sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto done;
     *out=json_pack("{s:i}","added",added);
     status=*out?200:500;

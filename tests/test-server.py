@@ -569,7 +569,8 @@ with tempfile.TemporaryDirectory() as tmp:
     fresh.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
     fresh.commit();fresh.close()
     def purchase(market,alias,line,**kw):
-        raw=f'{market}/{alias}/10000001/{line}'
+        order=kw.get('orderId','10000001')
+        raw=f'{market}/{alias}/{order}/{line}'
         prefix='a8' if market=='1688' else 'tb'
         row=dict(market=market,account=alias,orderId='10000001',lineId=line,
                  id=prefix+'-'+hashlib.sha256(raw.encode()).hexdigest()[:32],
@@ -623,6 +624,112 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()['orders']==data['orders']
         assert api()['arrivals']==data['arrivals']
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
+
+    def clean(name):
+        f=Path(tmp)/name
+        with sqlite3.connect(f) as db:
+            db.executescript((root/'schema.sql').read_text())
+            db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')")
+        return f
+    shop_path=clean('shops.sqlite3')
+    a=purchase('taobao','main','20000001',cny=2455)
+    b=purchase('taobao','main','20000002',orderId='10000002',cny=1199)
+    c=purchase('1688','main','20000003',cny=6333,date='2026-03-09 02:38:05')
+    def slip(shop,amount,price,day='09',unit='CNY',fee='0.00'):
+        return f'{day}.03.2026 00:00:00 Retail XX City {shop} -{amount} {unit} 11.03.2026 {fee} -{price}'
+    tb=[slip('WEIXIN*Taobao platform','24.55','10.57'),slip('WEIXIN*Taobao platform','11.99','5.24')]
+    usd=slip('1688.com','9.70','31.23','08','USD')
+    mixed=statement_pdf(*tb,usd,slip('Other','9.70','31.23','08','USD'),inline=True)
+    with serve(shop_path) as api:
+        send(a,b,c)
+        # Two non-PDD rows in the old schema have no shop information.
+        with sqlite3.connect(shop_path) as db:
+            db.executemany("INSERT INTO bank_operations VALUES(?,'2026-03-09','2026-03-11',?,?,0,1,0,1)",
+                           [(41,-2455,-1057),(42,-1199,-524)])
+        before=api()
+    with sqlite3.connect(shop_path) as db:
+        db.executescript('ALTER TABLE bank_operations RENAME COLUMN amount TO cny;'
+                         'ALTER TABLE bank_operations RENAME COLUMN source TO pdd;'
+                         'ALTER TABLE bank_operations RENAME TO bank_cny;DROP VIEW bank_channels;')
+    with serve(shop_path) as api:
+        assert api()==before
+        v=before['version']
+        assert api(mixed,200,'/api/bank',v)=={'added':1}
+        applied=api()
+        assert [applied['saved'][o['id']]['cost'] for o in (a,b,c)]==[1057,524,3123]
+        assert [applied['bankLinks'][o['id']]['payment'] for o in (a,b,c)]==[41,42,43]
+        assert applied['bankLinks'][c['id']]['kind']=='previous'
+        assert [r['market'] for r in applied['ledger']]==['1688','taobao','taobao']
+        assert applied['ledger'][0]['usd']==-970 and 'cny' not in applied['ledger'][0]
+        assert api(mixed,200,'/api/bank',applied['version'])=={'added':0}
+        assert api()==applied
+    with serve(shop_path) as api:
+        assert api()==applied
+    print('PASS: legacy marketplace debits, merchant enrichment without duplicates, 1688 USD and Minsk midnight.')
+    def operator(file,version,pdf,ok):
+        run=subprocess.run([str(root/'build/cargo'),'--import-statement',str(file),str(version)],
+                           input=pdf,capture_output=True)
+        assert (run.returncode==0)==ok,(run.returncode,run.stderr)
+        if ok:return json.loads(run.stdout)
+    alt=clean('late-orders.sqlite3')
+    with serve(alt) as api:
+        v=api()['version']
+        operator(alt,v+1,mixed,False)
+        assert api()['ledger']==[]
+        assert operator(alt,v,mixed,True)=={'added':3}
+        send(a,b,c)
+        late=api()
+        assert late['saved']==applied['saved']
+        assert operator(alt,late['version'],mixed,True)=={'added':0}
+        assert api()==late
+    print('PASS: statements before orders, local stdin import, stale revision refusal and replay.')
+    for i,(items,charges) in enumerate([
+        ([c,purchase('1688','main','20000003',orderId='20000002',date='2026-03-08 16:00:00')],[usd]),
+        ([c,purchase('1688','two','20000003',date=c['date'])],[usd]),
+        ([c],[usd,usd]),([c],[usd,slip('1688.com','8.88','29.00',unit='USD')]),
+        ([c],[usd,slip('1688.com','1.00','0.40')]),
+        ([c],[slip('1688.com','9.70','31.23','08','USD','0.05')]),
+        ([dict(c,date='2026-03-09 05:00:00')],[usd]),
+        ([a],[slip('WEIXIN*Panduo','24.55','10.57'),slip('1688.com','24.55','11.23')]),
+        ([c],[slip('WEIXIN*Taobao','63.33','28.68')])
+    ]):
+        with serve(clean(f'ambiguous{i}.sqlite3')) as api:
+            send(*items)
+            api(statement_pdf(*charges,inline=True),200,'/api/bank',api()['version'])
+            assert api()['bankLinks']=={},i
+    with serve(clean('split-dollars.sqlite3')) as api:
+        send(first,second,a)
+        debit=slip('1688.com','2.98','10.01',unit='USD')
+        api(statement_pdf(debit,inline=True),200,'/api/bank',api()['version'])
+        links=api()['bankLinks']
+        assert len(links)==3 and a['id'] not in links
+        assert sum(o['share'] for o in links.values())==1001 and all(o['kind']=='split' for o in links.values())
+    with serve(clean('split-taobao.sqlite3')) as api:
+        send(a,b,c)
+        api(statement_pdf(slip('WEIXIN*Taobao','37.64','16.32'),inline=True),200,'/api/bank',api()['version'])
+        links=api()['bankLinks']
+        assert len(links)==2 and sum(o['share'] for o in links.values())==1632
+    print('PASS: account and currency ambiguity, unrelated merchants, multiple lines, shared parcels and surcharges.')
+    manual_pair=clean('manual-1688.sqlite3')
+    with serve(manual_pair) as api:
+        send(a,c)
+        api(statement_pdf(usd,usd,inline=True),200,'/api/bank',api()['version'])
+        def bind(o,cost,status,version=None,payment=1):
+            change={o['id']:dict(who=o['who'],cost=cost,currency='BYN')}
+            return api(dict(changes=change,payment=payment,version=version or api()['version']),status)
+        before=api()
+        bind(a,3123,422)
+        bind(c,3122,422)
+        assert api()==before
+        bind(c,3123,200)
+        paired=api()
+        assert paired['bankLinks'][c['id']]==dict(payment=1,kind='exact',share=3123)
+        bind(c,3123,409,before['version'])
+        bind(c,3123,422,payment=2)
+        assert api()==paired
+        assert api(statement_pdf(usd,usd,inline=True),200,'/api/bank',paired['version'])=={'added':0}
+        assert api()==paired
+    print('PASS: explicit choice for ambiguous USD, store, sum, reuse and revision checks.')
 
 # A manual parcel is one physical unit with independent prices, people and weights.
 with tempfile.TemporaryDirectory() as tmp:
