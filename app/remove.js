@@ -89,12 +89,13 @@ function removePayment(p,a){
   effect:after<0?'Внесено с учётом возвратов · '+byn(a.paid):'После удаления будет внесено '+byn(after)+'. Баланс пересчитается.'})
 }
 function bankRemoveButton(r){
- const label=r.byn<0?'Удалить списание':r.refundOf?'Удалить возврат':'Удалить зачисление';
+ const label=r.byn<0?'Удалить списание':r.allocated?'Удалить возврат':'Удалить зачисление';
  return removeButton(label,()=>{
   const linked=orders.filter(o=>debitOf(o)===r),prices=linked.filter(matchesBank).length;
   askRemoval({title:label+'?',subject:[pdfDate(r.date),byn(Math.abs(r.byn)),bankAmount(r)].join(' · '),
    request:{kind:'bank',id:r.id},
-   effect:(linked.length?'Связанных позиций · '+linked.length+'. Товары сохранятся. '+
+   effect:(r.shares?'Отменится распределение возврата. Связанных позиций · '+r.shares.size+'. Балансы пересчитаются.\n':'')+
+     (linked.length?'Связанных позиций · '+linked.length+'. Товары сохранятся. '+
      (prices?'Из выписки взяты цены для '+prices+' из '+linked.length+'. Эти цены удалятся, балансы пересчитаются.\n':''):'')+
      'Операция исчезнет из Cargo XXL. Повторный импорт выписки может вернуть её.'})
  })

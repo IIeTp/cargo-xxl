@@ -1,5 +1,8 @@
 const cancelledImport=o=>o.amount===null&&!o.manual;
-const refunded=o=>o.stage==='refunded';
+const creditParts=o=>initialState.creditLinks?.[o.id]||[];
+const creditedTo=o=>creditParts(o).reduce((sum,part)=>sum+part.share,0);
+const fullCredit=o=>creditParts(o).some(part=>part.full);
+const refunded=o=>o.stage==='refunded'||fullCredit(o);
 const shopLabels={waiting:'Ожидает отправки',transit:'В пути по Китаю',signed:'Вручено в Китае',completed:'Сделка завершена',refunded:'Деньги возвращены'};
 const chinaLabels={waiting:'Ждёт отправки',transit:'В пути',signed:'Вручено',completed:'Сделка закрыта',refunded:'Возврат'};
 function chinaStatus(o,short=false){
@@ -52,7 +55,7 @@ function parcelAmounts(group){
   }
   return amount
  }
- return productPrices(sum(o=>o.amount),{cost:sum(valueOfOrder),total:sum(o=>chargedTotal(o))})
+ return productPrices(sum(o=>o.amount),{cost:sum(netCost),total:sum(o=>chargedTotal(o))})
 }
 function shipmentCard(group,{kind,list,select,ignore}){
  const item=group[0],state=parcelState(item);
@@ -107,7 +110,7 @@ if(panelHistory)window.addEventListener('popstate',e=>{
  afterDetail=null;leavingPanel=false;
  // Browser Back can bypass the native cancel event of a nested editor.
  if(orderView.open&&!photoView.open&&!next){
-  const editor=document.querySelector('#parcelDialog[open],#translateDialog[open],#itemEditor[open]');
+  const editor=document.querySelector('#parcelDialog[open],#translateDialog[open],#itemEditor[open],#refundDialog[open]');
   if(editor){
    panelHistory.pushState({viewerId,panel:orderView.id},'');
    if(editor.requestClose)editor.requestClose();
@@ -142,7 +145,7 @@ function detailPrice(o){
  price.hidden=hint.hidden=true;
  detailOwner.hidden=weight.parentElement.hidden=cancelledImport(o);
  if(cancelledImport(o))return;
- const cost=valueOfOrder(o),charge=freight(o),g=weightOf(o);
+ const cost=netCost(o),charge=freight(o),g=weightOf(o);
  const total=chargedTotal(o,charge);
  const main=price.querySelector('strong'),sum=total??cost;
  main.textContent=sum===null?'Нет цены в BYN':(sum/100).toFixed(2).replace('.',',');
@@ -208,6 +211,7 @@ function showOrder(o,list=null,restoring=false){
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
  orderRemovalActions(o);
+ showCreditLinks(o);
  $('detailVariant').textContent=o.caption;
  $('shopLabel').textContent=o.manual?marketplaceName(o.market):'Заказ на '+marketplaceName(o.market);
  $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId,o.market,o.product);
@@ -377,7 +381,7 @@ function totalsOf(items){
  let cny=0,bynSum=0,priced=0,paid=0,missingCny=0;
  for(const o of items){
   if(cancelledImport(o))continue;
-  const cost=chargedTotal(o)??valueOfOrder(o);if(o.amount===null)missingCny++;else cny+=o.amount;
+  const cost=chargedTotal(o)??netCost(o);if(o.amount===null)missingCny++;else cny+=o.amount;
   paid++;
   if(cost!==null){bynSum+=cost;priced++}
  }

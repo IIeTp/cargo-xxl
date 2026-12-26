@@ -13,6 +13,7 @@ int update_parcel(sqlite3 *db,json_t *input,json_t **out);
 int update_loads(sqlite3 *db,json_t *input,json_t **out);
 int update_person(sqlite3 *db,json_t *input,json_t **out);
 int remove_record(sqlite3 *db,json_t *input,json_t **out);
+int allocate_refund(sqlite3 *db,json_t *input,json_t **out);
 bool market_id(const char *id);
 bool market_photo(const char *path);
 int market_batch(sqlite3 *db,json_t *rows,json_t *batch);

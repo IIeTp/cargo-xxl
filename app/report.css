@@ -124,6 +124,7 @@
 #reportBreakdown{margin-top:5px;color:var(--warning);font-weight:510}
 #reportBreakdown.final{display:flex;flex-wrap:wrap;gap:3px 9px;color:var(--muted);font-weight:450}
 #reportBreakdown b{color:var(--ink);font-weight:590;white-space:nowrap}
+#reportBreakdown .report-refund{flex-basis:100%;color:var(--ok)}
 #reportTitle{margin:19px 0 0}
 #reportVariant{color:var(--muted);margin-top:5px}
 .report-facts{margin-top:18px;padding-top:17px;border-top:1px solid var(--line);display:grid;grid-template-columns:1.15fr 1fr;gap:10px}

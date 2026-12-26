@@ -214,3 +214,34 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.deepEqual(body.changes,{'1':{who:'',cost:2150,currency:'BYN'}});
  console.log('PASS: 1688 USD labels and search, isolated store choices and linking to a statement debit.')
 }
+{
+ const {window,document}=parseHTML(fs.readFileSync('public/index.html','utf8'));
+ const get=id=>document.getElementById(id);
+ // A full refund applies to just one product on a shared track. The other
+ // keeps its measured delivery and both of its partial credits.
+ const ledger=[
+  {...state.ledger[0],byn:-2500,cny:-5500},
+  {...state.ledger[2],id:2,byn:1200,cny:2600},
+  {...state.ledger[2],id:3,byn:150,cny:300}
+ ];
+ const batch={...state,recipients:['Олег'],orders:state.orders.slice(0,2).map(row=>[...row.slice(0,9),'COMMON',row[10]]),
+  saved:{0:{who:'Олег',cost:700,currency:'BYN',grams:100},1:{who:'Олег',cost:1800,currency:'BYN',grams:200}},
+  membership:{0:1,1:1},loads:{1:{id:1,name:'Груз',status:'open',created:'2026-03-01 00:00:00',gross:300,tare:0,charge:600,localCharge:0}},
+  bankLinks:{0:{payment:1,share:700,kind:'split'},1:{payment:1,share:1800,kind:'split'}},ledger,
+  creditLinks:{0:[{credit:2,share:680,full:true}],1:[{credit:2,share:320,full:false},{credit:3,share:150,full:false}]}};
+ const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+  location:new URL('http://127.0.0.1:8777/#statement-refunds'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(batch)});
+ for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
+ assert.equal(get('filterCredit').textContent,'Зачисления · 1');
+ assert.equal(get('filterRefund').textContent,'Возвраты · 2');
+ assert.equal(get('filterAll').textContent,'Все · 3');
+ assert.equal(get('statementStats').lastElementChild.querySelector('strong').textContent,'11,50 BYN');
+ assert.equal(get('accountDebt').textContent,'17,30 BYN');
+ assert.equal(get('accountTotal').textContent,'17,30 BYN');
+ assert.deepEqual([...get('statementRows').querySelectorAll('.ledger-item .ledger-amount b')].map(e=>e.textContent),
+  ['+6,80 BYN','+3,20 BYN','+1,50 BYN']);
+ get('filterCredit').onclick();
+ assert.equal(get('statementRows').children.length,1);
+ assert.match(get('ledgerStatus').textContent,/2,00 BYN/);
+ console.log('PASS: shared track and split debit, balances with full and partial refunds, remaining credit and bank totals.');
+}

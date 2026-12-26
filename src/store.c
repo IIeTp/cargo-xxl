@@ -187,7 +187,7 @@ int init_store(sqlite3 *db){
 }
 static int read_ledger(sqlite3 *db,json_t *state){
     sqlite3_stmt *st=prepare(db,"SELECT id,day,posted,amount,byn,fee,retail,source=1,f.payment,m.base_cny,market,unit "
-                                "FROM bank_operations JOIN bank_channels USING(source) LEFT JOIN bank_refunds f ON f.credit=id "
+                                "FROM bank_operations JOIN bank_channels USING(source) LEFT JOIN automatic_bank_refunds f ON f.credit=id "
                                 "LEFT JOIN bank_markups m ON m.payment=id ORDER BY day,id");
     if(!st)return 500;
     json_t *rows=json_array(),*links=json_object();
@@ -205,6 +205,19 @@ static int read_ledger(sqlite3 *db,json_t *state){
         if(sqlite3_column_type(st,9)!=SQLITE_NULL)
             json_object_set_new(row,"baseCny",json_integer(sqlite3_column_int64(st,9)));
         json_array_append_new(rows,row);
+    }
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE)return 500;
+    json_t *returns=json_object();
+    json_object_set_new(state,"creditLinks",returns);
+    st=prepare(db,"SELECT order_id,credit,share,full_refund FROM bank_credit_links ORDER BY credit");
+    if(!st)return 500;
+    while((rc=sqlite3_step(st))==SQLITE_ROW){
+        const char *id=text(st,0);
+        json_t *entries=json_object_get(returns,id);
+        if(!entries){entries=json_array();json_object_set_new(returns,id,entries);}
+        json_array_append_new(entries,json_pack("{s:I,s:I,s:b}","credit",(json_int_t)sqlite3_column_int64(st,1),
+            "share",(json_int_t)sqlite3_column_int64(st,2),"full",sqlite3_column_int(st,3)));
     }
     sqlite3_finalize(st);
     if(rc!=SQLITE_DONE)return 500;
@@ -307,7 +320,7 @@ static int snapshot(sqlite3 *db,json_t **out,bool full){
                   "m.batch,m.shop,m.reference,m.product "
                   "FROM orders o LEFT JOIN manual_items m ON m.order_id=o.id "
                   "LEFT JOIN load_items i ON i.order_id=o.id "
-                  "LEFT JOIN pdd_refunds f ON f.order_id=o.id "
+                  "LEFT JOIN returned_orders f ON f.order_id=o.id "
                   "LEFT JOIN parcel_keys p ON p.order_id=o.id AND i.load_id IS NOT NULL AND o.grams IS NULL "
                   "LEFT JOIN parcel_statuses s ON s.tracking=p.parcel ORDER BY position");
     if(!st){json_decref(state);return 500;}
@@ -916,7 +929,7 @@ static int move_parcels(sqlite3 *db,json_t *ids,int64_t target){
     sqlite3_stmt *find=prepare(db,
         "SELECT p.order_id,l.status FROM parcel_keys src JOIN parcel_keys p ON src.parcel=p.parcel "
         "LEFT JOIN load_items i ON i.order_id=p.order_id LEFT JOIN loads l ON l.id=i.load_id "
-        "WHERE src.order_id=?1 AND (i.load_id IS NOT NULL OR p.order_id NOT IN (SELECT order_id FROM pdd_refunds))");
+        "WHERE src.order_id=?1 AND (i.load_id IS NOT NULL OR p.order_id NOT IN (SELECT order_id FROM returned_orders))");
     sqlite3_stmt *put=prepare(db,target?
         "INSERT INTO load_items(order_id,load_id) SELECT ?1,id FROM loads WHERE id=?2 AND status='open' "
         "ON CONFLICT(order_id) DO UPDATE SET load_id=excluded.load_id":
@@ -1155,6 +1168,71 @@ int remove_record(sqlite3 *db,json_t *input,json_t **out){
     return finish(db,status,out);
 }
 
+// One revision replaces all shares of this credit or none of them. Neither
+// the original debit nor the recipient's payments are part of this edit.
+static int replace_credit_links(sqlite3 *db,json_t *input){
+    const int64_t credit=number(input,"credit");
+    json_t *parts=json_object_get(input,"items");
+    if(credit<1||!json_is_array(parts))return 422;
+    sqlite3_stmt *st=prepare(db,"SELECT byn FROM bank_operations WHERE id=?1 AND byn>0 AND amount>0 "
+        "AND NOT EXISTS(SELECT 1 FROM automatic_bank_refunds WHERE credit=?1)");
+    if(!st)return 500;
+    sqlite3_bind_int64(st,1,credit);
+    int rc=sqlite3_step(st);
+    int64_t left=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_ROW)return rc==SQLITE_DONE?422:500;
+    // Keep track of earlier shares. A later final credit blocks new links
+    // but must not prevent corrections to an existing partial refund.
+    st=prepare(db,"DELETE FROM bank_credit_links WHERE credit=?1 RETURNING order_id");
+    if(!st)return 500;
+    sqlite3_bind_int64(st,1,credit);
+    json_t *prior=json_object();
+    while((rc=sqlite3_step(st))==SQLITE_ROW)json_object_set_new(prior,text(st,0),json_true());
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE){json_decref(prior);return 500;}
+    int status=200;
+    // A final refund may differ from the debit due to exchange rates.
+    // A partial refund may consume at most the outstanding goods price.
+    st=prepare(db,"INSERT INTO bank_credit_links(credit,order_id,share,full_refund) "
+        "SELECT ?1,o.id,?3,?4 FROM orders o JOIN parcel_keys p ON p.order_id=o.id WHERE o.id=?2 "
+        "AND (?5 OR (NOT EXISTS(SELECT 1 FROM bank_links b JOIN automatic_bank_refunds f ON f.payment=b.payment WHERE b.order_id=?2 AND f.credit<>?1) "
+        "AND NOT EXISTS(SELECT 1 FROM bank_credit_links WHERE order_id=?2 AND full_refund=1))) "
+        "AND (?4 OR o.currency IS NOT 'BYN' OR ?3<=o.cost-coalesce("
+        "(SELECT sum(share) FROM bank_credit_links WHERE order_id=?2 AND full_refund=0),0))");
+    if(!st){json_decref(prior);return 500;}
+    sqlite3_bind_int64(st,1,credit);
+    size_t i;
+    json_t *part;
+    json_array_foreach(parts,i,part){
+        const char *id=json_string_value(json_object_get(part,"id"));
+        int64_t share=number(part,"share");
+        json_t *full=json_object_get(part,"full");
+        if(!field(id,1,64)||share<1||share>left||!json_is_boolean(full)){status=422;break;}
+        sqlite3_bind_text(st,2,id,-1,SQLITE_STATIC);
+        sqlite3_bind_int64(st,3,share);
+        sqlite3_bind_int(st,4,json_is_true(full));
+        sqlite3_bind_int(st,5,json_object_get(prior,id)!=NULL);
+        rc=sqlite3_step(st);
+        if(rc!=SQLITE_DONE){status=rc==SQLITE_CONSTRAINT?422:500;break;}
+        if(sqlite3_changes(db)!=1){status=422;break;}
+        left-=share;
+        sqlite3_reset(st);
+    }
+    json_decref(prior);
+    sqlite3_finalize(st);
+    return status;
+}
+
+int allocate_refund(sqlite3 *db,json_t *input,json_t **out){
+    *out=NULL;
+    if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return 503;
+    int status=claim_revision(db,input);
+    if(status==200)status=replace_credit_links(db,input);
+    if(status==200)*out=json_pack("{s:I}","version",(json_int_t)(number(input,"version")+1));
+    return finish(db,status,out);
+}
+
 int update_parcel(sqlite3 *db,json_t *input,json_t **out){
     *out=NULL;
     const char *order=json_string_value(json_object_get(input,"order"));
@@ -1166,7 +1244,7 @@ int update_parcel(sqlite3 *db,json_t *input,json_t **out){
     if(status!=200)return finish(db,status,out);
     status=500;
     sqlite3_stmt *st=prepare(db,"SELECT parcel,r.id FROM parcel_keys p LEFT JOIN parcel_arrivals r "
-                               "ON r.tracking=p.parcel WHERE p.order_id=? AND p.order_id NOT IN (SELECT order_id FROM pdd_refunds)");
+                               "ON r.tracking=p.parcel WHERE p.order_id=? AND p.order_id NOT IN (SELECT order_id FROM returned_orders)");
     if(!st)goto done;
     sqlite3_bind_text(st,1,order,-1,SQLITE_TRANSIENT);
     int rc=sqlite3_step(st);
@@ -1223,7 +1301,7 @@ int scan_arrival(sqlite3 *db,json_t *input,json_t **out){
     sqlite3_stmt *st=prepare(db,
         "SELECT max(l.status IS NOT 'delivered'),CASE WHEN min(f.order_id IS NOT NULL) THEN 'returned' ELSE "
         "(SELECT status FROM parcel_statuses WHERE tracking=?1 AND status IN ('delivered','cancelled','returned','lost')) END "
-        "FROM orders o LEFT JOIN pdd_refunds f ON f.order_id=o.id "
+        "FROM orders o LEFT JOIN returned_orders f ON f.order_id=o.id "
         "LEFT JOIN load_items i ON i.order_id=o.id LEFT JOIN loads l ON l.id=i.load_id "
         "WHERE (o.cny IS NOT NULL OR o.id IN (SELECT order_id FROM manual_items)) "
         "AND upper(replace(trim(o.tracking),'-',''))=?1");

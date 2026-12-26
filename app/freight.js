@@ -1,7 +1,10 @@
 const actual=orders.filter(o=>!cancelledImport(o));
 const actualById=new Map(actual.map(o=>[o.id,o]));
 const valueOfOrder=o=>info(o).currency==='BYN'&&Number.isSafeInteger(info(o).cost)?info(o).cost:null;
-const totalOf=(o,r=freight(o))=>r===null||valueOfOrder(o)===null?null:valueOfOrder(o)+r;
+// Bank reconciliation and edits always use the original price. Apply the
+// refund exactly once when displaying the payable price or adding delivery.
+const netCost=o=>afterRefund(valueOfOrder(o),creditedTo(o),fullCredit(o));
+const totalOf=(o,r=freight(o))=>r===null||netCost(o)===null?null:netCost(o)+r;
 const chargedTotal=(o,shipping=freight(o))=>billable(o)?totalOf(o,shipping):null;
 const bankShop=r=>r.market||(r.pdd?'pdd':'');
 const bankLabel=r=>bankShop(r)?marketplaceName(bankShop(r)):'';
@@ -33,6 +36,12 @@ function paymentFeeLabel(r){
 // An approved change to a PDD order must never silently move a bank charge.
 for(const r of transactions.values())r.items=[];
 for(const o of orders){
+ for(const part of creditParts(o)){
+  const credit=transactions.get(part.credit);
+  if(!credit)continue;
+  credit.items.push(o);
+  (credit.shares??=new Map()).set(o.id,part)
+ }
  const r=debitOf(o);
  if(!r)continue;
  // A cancelled import may be hidden but its original payment is still linked.
@@ -40,6 +49,11 @@ for(const o of orders){
  if(!cancelledImport(o))r.items.push(o)
 }
 for(const r of transactions.values()){
+ if(r.byn>0){
+  r.allocated=r.refundOf!=null?r.byn:r.items.reduce((sum,o)=>sum+r.shares.get(o.id).share,0);
+  r.free=r.byn-r.allocated;
+  continue
+ }
  r.available=availableDebit(r)?.left||0;
  if(!r.items.length)continue;
  if(r.items.every(o=>o.manual)){
@@ -87,14 +101,15 @@ function priceRow(o){
  }else if(!bankCost(o))o.ui.priceInfo.append(el('p','','Нет подходящего списания в выписке.'));
  const shipping=freight(o),total=totalOf(o,shipping);
  const credit=r&&refunds.get(r.id);
- const refund=refunded(o)?(credit?'+'+byn(credit.byn):'—'):'';
- updateProductPrices(o.ui.prices,{cost,total,charged:billable(o),refund});
+ const refund=refunded(o)?(credit?'+'+byn(credit.byn):creditedTo(o)?'+'+byn(creditedTo(o)):'—'):'';
+ updateProductPrices(o.ui.prices,{cost:netCost(o),total,charged:billable(o),refund});
  if(currentOrder===o)detailPrice(o);
  o.ui.finalPrice.hidden=shipping===null&&!refunded(o);
  o.ui.ex.replaceChildren();
  if(refunded(o)){
   if(credit)o.ui.ex.append(el('strong','',refund),el('small','',formatDay(credit.date)),
    el('small','',refundBalance(r,credit)));
+  else if(creditedTo(o))o.ui.ex.append(el('strong','',refund));
   else o.ui.ex.append(el('small','','Нет однозначного зачисления'));
   return
  }
@@ -351,7 +366,7 @@ function personal(name,items,all=false,period=''){
  if(!name||!items.length)return;
  const view=$('personView'),gallery=el('div','parcel-grid product-gallery');view.replaceChildren(el('h2','',personalName(name)),el('p','dim','Cargo XXL · '+(all?'Все покупки':period||loads[selectedLoad].name)));
  const cards=items.map(o=>recipientItem({
-  title:o.title,variant:o.variant,qty:o.qty,cny:o.amount,cost:valueOfOrder(o),
+  title:o.title,variant:o.variant,qty:o.qty,cny:o.amount,cost:valueOfOrder(o),refund:creditedTo(o),fullRefund:fullCredit(o),
   status:parcelState(o)==='archived'?'delivered':parcelState(o),
   grams:weightOf(o),delivery:freight(o),photo:o.path,goodsId:o.goodsId,market:o.market,product:o.product
  }));
@@ -373,7 +388,8 @@ function personal(name,items,all=false,period=''){
   for(const o of items){
    const card=el('article','personalItem parcel-card'),t=parcelText(o.title,o.caption);
    const weight=weightOf(o),charged=billable(o),charge=freight(o);
-   t.append(el('p','',yuan(o.amount)+' · '+(valueOfOrder(o)!==null?byn(valueOfOrder(o)):'Цена BYN уточняется')));
+   t.append(el('p','',yuan(o.amount)+' · '+(netCost(o)!==null?byn(netCost(o)):'Цена BYN уточняется')));
+   if(creditedTo(o))t.append(el('small','','Возврат · '+byn(creditedTo(o))));
    if(charged||weight)t.append(el('p','',recipientWeight(weight)+(charged&&weight?' · '+recipientDelivery(charge):'')));
    if(!charged)t.append(el('b','',parcelLabels[parcelState(o)]+' · Без начислений'));
    else if(totalOf(o,charge)!==null)t.append(el('b','','С доставкой '+byn(totalOf(o,charge))));

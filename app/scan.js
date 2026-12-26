@@ -116,10 +116,11 @@ function renderParcel(o){
  const summary=el('div','meta scan-summary'),meta=el('div','meta');
  const current=info(o);
  const owner=el('b','',current.who||'Не указан');
- summary.append(el('div','','Получатель'),owner,el('div','','Стоимость покупки'),el('b','',bankCost(o)||'Нет данных'));
+ summary.append(el('div','','Получатель'),owner,el('div','','Стоимость покупки'),el('b','',creditedTo(o)?byn(netCost(o)):bankCost(o)||'Нет данных'));
+ if(creditedTo(o))meta.append(el('div','','Возврат'),el('b','','+'+byn(creditedTo(o))));
  for(const [k,v] of [['Перевозчик',o.carrier],['Заказ',shopReference(o)],['Оформлен',o.date.slice(0,10).split('-').reverse().join('.')]])meta.append(el('div','',k),el('b','',v));
  if(valueOfOrder(o)!==null){
-  if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(valueOfOrder(o),o.qty,'BYN')));
+  if(o.qty>1)meta.append(el('div','','За единицу'),el('b','',unitValue(netCost(o),o.qty,'BYN')));
   if(o.amount)meta.append(el('div','','Курс за 1 ¥'),el('b','',rateFor(o)+' BYN'));
   if(matchesBank(o))meta.append(el('div','',sourceName(o)),el('b','',formatDay(debitOf(o).date)))
  }

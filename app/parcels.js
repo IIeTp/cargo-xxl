@@ -32,6 +32,7 @@ function refreshDetailStatus(o){
  $('detailStep').textContent=index<0?'—':(index+1)+' из '+items.length;
  $('previousOrder').disabled=$('nextOrder').disabled=items.length<(index<0?1:2);
  const text=cancelledImport(o)?'Заказ отменён в исходных данных.':
+  fullCredit(o)?'Полный возврат по выписке. Товар и доставка исключены из долга.':
   refunded(o)?'Магазин подтвердил возврат. Товар и доставка исключены из долга.':
   !billable(o)?'Товар и доставка исключены из долга. Цена и оплата сохранены.':
   parcelState(o)==='delivered'?'Доставлена получателю. Начисления сохранены.':
@@ -45,7 +46,7 @@ function selectParcelState(state){
  const {previous,items}=editingParcel;
  editingParcel.next=state;
  $('saveParcel').disabled=state===previous;
- const amount=items.filter(whoKey).reduce((sum,o)=>sum+(valueOfOrder(o)||0)+(freight(o)||0),0);
+ const amount=items.filter(whoKey).reduce((sum,o)=>sum+(netCost(o)||0)+(freight(o)||0),0);
  let hint='Изменится только эта посылка. Статус груза сохранится.';
  if(exempt(state)&&exempt(previous))hint='Товар и доставка не входят в долг.';
  else if(exempt(state))hint=amount?'Уменьшим начисления на '+byn(amount)+'.':'Товар и доставка не войдут в долг.';

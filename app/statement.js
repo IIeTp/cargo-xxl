@@ -2,11 +2,15 @@ const pdfTabs={Match:'Сопоставлены',Other:'Без пары',Refund:'
 const pdfDate=formatDay;
 const ledgerSum=list=>list.reduce((s,r)=>s+r.byn,0);
 const ledger=[...transactions.values()];
-for(const r of ledger)r.group=r.refundOf!=null?'Refund':r.byn>0?'Credit':r.items.length&&!r.partial?'Match':'Other';
-$('filterRefund').hidden=!refunds.size;
-$('filterCredit').hidden=refunds.size>0&&!ledger.some(r=>r.group==='Credit');
+for(const r of ledger)r.group=r.allocated?'Refund':r.byn>0?'Credit':r.items.length&&!r.partial?'Match':'Other';
+const hasRefunds=ledger.some(r=>r.group==='Refund');
+$('filterRefund').hidden=!hasRefunds;
+$('filterCredit').hidden=hasRefunds&&!ledger.some(r=>r.free>0);
 let pdfFilter=ledger.some(r=>r.group==='Match')?'Match':'All';
-if(refunds.size&&typeof location!=='undefined'&&location.hash==='#statement-refunds')pdfFilter='Refund';
+if(typeof location!=='undefined'){
+ if(hasRefunds&&location.hash==='#statement-refunds')pdfFilter='Refund';
+ if(!$('filterCredit').hidden&&location.hash==='#statement-credits')pdfFilter='Credit'
+}
 function showManualPayment(){
  $('statement').hidden=true;$('manualBank').hidden=false;
  $('returnStatement').hidden=!ledger.length
@@ -55,7 +59,7 @@ function ledgerParcel(o){
 function ledgerItem(r,o){
  const product=el('span','ledger-product'),day=ledgerDay(r);
  const original=transactions.get(r.refundOf),credit=refunds.get(r.id);
- const link=linkFor(o),split=link.kind==='split';
+ const link=linkFor(o),split=link?.kind==='split',part=r.shares?.get(o.id);
  const {card:button,cover:photo,body}=parcelCard([o],{
   kind:'ledger-item ledger-row'+(r.byn>0?' credit':''),open:()=>showOrder(o,visiblePurchases),
   onMissing:()=>photo.querySelector('img')?.replaceWith(el('span','image-missing ledger-placeholder','Нет фото'))
@@ -64,7 +68,11 @@ function ledgerItem(r,o){
  product.append(el('small','ledger-number','№\u00a0'+shopReference(o)));
  if(whoKey(o))product.append(ownerLine(whoKey(o)));
  let parcel;
- if(original||credit){
+ if(part){
+  parcel=ledgerParcel(o);
+  day.append(el('span','ledger-match',part.full?'Полный возврат':'Частичный возврат'));
+  if(link)product.append(el('small','','Списано за товар '+byn(link.share)))
+ }else if(original||credit){
   const debit=original||r,refund=credit||r;
   parcel=el('span','ledger-counterpart');
   parcel.append(el('small','',original?'Списано '+pdfDate(debit.date):'Возвращено '+pdfDate(refund.date)),
@@ -76,14 +84,15 @@ function ledgerItem(r,o){
  }else{
   parcel=ledgerParcel(o);
   day.append(el('span','ledger-match',o.manual||r.usd!=null?sourceName(o):r.baseCny&&link.kind==='exact'?'С учётом 3%':paymentLabels[link.kind]));
-  if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
+  if(creditedTo(o))product.append(el('small','ledger-match','Возвращено +'+byn(creditedTo(o))));
+  else if(refunded(o))product.append(el('small','pdd-caution','Зачисление не сопоставлено'))
  }
- if(!original){
+ if(!original&&!part){
   if(r.baseCny)product.append(el('small','',paymentFeeLabel(r)+(split?' за весь платёж':'')));
   if(r.needsReview)product.append(el('small','pdd-caution','Проверь сумму и дату после обновления заказа.'));
   if(!matchesBank(o))product.append(el('small','pdd-caution',valueOfOrder(o)===null?'Нет цены в BYN':'Вручную указано '+byn(valueOfOrder(o))))
  }
- const amount=split?ledgerAmounts(-link.share,r.needsReview||o.amount==null?null:-o.amount):ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null);
+ const amount=part?ledgerAmounts(part.share):split?ledgerAmounts(-link.share,r.needsReview||o.amount==null?null:-o.amount):ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null);
  const badge=parcel.querySelector('.tag')||day.querySelector('.tag');
  if(badge)photo.append(badge);
  const foot=el('span','item-foot');
@@ -94,13 +103,14 @@ function paymentBand({r,items},index,end){
  const count=items.length,span=end-index;
  const band=el('div','ledger-batch');
  const label=r.byn>0?'Общий возврат':'Общий платёж';
- const local=byn(Math.abs(r.byn)),foreign=bankAmount(r);
+ const local=byn(r.shares?r.allocated:Math.abs(r.byn)),foreign=r.shares&&r.free?'':bankAmount(r);
  const number='№'+r.id;
  band.setAttribute('aria-label',[label+' '+number,local,foreign].join(' · '));
  band.append(el('span','band-label',span===count?label:number));
  if(end===count){
   const total=el('span','ledger-total');
-  total.append(el('span','',local),el('span','ledger-dot',' · '),el('span','',foreign));
+  total.append(el('span','',local));
+  if(foreign)total.append(el('span','ledger-dot',' · '),el('span','',foreign));
   band.append(total)
  }else band.append(el('span','',(span===1?end:index+1+'–'+end)+' из '+count));
  return band
@@ -110,10 +120,16 @@ function statementRow({r},item){
  const row=el('div','ledger-row ledger-unlinked'+(r.byn>0?' credit':''));
  const details=el('div');
  const reason=r.partial?'Распределено '+byn(-r.byn-r.available)+' · осталось '+byn(r.available):
-  r.byn>0?'Не вычитается из цены товара':!bankShop(r)?'Магазин не определён':
+  r.byn>0?(r.allocated?'Распределено '+byn(r.allocated)+' · Свободно '+byn(r.free):'Можно распределить между покупками') :!bankShop(r)?'Магазин не определён':
   !r.retail||r.fee?'Проверь вид операции и комиссию':r.usd!=null?'Для сверки нужны один заказ 1688 и одно списание на дату покупки по Китаю или Минску.':
   'Нет однозначной пары или цена уже введена вручную';
- details.append(el('strong','',r.partial?'Часть платежа без пары':r.byn>0?'Зачисление':bankShop(r)?'Покупка '+bankLabel(r):'Списание'),el('small','',reason));
+ details.append(el('strong','',r.partial?'Часть платежа без пары':r.shares?'Возврат от магазина':r.byn>0?'Зачисление':bankShop(r)?'Покупка '+bankLabel(r):'Списание'),el('small','',reason));
+ if(r.byn>0){
+  const edit=el('button','link',!r.shares?'Связать с покупками':r.free?'Распределить остаток':'Изменить распределение');
+  edit.setAttribute('aria-haspopup','dialog');
+  edit.onclick=()=>openRefund(r);
+  details.append(edit)
+ }
  if(r.fee)details.append(el('small','','Комиссия '+byn(r.fee)));
  if(r.group==='Other'&&!r.partial&&r.retail&&bankShop(r)&&!r.fee&&r.available){
   const manual=el('button','link','Сопоставить вручную');
@@ -140,6 +156,8 @@ const ledgerGallery=createGroupedGallery($('statementRows'),statementRow,payment
 function statementSearch(r){
  const values=[bankLabel(r),r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),bankAmount(r)];
  if(r.partial)values.push(byn(r.available),'остаток');
+ if(r.free>0)values.push(byn(r.free),'остаток');
+ if(r.shares)values.push('возврат',byn(r.allocated),...[...r.shares.values()].map(part=>byn(part.share)));
  if(r.baseCny)values.push(yuan(r.baseCny),paymentFeeLabel(r));
  for(const o of ledgerItems(r)){
   values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),o.caption);
@@ -161,26 +179,33 @@ function filterStatement(){
  const found=statementEntries.filter(({search,items})=>
   (!query||search.includes(query)||search.includes(amount))&&(!filtered||items.some(o=>matchesOrder(o,filters))));
  const counts={All:found.length};
- for(const {r} of found)counts[r.group]=(counts[r.group]||0)+1;
+ for(const {r} of found){
+  counts[r.group]=(counts[r.group]||0)+1;
+  if(r.shares&&r.free>0)counts.Credit=(counts.Credit||0)+1
+ }
  for(const [id,title] of Object.entries(pdfTabs)){
   const btn=$('filter'+id);
   btn.setAttribute('aria-pressed',String(pdfFilter===id));
   btn.textContent=title+' · '+(counts[id]||0)
  }
- const matches=pdfFilter==='All'?found:found.filter(({r})=>r.group===pdfFilter);
+ const matches=pdfFilter==='All'?found:found.filter(({r})=>pdfFilter==='Credit'?r.free>0:r.group===pdfFilter);
  if(sort==='old'||sort==='new')matches.sort((a,b)=>(sort==='new'?-1:1)*a.r.date.localeCompare(b.r.date));
  sortByAmount(matches,sort,entry=>Math.abs(entry.r.byn));
  const rows=matches.map(entry=>entry.r);
  // A partially used debit has one actionable summary above its assigned
  // items. It still counts as a single transaction in every tab and total.
- ledgerGallery.set(matches.flatMap(entry=>entry.r.partial?[{r:entry.r,items:[]},entry]:[entry]));
+ ledgerGallery.set(matches.flatMap(entry=>{
+  if(!entry.r.partial&&!entry.r.shares)return [entry];
+  const summary={r:entry.r,items:[]};
+  return pdfFilter==='Credit'?[summary]:[summary,entry]
+ }));
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
   Other:rows.some(r=>r.partial)?'Можно привязать остаток платежа к новой посылке.':
    'Когда появятся новые заказы, приложение повторит сверку автоматически.',
   Refund:'В чистом расходе учтена разница между списанием и возвратом в BYN.',
-  Credit:'Зачисления учтены в чистом расходе. Цены заказов остаются без изменений.',
+  Credit:'Свободно для привязки к покупкам · '+byn(rows.reduce((sum,r)=>sum+(r.free||0),0)),
   All:'Все сохранённые операции по счёту в BYN.'};
  $('ledgerStatus').textContent=rows.length?((query||filtered)&&pdfFilter!=='Match'?'Найдено операций · '+rows.length:notes[pdfFilter]):
   query||filtered?'По этому запросу операций нет.':'Нет операций в этой группе.'
@@ -194,8 +219,7 @@ function refreshStatement(){
 }
 for(const id of Object.keys(pdfTabs))$('filter'+id).onclick=()=>{
  pdfFilter=id;filterStatement();
- if(typeof history!=='undefined'&&(id==='Refund'||location.hash==='#statement-refunds'))
-  history.replaceState(null,'',id==='Refund'?'/#statement-refunds':'/#statement')
+ if(typeof history!=='undefined')history.replaceState(null,'',id==='Refund'?'/#statement-refunds':id==='Credit'?'/#statement-credits':'/#statement')
 };
 $('pickStatement').onclick=()=>$('statementFile').click();
 $('showManual').onclick=()=>{
@@ -227,7 +251,7 @@ $('statementFile').onchange=async()=>{
  }finally{button.disabled=false;document.querySelector('main').inert=false}
 };
 if(ledger.length){drawStatementSummary();showStatement()}
-if(typeof location!=='undefined'&&/^#statement(?:-\d+|-refunds)?$/.test(location.hash)){
+if(typeof location!=='undefined'&&/^#statement(?:-\d+|-refunds|-credits)?$/.test(location.hash)){
  const added=location.hash.match(/^#statement-(\d+)$/)?.[1];
  switchPage('Bank');
  if(added){

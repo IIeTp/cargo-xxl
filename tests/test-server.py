@@ -43,7 +43,7 @@ def serve(path):
                 headers['Content-Type']='application/pdf'
                 conn.request('POST',path,data,headers)
             else:
-                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual','/api/remove') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
+                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual','/api/remove','/api/refund') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
             res=conn.getresponse()
             assert res.status==status,(res.status,status)
             result=res.read()
@@ -269,6 +269,9 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(path='/api/pdd')[oid]==dict(day='2024-01-31',refresh=False,refunded=True)
         assert matched['saved'][oid]['cost']==550
         assert [(x['refundOf'],x['byn']) for x in matched['ledger'] if 'refundOf' in x]==[(matched['bankLinks'][oid]['payment'],530)]
+        automatic=next(x['id'] for x in matched['ledger'] if 'refundOf' in x)
+        api(dict(version=matched['version'],credit=automatic,items=[dict(id=oid,share=1,full=True)]),422,'/api/refund')
+        assert api()==matched
         assert add(refund)==skipped
         assert api(statement_pdf(*lines),200,'/api/bank',matched['version'])=={'added':0}
         api(dict(version=matched['version'],order=oid,status='transit',receiptId=0),422,'/api/parcels')
@@ -613,6 +616,15 @@ with tempfile.TemporaryDirectory() as tmp:
         late=purchase('taobao','main','20000008',qty=2,title='衬衣')
         assert send(late)['added']==1
         parts=[dict(tracking=track,carrier='ZTO',qty=1) for track in ('ZT000003','ZT000004')]
+        # A manually allocated credit also locks a marketplace position that
+        # has no debit yet. It cannot silently move to the first of two parts.
+        with sqlite3.connect(path) as bank:
+            bank.execute("INSERT INTO bank_operations VALUES(100,'2026-03-20','2026-03-21',750,350,0,0,2,1)")
+        api(dict(version=api()['version'],credit=100,items=[dict(id=late['id'],share=50,full=False)]),200,'/api/refund')
+        guarded=api()
+        send(dict(late,parcels=parts,tracking='ZT000003',action='update',who=''),status=422)
+        assert api()==guarded
+        api(dict(version=api()['version'],credit=100,items=[]),200,'/api/refund')
         assert send(dict(late,parcels=parts,tracking='ZT000003',action='update',who=''))['added']==1
         assert send(dict(late,action='update',stage='completed'))['updated']==2
         data=api()
@@ -919,3 +931,73 @@ with tempfile.TemporaryDirectory() as tmp:
         with sqlite3.connect(path) as check:assert not check.execute('PRAGMA foreign_key_check').fetchall()
     with serve(path) as api:assert api()==after
     print('PASS: confirmed, revision-checked removal, shared parcels, protected refunds, bank shares and load IDs.')
+
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'returns.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript((root/'schema.sql').read_text())
+        db.executescript((root/'src/bank.sql').read_text())
+        db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+        db.executemany("INSERT INTO orders(ordered_at,id,title,variant,original,sku,qty,cny,carrier,tracking,image_path,cost,currency) "
+                       "VALUES('2026-03-01',?,'Example','','Demo','',1,?,'',?,'',?,'BYN')",
+                       [('a',1000,'ONE',500),('b',2000,'ONE',1000),('c',4000,'TWO',2000)])
+        db.executemany("INSERT INTO bank_operations VALUES(?,'2026-03-01','2026-03-02',?,?,0,?,?,1)",
+                       [(1,-3000,-1500,1,1),(2,2500,1200,0,2),(3,50,150,0,4),(4,-4000,-2000,1,1),(5,4000,1900,0,1)])
+        db.executemany("INSERT INTO bank_links VALUES(?,?,?,?)",[('a',1,'split',500),('b',1,'split',1000),('c',4,'exact',2000)])
+    db.close()
+    with serve(path) as api:
+        before=api()
+        def allocate(credit,items,status=200,rev=None):
+            return api(dict(credit=credit,items=items,version=rev or api()['version']),status,'/api/refund')
+        a=dict(id='a',share=520,full=True)
+        b=dict(id='b',share=300,full=False)
+        allocate(2,[a,b])
+        split=api()
+        assert split['version']==before['version']+1
+        assert split['creditLinks']=={'a':[dict(credit=2,share=520,full=True)],'b':[dict(credit=2,share=300,full=False)]}
+        assert all(split[k]==before[k] for k in ('orders','payments','ledger','bankLinks','saved','parcelStatuses'))
+        allocate(2,[],409,before['version'])
+        for credit,parts in [(1,[a]),(99,[]),(2,{}),(2,[a,a]),(2,[b,b]),(2,[a,dict(b,share=681)]),
+                             (2,[dict(b,id='missing')]),(2,[dict(b,share=0)]),(2,[dict(b,share=-1)]),
+                             (2,[dict(b,share=10.4)]),(2,[dict(b,full=1)]),(2,[dict(b,share=1001)]),
+                             (3,[dict(a,share=10,full=False)]),(3,[dict(a,share=10)])]:
+            allocate(credit,parts,422)
+            assert api()==split
+        api(dict(version=split['version'],order='a',receiptId=0,status='waiting'),422,'/api/parcels')
+        # One credit, two parcels, three purchases, and a second credit in USD.
+        allocate(2,[a,b,dict(b,id='c',share=380)])
+        allocate(3,[dict(b,share=150)])
+        after=api()
+        assert after['creditLinks']['b']==[dict(credit=2,share=300,full=False),dict(credit=3,share=150,full=False)]
+        allocate(2,[dict(b,share=851)],422)
+        assert api()==after
+    with serve(path) as api:
+        assert api()==after
+        # A later final credit must not freeze the whole earlier operation.
+        allocate(2,[a,dict(b,share=680,full=True)])
+        allocate(3,[dict(b,share=121)])
+        assert api()['creditLinks']['b']==[dict(credit=2,share=680,full=True),dict(credit=3,share=121,full=False)]
+        allocate(3,[dict(b,share=150,full=True)],422)
+        allocate(3,[dict(b,share=150)])
+        allocate(2,[])
+        cleared=api()
+        assert cleared['creditLinks']=={'b':[dict(credit=3,share=150,full=False)]}
+        assert cleared['bankLinks']==before['bankLinks'] and cleared['ledger']==before['ledger']
+        allocate(2,[a,b])
+        api(dict(version=api()['version'],kind='item',id='a',receiptId=0,count=1,confirm=True),200,'/api/remove')
+        assert api()['creditLinks']=={'b':after['creditLinks']['b']}
+        api(dict(version=api()['version'],kind='bank',id=2,confirm=True),200,'/api/remove')
+        assert api()['creditLinks']==cleared['creditLinks']
+        assert api()['saved']['b']==before['saved']['b']
+        allocate(5,[dict(id='c',share=1900,full=True)])
+    # If the shop later confirms a manually assigned refund it must not be counted twice.
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO pdd_refunds VALUES('c')")
+    db.close()
+    with serve(path) as api:
+        assert not any('refundOf' in r for r in api()['ledger'])
+        allocate(5,[dict(id='c',share=1899,full=True)])
+        allocate(5,[])
+        assert [(r['id'],r['refundOf']) for r in api()['ledger'] if 'refundOf' in r]==[(5,4)]
+        allocate(3,[dict(id='c',share=25,full=False)],422)
+    print('PASS: statement returns, split debits, independent shares, partial credit, replay, rollback, undo and automatic link precedence.')

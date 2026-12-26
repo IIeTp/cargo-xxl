@@ -186,10 +186,14 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
  show(picker.value);
  list.hidden=panel.hidden=false
 }
+function afterRefund(cost,refund,full){
+ if(full)return 0;
+ return cost==null?null:Math.max(0,cost-(refund||0))
+}
 function recipientItem(item){
  const charged=!['cancelled','returned','lost'].includes(item.status);
  const shipping=charged?measuredCharge(item.grams,item.delivery):null;
- const cost=item.cost??null;
+ const cost=afterRefund(item.cost,item.refund,item.fullRefund);
  const total=shipping!==null&&cost!==null?cost+shipping:null;
  return {...item,charged,shipping,cost,total,statusLabel:recipientStatuses[item.status]||'В пути'}
 }
@@ -222,6 +226,7 @@ function recipientCard(items,index,kind,mixed){
  const variant=[item.variant,item.qty>1||!item.variant?item.qty+' шт.':''].filter(Boolean).join(' · ');
  body.append(productCaption(item.title,variant,{titleClass:'recipient-title'}));
  const prices=productPrices(item.cny,{cost:item.cost,total:item.total,unknown:'Цена уточняется'});
+ if(item.refund)body.append(el('span','recipient-note','Возвращено '+byn(item.refund)));
  if(!item.charged)body.append(el('span','recipient-note','Не входит в долг'));
  if(item.charged||item.grams){
   const weight=el('span','recipient-weight');
@@ -283,6 +288,7 @@ function createRecipientViewer(){
    };
    parts.replaceChildren(part('Товар',item.cost),el('span','','+'),part('Доставка',item.shipping))
   }else parts.textContent=!item.grams?'Цена не окончательная':item.shipping===null?'Доставка ещё не рассчитана':'Доставка '+byn(item.shipping);
+  if(item.refund)parts.append(el('div','report-refund','Возвращено '+byn(item.refund)));
   const missing=()=>{photo.disabled=true;$('reportImage').replaceChildren(el('span','image-missing','Нет фото'))};
   photo.disabled=false;
   if(item.photo||item.path||item.url){
