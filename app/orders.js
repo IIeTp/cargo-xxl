@@ -30,7 +30,8 @@ function previewPhoto(o){
 function chinaLine(item){
  const china=el('span','card-china');
  if(item.manual){
-  china.append(el('span','','Вручную'),el('b','',item.manual.shop||''));
+  if(item.manual.shop)china.append(el('span','','Вручную'),el('b','',item.manual.shop));
+  else china.textContent='Вручную';
   return china
  }
  china.dataset.stage=item.stage||'';
@@ -57,10 +58,10 @@ function parcelAmounts(group){
  }
  return productPrices(sum(o=>o.amount),{cost:sum(netCost),total:sum(o=>chargedTotal(o))})
 }
-function shipmentCard(group,{kind,list,select,ignore}){
+function shipmentCard(group,{kind,list,select,ignore,interactive=!!list,prices}){
  const item=group[0],state=parcelState(item);
  const parts=parcelCard(group,{
-  kind,ignore,interactive:!!list,open:list?()=>showOrder(item,list):null,
+  kind,ignore,interactive,open:list?()=>showOrder(item,list):null,
   select:select&&{label:'Выбрать посылку · '+(item.tracking||item.title),...select}
  });
  parts.cover.append(el('span','tag '+state,parcelLabel(state)));
@@ -73,7 +74,7 @@ function shipmentCard(group,{kind,list,select,ignore}){
  const end=el('span','card-end shipment-end');
  end.append(ownerLine(owner),desc);
  if(kind==='load-parcel')end.append(el('span','item-foot',weightLabel(group)));
- parts.body.append(caption,chinaLine(item),parcelAmounts(group),end);
+ parts.body.append(caption,chinaLine(item),prices??parcelAmounts(group),end);
  return {...parts,desc}
 }
 const orderView=$('orderView'),photoView=$('photoView'),grid=$('rows');

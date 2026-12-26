@@ -5,7 +5,7 @@
 /* Auto-fill preserves the width of a single result and exposes all tracks to createGallery. */
 .parcel-grid{
  --gap:var(--gallery-gap,18px);
- display:grid;grid-template-columns:repeat(auto-fill,minmax(min(246px,calc((100% - var(--gap))/2)),1fr));
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--gallery-min,246px),calc((100% - var(--gap))/2)),1fr));
  gap:var(--gap);align-content:start;min-width:0
 }
 .parcel-grid>.empty,.parcel-grid>h2,.parcel-grid>p,.parcel-grid>.wide,.parcel-grid>.personTotal{grid-column:1/-1}

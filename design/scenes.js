@@ -34,7 +34,14 @@ if(['scan','weight','arrivals'].includes(scene)){
  };
  if(scene==='weight')$('live').click()
 }
-if(['product','edit','status','translate','compare','itemFirst','trackingFirst'].includes(scene)){
+if(scene==='refund'){
+ switchPage('Bank');
+ openRefund({id:100,date:'2026-11-18',cny:10000,byn:4540,free:4540,pdd:true});
+ $('refundSave').onclick=()=>{
+  $('refundDialog').close();
+  notify('Демо · Возврат не записан')
+ }
+}else if(['product','edit','status','translate','compare','itemFirst','trackingFirst'].includes(scene)){
  orderView.dataset.example=scene;
  showOrder(orders[0]);
  if(scene==='itemFirst'){

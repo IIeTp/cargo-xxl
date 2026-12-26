@@ -1,61 +1,75 @@
-#refundDialog{--pad:20px;width:min(680px,96%);height:min(790px,94dvh);max-height:96dvh;padding:0;overflow:hidden}
-#refundDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-.refund-top,.refund-foot{padding:var(--pad);display:grid;gap:12px}
-.refund-top{border-bottom:1px solid var(--line);padding-bottom:14px}
-.refund-top .heading-tools{flex-wrap:nowrap}
+#refundDialog{--pad:20px;width:calc(100% - 32px);max-width:100%;height:calc(100dvh - 32px);max-height:100dvh;padding:0;overflow:hidden}
+#refundDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+.refund-top,.refund-foot{display:grid;align-items:center;gap:12px;padding:14px var(--pad)}
+.refund-top{grid-template-columns:minmax(230px,1fr) minmax(370px,1.35fr) minmax(310px,1.25fr) auto;border-bottom:1px solid var(--line);gap:20px}
+.refund-top .heading-tools{display:contents}
+#refundCancel{grid-area:1/-2/2/-1}
 #refundSource{margin-top:3px}
-.refund-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--radius-field);background:var(--soft);padding:12px 0}
-.refund-summary>div{padding-inline:14px}
+.refund-summary{display:grid;grid-template-columns:1fr minmax(min-content,1fr) 1fr;border-radius:var(--radius-field);background:var(--soft);padding:8px 0}
+.refund-summary>div{padding-inline:10px}
 .refund-summary>div+div{border-left:1px solid var(--line)}
 .refund-summary strong,.refund-summary small{display:block}
-.refund-summary strong{font-size:18px;font-weight:650}
+.refund-summary small{white-space:nowrap}
+.refund-summary strong{font-size:17px;font-weight:650}
 #refundLeft{color:var(--ok)}
 #refundLeft.over,#refundError{color:var(--alert)}
 .refund-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-#refundChosen{padding:8px 12px;font-size:14px}
+#refundChosen{padding:8px 10px;font-size:14px;min-width:9em}
 #refundChosen[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--tint)}
-#refundRows{min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:8px;padding:4px var(--pad) 10px;scrollbar-gutter:stable}
-.refund-row{border:1px solid transparent;border-bottom-color:var(--line)}
-.refund-row.selected{border-radius:var(--radius-field);background:var(--soft);border-color:var(--border);margin-block:6px}
-.refund-row label{display:grid;grid-template-columns:20px 60px minmax(0,1fr) auto;align-items:center;margin:0;padding:12px;gap:12px;font-size:15px;cursor:pointer}
-.refund-row label:hover{background:var(--soft);border-radius:var(--radius-field)}
-.refund-row label>:is(img,.image-missing){width:60px;height:68px;font-size:12px;text-align:center;border-radius:var(--radius-sm);object-fit:cover}
-.refund-row .image-missing{display:grid;place-items:center;line-height:1.2;color:var(--muted);background:var(--paper);border:1px dashed var(--border)}
-.refund-row strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:620}
-.refund-row small{display:block;font-weight:450}
-.refund-value{font-size:14px;text-align:right}
-.refund-entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 12px 12px 44px}
+#refundRows,#refundEmpty{min-height:0;background:var(--paper)}
+#refundEmpty{display:grid;place-items:center;padding:12px}
+#refundRows{--gallery-inset:0px;overflow:auto;overscroll-behavior:contain;scroll-padding:10px;padding:16px var(--pad);scrollbar-width:thin;scrollbar-gutter:stable}
+#refundRows:focus-visible{outline-offset:-2px}
+.refund-row{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.refund-row:has(>.check input:checked){background:#fffaf6}
+.refund-row .shipment-end{align-self:end}
+.refund-row .parcel-info{width:100%}
+.refund-row .parcel-info .refund-previous{color:var(--ok);margin-bottom:5px}
+/* Both states occupy the same grid cell, even when an order reference wraps. */
+.refund-slot{display:grid;grid-template-columns:minmax(0,1fr);min-height:calc(2 * var(--field) + 6px);align-items:center}
+.refund-facts,.refund-entry{grid-area:1/1}
+.refund-facts:has(+.refund-entry){visibility:hidden}
+.refund-row .parcel-info .refund-facts small:first-child{color:var(--ink);font-weight:600}
+.refund-entry{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;cursor:default}
 .refund-amount{display:grid;align-items:center;grid-template-columns:minmax(0,1fr)}
 .refund-amount>*{grid-area:1/1}
 .refund-amount>small{justify-self:end;padding-right:10px;pointer-events:none}
-#refundDialog .refund-amount input:not([type=checkbox]){padding-right:46px}
-.refund-entry input[aria-invalid=true]{border-color:var(--alert)}
-.refund-foot{border-top:1px solid var(--line);padding-top:12px;gap:10px}
-#refundRows>p{text-align:center;padding:24px 4px}
+#refundDialog .refund-amount input:not([type=checkbox]){padding-right:46px;font-weight:600}
+#refundRows input[aria-invalid=true]{border-color:var(--alert)}
+.refund-foot{grid-template-columns:minmax(0,1fr) minmax(220px,20%);border-top:1px solid var(--line)}
 #refundClear{display:flex;align-items:center;gap:10px;margin:0;min-height:44px;cursor:pointer}
 #refundClear input{flex:none}
-#refundError:empty,#detailRefunds:empty{display:none}
+#refundError:empty,#detailRefunds:empty,.refund-foot:has(#refundError:not(:empty)) :is(#refundHint,#refundClear){display:none}
 #detailRefunds{grid-column:1/-1;margin:12px var(--edge,0px) 0}
 #detailRefunds button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;width:100%;margin-top:6px;padding:8px 12px;background:var(--ok-soft);border-color:transparent;color:var(--ok);font-size:14px}
 #detailRefunds small{display:block}
 #detailRefunds button:enabled:hover{border-color:var(--ok)}
-@media(max-width:600px){
- #refundDialog{--pad:12px;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+@media(max-width:1159px){
+ #refundDialog{--pad:14px;width:calc(100% - 24px)}
+ #refundRows{--gallery-min:220px;--gallery-gap:12px}
+ .refund-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px}
+ .refund-top .heading-tools{display:flex;grid-column:1/-1;flex-wrap:nowrap}
+ .refund-summary>div{padding-inline:8px}
+ .refund-summary strong{font-size:15px}
+}
+@media(max-width:759px){
+ #refundDialog{--pad:12px;width:100%;height:100dvh;margin:0;border:0;border-radius:0}
  #refundDialog h2{font-size:19px}
  #refundDialog input:not([type=checkbox]),#refundDialog select{font-size:16px;padding-inline:8px}
- .refund-top{gap:10px}
+ .refund-top,.refund-foot{grid-template-columns:minmax(0,1fr);gap:9px;padding-block:10px}
+ .refund-top{padding-top:max(10px,env(safe-area-inset-top))}
  .refund-summary>div{padding-inline:7px}
  .refund-summary strong{font-size:clamp(13px,3.8vw,16px)}
  .refund-summary small,#refundSource{font-size:12px}
  #refundChosen{font-size:13px;padding:6px 9px}
- .refund-row label{grid-template-columns:20px 52px minmax(0,1fr);gap:4px 10px;padding:10px 6px}
- .refund-row label>:is(img,.image-missing){width:52px;height:65px;grid-row:1/3;grid-column:2}
- .refund-row label input{grid-row:1/3}
- .refund-value{display:flex;flex-wrap:wrap;text-align:left;gap:0 8px;align-items:baseline}
- .refund-entry{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);padding:0 6px 8px;gap:6px}
- .refund-foot{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .refund-foot{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .refund-foot p{font-size:14px;line-height:1.35;min-height:2lh}
+}
+@media(max-width:600px){
+ #refundRows{padding:0 0 4px;scrollbar-gutter:auto;scrollbar-width:none}
 }
 @media(max-height:520px){
  #refundDialog[open]{display:block;overflow:auto}
+ #refundRows{overflow:visible}
  .refund-foot{position:sticky;bottom:0;background:var(--surface)}
 }

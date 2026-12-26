@@ -109,6 +109,33 @@ async function run(engine,out){
   await page.locator('#rows.windowed .order-recipient').first().waitFor();
   assert.match(await page.locator('#orderCount').textContent(),/1200 из 1200/);
   await image('desktop');
+  await page.goto(origin+'/live.html?screen=refund');
+  const refund=page.locator('#refundDialog[open]'),refundCards=refund.locator('.parcel-card');
+  await refundCards.first().waitFor();
+  await refundCards.nth(0).locator('.photo').click();
+  await refundCards.nth(0).locator('.refund-amount input').fill('5,00');
+  await refundCards.nth(1).locator('.photo').click();
+  await refundCards.nth(1).locator('select').selectOption('full');
+  await page.locator('#refundTitle').click();
+  for(const width of [1280,1160,1120,1024,768,320,390]){
+   await page.setViewportSize({width,height:width>600?900:844});
+   await refund.evaluate(async d=>{
+    await document.fonts.ready;
+    await Promise.all([...d.querySelectorAll('img')].slice(0,2).map(img=>img.decode()))
+   });
+   assert.ok(await refund.evaluate(d=>[d,d.querySelector('#refundRows'),...d.querySelectorAll('.refund-entry')].every(e=>e.scrollWidth<=e.clientWidth+1)),'refund overflow '+width);
+   assert.ok(await refund.evaluate(d=>{
+    const amounts=[...d.querySelectorAll('.refund-summary strong')];
+    return amounts.every(a=>a.offsetTop===amounts[0].offsetTop)
+   }),'refund amount alignment '+width);
+   assert.ok(await refund.evaluate(d=>{
+    const bottom=d.querySelector('#refundRows').getBoundingClientRect().bottom;
+    return [...d.querySelectorAll('.refund-entry')].every(e=>e.getBoundingClientRect().bottom<=bottom)
+   }),'refund controls below fold '+width);
+   await image('refund-'+width)
+  }
+  await page.locator('#refundSave').click();
+  await refund.waitFor({state:'hidden'});
   await page.goto(origin+'/recipient.html');
   const cards=page.locator('#myItems .my-item');
   await cards.first().waitFor();
