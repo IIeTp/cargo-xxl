@@ -9,14 +9,13 @@
 #mpFromLoad{display:inline-flex;align-items:center;gap:6px;justify-content:center}
 #mpUnknown{margin:12px auto 0}
 #mp, #mpPick{
- --mp-pad:26px;--mp-row:15px;--mp-height:45px;--mp-top:19px;
+ --mp-pad:26px;--mp-height:45px;
  color:var(--ink);border:0;background:var(--surface);margin:auto;
- width:min(984px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 48px);
+ max-width:none;max-height:calc(100dvh - 48px);
  padding:0;border-radius:22px;overflow:hidden;
  box-shadow:0 12px 64px #28150626,0 3px 8px #28150608;
  font-size:16px;line-height:1.35;letter-spacing:normal
 }
-#mp::backdrop{background:#2e251e60;backdrop-filter:blur(3px)}
 #mpPick::backdrop{background:#32261e50}
 #mpForm{display:flex;flex-direction:column;max-height:inherit;min-width:0;margin:0}
 .mp-header,.mp-footer,.mp-line,.mp-actions,.mp-status,.mp-owner,.mp-icon,.mp-add,.mp-header h2,.mp-line h3,.mp-control,.mp-step,.mp-more summary,
@@ -52,9 +51,6 @@
 .mp-fields{display:grid;gap:var(--mp-row);align-items:start;grid-template-columns:minmax(0,1fr)}
 .mp-editor{
  display:grid;gap:var(--mp-row) 14px;min-width:0;
- grid-template-columns:minmax(0,1.16fr) repeat(2,minmax(0,1fr));
- grid-template-areas:'photo name name' 'photo variant variant' 'photo owner owner'
-                     'count price cost' 'extra extra extra'
 }
 .mp-name{grid-area:name}.mp-variant{grid-area:variant}.mp-person{grid-area:owner}
 .mp-quantity{grid-area:count}.mp-yuan{grid-area:price}.mp-byn{grid-area:cost}.mp-extra{grid-area:extra}
@@ -229,10 +225,10 @@
  #mp .mp-date{font-size:14px}
  .mp-money>span{right:10px}
 }
-#mpStage:disabled{opacity:0}
+#mp #mpStage:disabled{opacity:0}
 #mp .mp-extra-row>label{min-width:0}
 @media(min-width:821px){
- #mp{--mp-base:626px;--mp-gap:20px;--mp-anchor:max(var(--mp-gap),calc((100dvh - var(--mp-base))/2));margin-top:0;top:var(--mp-anchor);max-height:calc(100dvh - var(--mp-anchor) - var(--mp-gap))}
+ #mp{--mp-anchor:max(var(--mp-gap),calc((100dvh - var(--mp-base))/2));margin-top:0;top:var(--mp-anchor);max-height:calc(100dvh - var(--mp-anchor) - var(--mp-gap))}
 }
 @media(max-width:380px){
  #mp .mp-money input[name=cost]{padding-right:40px}
@@ -268,13 +264,13 @@
  #mpPick:has(.mp-preview){width:100%;--mp-pad:17px;max-height:96dvh}
 }
 @media(max-height:630px){.mp-preview{height:128px}}
-:root:has(#mp[open]){scrollbar-gutter:auto;overflow:hidden}
+:root:has(#mp[open]){overflow:hidden}
 #mp{
- --mp-pad:26px;--mp-row:14px;--mp-height:45px;--mp-base:715px;--mp-gap:14px;
+ --mp-row:14px;--mp-base:619px;--mp-gap:14px;
  --pd-rail:270px;--pd-image:31%;--pd-y:20px;--pd-gap:14px;
  --pd-haze:#fcfaf7;--pd-strong:#51483f;
- width:min(838px,calc(100vw - 44px));
- border-radius:22px;box-shadow:0 12px 64px #28150624,0 3px 12px #2815060d;
+ width:min(1030px,calc(100vw - 44px));
+ box-shadow:0 12px 64px #28150624,0 3px 12px #2815060d;
 }
 #mp::backdrop{background:#30271f65;backdrop-filter:blur(4px)}
 #mpForm .mp-header{min-height:68px;padding-block:13px;border-bottom-color:var(--line)}
@@ -346,7 +342,7 @@
 #mpMatch button{margin:0;grid-column:2;grid-row:1/3;padding-inline:12px}
 #mpMatch b{margin-bottom:0}
 #mpMatch span{min-width:0;overflow-wrap:anywhere;grid-column:1}
-#mp .pd-order,.pd-shipping-summary{
+#mp .pd-order,#mp .pd-shipping-summary{
  border-radius:0;margin:0;color:var(--ink);background:var(--pd-haze);
  padding:0;border:0;border-top:1px solid var(--line);min-width:0
 }
@@ -395,7 +391,6 @@
 #mp .mp-more summary{margin:0;font-size:15px;min-height:36px}
 #mp .mp-more[open] summary{margin-bottom:8px}
 /* For a long parcel the selector stays in place while the item changes. */
-#mp{width:min(1030px,calc(100vw - 44px));--mp-base:619px;--pd-image:31%}
 #mp .mp-info{padding-top:0;border-top:none;padding-bottom:16px}
 #mp .mp-info .mp-line{justify-content:flex-start;gap:12px}
 #mp #mpShipping{font-size:15px;font-weight:525;color:var(--muted);letter-spacing:0}
@@ -436,14 +431,13 @@
  #mp .mp-money input::placeholder{font-size:13px}
 }
 @media(max-height:770px) and (min-width:761px){
- #mp{--pd-y:14px;--mp-row:10px;--mp-height:42px;--mp-base:624px;--mp-gap:10px;--pd-image:29%}
+ #mp{--pd-y:14px;--mp-row:10px;--mp-height:42px;--mp-base:544px;--mp-gap:10px;--pd-image:29%}
  #mpForm .mp-header{min-height:58px;padding-block:8px}
  #mpForm .mp-footer{padding-block:9px}
  #mp .mp-info{padding-block:10px 12px}
  #mp .mp-info .mp-line{margin-bottom:6px;min-height:32px}
  #mp .pd-order-title,#mp .pd-shipping-summary{min-height:46px}
 
- #mp{--mp-base:544px}
  #mp .pd-tab .mp-thumb{height:65px;width:56px}
  #mp .pd-tab{padding:7px}
 }

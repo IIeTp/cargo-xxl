@@ -25,7 +25,7 @@ const track=$('mpTrack'),carrier=$('mpCarrier'),load=$('mpLoad'),stage=$('mpStag
 const matchView=$('mpMatch'), submit=$('mpCreate'), warning=$('mpWarning');
 const blank=()=>({id:'',name:'',variant:'',price:'',cost:'',weight:'',qty:'1',who:'',url:'',urlPhoto:''});
 const btn=(text,handler,cls='')=>{const b=el('button',cls,text);b.type='button';b.onclick=handler;return b};
-const cents=t=>{if(!/^\d{1,8}([.,]\d{0,2})?$/.test(t.trim()))return null;const [a,b='']=t.trim().split(/[.,]/);return Number(a)*100+Number(b.padEnd(2,'0'))};
+const cents=t=>{if(!/^\d{1,9}([.,]\d{0,2})?$/.test(t.trim()))return null;const [a,b='']=t.trim().split(/[.,]/);return Number(a)*100+Number(b.padEnd(2,'0'))};
 const number=(n,c='')=>(n/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+(c?' '+c:'');
 const validUrl=s=>{
  if(!s.startsWith('https://')||/[\s\\]/.test(s))return false;
@@ -301,7 +301,7 @@ function selectTrack(){
    matchView.append(el('b','',shared?'Общая посылка':'Добавим в эту посылку'),el('span','',existing.title));
    if(!shared)matchView.append(btn('Отменить объединение',()=>{attached='';selectTrack()}))
   }else{
-   const hint=el('span','',[existing.title,info(existing).who,loadFor(existing)?.name].filter(Boolean).join(' · '));
+   const hint=el('span','',[existing.title,same.length>1?'Позиций · '+same.length:'',info(existing).who,loadFor(existing)?.name].filter(Boolean).join(' · '));
    matchView.append(el('b','',locked?'Посылка уже закрыта':'Такой трек уже есть'),hint);
    if(!locked&&!mpEditing)matchView.append(btn('Добавить к этой посылке',()=>{attached=existing.id;selectTrack()}));
    else matchView.append(el('span','','Укажи другой трек-номер.'))
@@ -399,7 +399,7 @@ form.onsubmit=async e=>{
    load:Number(load.value),date:date.value+' 12:00:00',tracking:normal(track.value),carrier:carrier.value.trim(),
    shop:shopName(),reference:$('mpReference').value.trim(),status:stage.value,
    items:rows.map(r=>({id:r.id,title:r.name.trim(),variant:r.variant.trim(),who:r.who,photo:r.urlPhoto,
-    product:r.url.trim(),qty:qtyOf(r),unit:cents(r.price),cost:cents(r.cost),grams:r.weight?Number(r.weight):null}))
+    product:r.url.trim(),qty:qtyOf(r),unit:cents(r.price),cost:cents(r.cost),grams:r.weight.trim()?Number(r.weight):null}))
   });
   const action=fromLoad&&load.value?'freight':scanFrom&&track.value?'scan':'orders';
   history.replaceState({manual:result.batch,action},'','/#'+action);

@@ -8,7 +8,7 @@ const art=require('./parcel-art.cjs');
 const root=path.resolve(__dirname,'..');
 async function run(engine,width){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'manual-parcels-'));
- let server,browser;
+ let server,browser,p;
  try{
   const db=path.join(temp,'test.sqlite3');
   const port=execFileSync('python3',['-c',[
@@ -24,9 +24,10 @@ async function run(engine,width){
   server=spawn('./build/cargo',[db,'public/index.html',port],{cwd:root,stdio:['ignore','pipe','inherit']});
   assert.ok((await once(server.stdout,'data'))[0].toString().includes(base));
   browser=await engine.launch();
-  const p=await browser.newPage({locale:'ru-RU',viewport:{width,height:width<600?844:900},hasTouch:width<600});
+  p=await browser.newPage({locale:'ru-RU',viewport:{width,height:width<600?844:900},hasTouch:width<600});
   p.setDefaultTimeout(7500);
   const errors=[];
+  p.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,200))});
   p.on('pageerror',error=>{console.error(error);errors.push(error.message)});
   p.on('response',r=>{if(r.status()>=400&&r.url().startsWith(base))console.error(r.status(),r.url())});
   await p.route('https://images.example/**',route=>{
@@ -47,6 +48,11 @@ async function run(engine,width){
    await $('#mp').waitFor({state:'hidden'});
    await $('#ordersPage').waitFor({state:'visible'})
   }
+  const initial=await state();
+  const created=await p.request.post(base+'/api/loads',{headers:{...headers,'X-Cargo-Space':initial.account.space},
+   data:{version:initial.version,action:'create',name:'Декабрь',orders:[]}});
+  assert.equal(created.status(),200);
+  const {loadId}=await created.json();
   await p.goto(base+'/#orders');
   await $('#mpNew').click();
   await input('name').fill('Настольная лампа');
@@ -85,6 +91,7 @@ async function run(engine,width){
   await $('#mpPurchase summary').click();
   await $('#mpDelivery').click();
   await $('#mpTrack').fill('test-000123');
+  await $('#mpCarrier').fill('SF Express');
   await $('#mpDelivery').click();
   await p.evaluate(()=>document.fonts.ready);
   assert.ok(await $('#mp').evaluate(m=>m.scrollWidth<=m.clientWidth+1&&[...m.querySelectorAll('.mp-editor,.mp-scroll,.mp-footer,.mp-header')].every(x=>x.scrollWidth<=x.clientWidth+1)));
@@ -130,8 +137,25 @@ async function run(engine,width){
   await $('#mpCreate').click();
   await $('#result .weigh input').first().waitFor();
   assert.ok((await state()).arrivals.TEST000124.id);
+  await $('#goFreight').click();
+  await $('#loadRow-'+loadId).click();
+  await $('#collectParcels').click();
+  await $('#mpFromLoad').click();
+  assert.equal(await $('#mpLoad').inputValue(),String(loadId));
+  await input('name').fill('Товар без трека');
+  await $('#mpCreate').click();
+  await $('#mp').waitFor({state:'hidden'});
+  await $('#loadParcels').getByText('Товар без трека').first().waitFor();
+  const final=await state();
+  assert.equal(final.membership[final.orders.at(-1)[1]],loadId);
   assert.deepEqual(errors,[]);
   console.log('PASS manual parcel',engine.name(),width)
+ }catch(err){
+  if(p&&process.env.PARCEL_TOUR){
+   fs.mkdirSync(process.env.PARCEL_TOUR,{recursive:true});
+   await p.screenshot({path:path.join(process.env.PARCEL_TOUR,'manual-error-'+width+'.png')}).catch(()=>{});
+  }
+  throw err
  }finally{
   await browser?.close();
   if(server&&server.exitCode===null){server.kill();await once(server,'exit')}

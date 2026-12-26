@@ -29,7 +29,7 @@ def replace(before, after):
 
 replace("connect-src 'self';", "connect-src 'none';")
 replace('<main inert>', '<style>' + variants + '</style><main inert>')
-replace('img-src data: blob: https://img.pddpic.com https://*.alicdn.com;', 'img-src data: blob:;')
+replace('img-src data: blob: https:;', 'img-src data: blob:;')
 replace('Сохранено на сервере', 'Демо · Сохранено')
 # Serve every marketplace from the same offline fixtures.
 start = page.index('function shopPhoto(path,width=0){')

@@ -44,6 +44,7 @@ jobs:
           pactl get-default-sink
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
           npx playwright install --with-deps chromium firefox
+          PARCEL_TOUR=/tmp/parcel-tour node tests/test-manual.cjs
           curl -fsSL --retry 3 https://github.com/IIeTp/cargo-xxl-extensions/releases/download/v0.7.11/CargoXXL-Chromium.zip -o /tmp/addon.zip
           echo "c8e2fa3c13e74bc9431fecc360f0881c484a3f1b3758ee6cbb62613545fa8aee  /tmp/addon.zip" | sha256sum -c -
           python3 -m zipfile -e /tmp/addon.zip /tmp/addon
@@ -52,7 +53,6 @@ jobs:
             node tests/profile-scanner.cjs profile-base/public/index.html public/index.html
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then PARCEL_TOUR=/tmp/parcel-tour node tests/parcel-tour.cjs; fi
-          PARCEL_TOUR=/tmp/parcel-tour node tests/test-manual.cjs
           node tests/test-weight-pad.cjs
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SETTINGS_VIDEOS=/tmp/settings-videos; fi
           node tests/test-settings.cjs
