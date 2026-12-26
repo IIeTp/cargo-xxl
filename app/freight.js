@@ -16,7 +16,7 @@ const matchesBank=o=>!!linkFor(o)&&valueOfOrder(o)===linkFor(o).share;
 // BYN shares are the source of truth. CNY is only a hint for choosing a
 // portion, since the bank can include a fee and item prices may be unknown.
 function availableDebit(r,batch){
- if(!r.retail||r.byn>=0||r.cny>=0||r.items.some(o=>!o.manual))return null;
+ if(!r.retail||r.byn>=0||r.cny>=0||r.imported)return null;
  const others=batch?r.items.filter(o=>o.manual.batch!==batch):r.items;
  const left=-r.byn-others.reduce((sum,o)=>sum+linkFor(o).share,0);
  const cny=others.every(o=>o.amount>0)?-r.cny-others.reduce((sum,o)=>sum+o.amount,0):null;
@@ -29,7 +29,13 @@ function paymentFeeLabel(r){
 }
 // An approved change to a PDD order must never silently move a bank charge.
 for(const r of transactions.values())r.items=[];
-for(const o of actual)debitOf(o)?.items.push(o);
+for(const o of orders){
+ const r=debitOf(o);
+ if(!r)continue;
+ // A cancelled import may be hidden but its original payment is still linked.
+ if(!o.manual)r.imported=true;
+ if(!cancelledImport(o))r.items.push(o)
+}
 for(const r of transactions.values()){
  r.available=availableDebit(r)?.left||0;
  if(!r.items.length)continue;

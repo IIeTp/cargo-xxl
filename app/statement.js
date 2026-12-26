@@ -174,7 +174,8 @@ function filterStatement(){
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
-  Other:'Когда появятся новые заказы, приложение повторит сверку автоматически.',
+  Other:rows.some(r=>r.partial)?'Можно привязать остаток платежа к новой посылке.':
+   'Когда появятся новые заказы, приложение повторит сверку автоматически.',
   Refund:'В чистом расходе учтена разница между списанием и возвратом в BYN.',
   Credit:'Зачисления учтены в чистом расходе. Цены заказов остаются без изменений.',
   All:'Все сохранённые операции по счёту в BYN.'};

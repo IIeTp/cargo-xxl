@@ -124,7 +124,7 @@ function choosePortion(debit){
  info.append(el('span','',formatDay(r.date)+' · Платёж № '+r.id),el('b','',byn(-r.byn)+' · '+yuan(-r.cny)));
  if(r.fee)info.append(el('small','','Комиссия по выписке · '+byn(r.fee)));
  if(others.length){
-  info.append(el('span','','На других посылках · '+byn(-r.byn-left)),el('strong','','Доступно · '+byn(left)));
+  info.append(el('span','','Уже распределено · '+byn(-r.byn-left)),el('strong','','Доступно · '+byn(left)));
   const names=[...new Set(others.map(o=>o.tracking||o.title))];
   info.append(el('small','',names.slice(0,3).join(' · ')+(names.length>3?' и ещё '+(names.length-3):'')))
  }
@@ -139,19 +139,29 @@ function choosePortion(debit){
    n>2147483647?'Слишком большая сумма.':!allocation(n).length?
     (!goods?'Укажи цену в юанях для каждого товара.':'Проверь цены и сумму для распределения по товарам.'):'';
   apply.disabled=!!problem;
+  for(const b of actions.children)b.setAttribute('aria-pressed',String(Number(b.dataset.value)===n));
   note.dataset.error=String(!!problem);
   note.textContent=problem||(n===left?'Если платёж общий, укажи только долю этой посылки.':'Для других посылок останется '+byn(left-n)+'.');
   if(!problem&&rows.length>1)note.append(' Разделим по стоимости товаров в юанях.')
  }
  const use=n=>{input.value=moneyInput(n);update()};
+ const shortcut=(title,n)=>{
+  const b=btn(title,()=>use(n));
+  b.dataset.value=n;actions.append(b)
+ };
  const fee=goods&&goods.sum<cny&&goods.fees.includes(cny);
  let suggested=left;
  if(goods&&goods.sum<cny&&!fee){
   suggested=splitMoney(left,[goods.sum,cny-goods.sum])[0];
-  if(suggested>0&&suggested<left)actions.append(btn('По цене · '+yuan(goods.sum),()=>use(suggested),'link'))
+  if(suggested>0&&suggested<left)shortcut('По цене · '+yuan(goods.sum),suggested)
  }
- actions.append(btn(others.length?'Весь остаток':'Весь платёж',()=>use(left),'link'));
+ shortcut(others.length?'Весь остаток':'Весь платёж',left);
  if(fee)info.append(el('small','','Сумма совпадает с учётом комиссии 3%'));
+ const typed=rows.map(row=>cents(row.cost));
+ if(!payment&&typed.every(n=>n>0)){
+  const entered=typed.reduce((a,b)=>a+b,0);
+  if(entered<=left)suggested=entered
+ }
  use(debit===payment?portion:suggested);
  input.oninput=update;
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!apply.disabled)apply.click()}};
