@@ -251,6 +251,8 @@ async function run(engine,width){
   assert.ok(await $('#confirmRemoval').isDisabled());
   await $('#removeHistory').check();
   assert.ok(await $('#confirmRemoval').isEnabled());
+  assert.match(await $('#removeEffect').innerText(),/12,50 BYN/);
+  if(process.env.PARCEL_TOUR)await p.screenshot({path:path.join(process.env.PARCEL_TOUR,'remove-person-'+width+'.png')});
   await $('#cancelRemoval').click();
   await $('#closePerson').click();
   await $('#goOrders').click();
@@ -275,6 +277,19 @@ async function run(engine,width){
   assert.ok(!remaining.saved[a]&&remaining.saved[b]);
   assert.equal(remaining.payments.length,1);
   assert.deepEqual(remaining.bankLinks,complete.bankLinks);
+  await $('#goPeople').click();
+  await $('.account-edit').filter({hasText:'Анна'}).click();
+  await $('#removePerson').click();
+  assert.ok(!await $('#removeHistory').isChecked());
+  await $('#removeHistory').check();
+  const person=p.waitForResponse(r=>r.url()===base+'/api/remove');
+  await $('#confirmRemoval').click();
+  assert.equal((await person).status(),200);
+  const after=await state();
+  assert.equal(requests.length,2);
+  assert.ok(requests[1].removePayments&&!after.recipients.includes('Анна'));
+  assert.deepEqual(after.orders,remaining.orders);
+  assert.deepEqual(after.payments,[]);
   assert.deepEqual(errors,[]);
   console.log('PASS manual parcel',engine.name(),width)
  }catch(err){

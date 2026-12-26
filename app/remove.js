@@ -2,6 +2,10 @@
 // top of a product or a recipient. Capture the target once, before confirming.
 const removal=$('removeDialog');
 let removing=false;
+function positionCount(count){
+ const form=new Intl.PluralRules('ru').select(count);
+ return count+'\u00a0'+(form==='one'?'позиция':form==='few'?'позиции':'позиций')
+}
 function removeButton(label,action,iconOnly=false){
  const button=el('button','remove-entry');
  button.type='button';button.title=label;
@@ -23,7 +27,7 @@ function askRemoval({request,title,subject,effect,whole,blocked}){
  const originalVersion=version;
  $('removeSubject').textContent=subject;
  scope.hidden=!whole;one.checked=true;all.checked=false;
- if(whole)$('removeWholeLabel').textContent='Всю посылку · позиций '+whole.count;
+ if(whole)$('removeWholeLabel').textContent='Всю посылку · '+positionCount(whole.count);
  function render(){
   const choice=whole&&all.checked?whole:{title,effect,request};
   $('removeTitle').textContent=choice.title;
@@ -66,7 +70,7 @@ function removeLoad(load){
  const group=orders.filter(o=>loadFor(o)===load);
  askRemoval({title:'Удалить груз?',request:{kind:'load',id:load.id},
   subject:loadName(load)+(configured(load)?'\nДоставка · '+byn(load.charge):''),
-  effect:(group.length?'В «Без груза» перейдёт позиций · '+group.length+'. Вес и цена товаров сохранятся.\n':'')+
+  effect:(group.length?'В составе груза '+positionCount(group.length)+'. Товары перейдут в «Без груза» с прежним весом и ценой.\n':'')+
    (load.waybill?'Накладная и стоимость доставки будут удалены.':'Параметры доставки будут удалены.')+
    (group.length?' Балансы получателей пересчитаются.':'')})
 }
@@ -74,8 +78,8 @@ function removeRecipient(a){
  const count=orders.filter(o=>whoKey(o)===a.name).length;
  askRemoval({title:'Удалить пользователя?',subject:a.name,
   request:{kind:'person',id:a.name,removePayments:a.history.length>0},
-  effect:'Личная ссылка перестанет работать.'+(count?'\nТовары останутся без получателя. Количество позиций · '+count+'.':'')+
-    (a.history.length?'\nУдалится история платежей · '+a.history.length+'. Внесено с учётом возвратов · '+byn(a.paid)+'.':'')})
+  effect:'Личная ссылка перестанет работать.'+(count?'\nУ получателя '+positionCount(count)+'. Товары останутся без назначения.':'')+
+    (a.history.length?'\nЗаписей в истории платежей · '+a.history.length+'. Внесено с учётом возвратов · '+byn(a.paid)+'.':'')})
 }
 function removePayment(p,a){
  const after=a.paid-p.amount;
@@ -91,20 +95,22 @@ function bankRemoveButton(r){
   askRemoval({title:label+'?',subject:[pdfDate(r.date),byn(Math.abs(r.byn)),bankAmount(r)].join(' · '),
    request:{kind:'bank',id:r.id},
    effect:(linked.length?'Связанных позиций · '+linked.length+'. Товары сохранятся. '+
-     (prices?'Без цены в BYN останется позиций · '+prices+'. Балансы пересчитаются.\n':''):'')+
+     (prices?'Из выписки взяты цены для '+prices+' из '+linked.length+'. Эти цены удалятся, балансы пересчитаются.\n':''):'')+
      'Операция исчезнет из Cargo XXL. Повторный импорт выписки может вернуть её.'})
  })
 }
 function removeOrder(o){
  const key=parcelKey(o),group=cancelledImport(o)?[o]:actual.filter(item=>parcelKey(item)===key);
  const many=group.length>1;
+ const owners=new Set(group.map(whoKey).filter(Boolean));
  const request={kind:'item',id:o.id,count:1,receiptId:cancelledImport(o)?0:receiptOf(o)?.id||0};
  const effect='Балансы и стоимость доставки пересчитаются. Платежи и выписка сохранятся.';
  askRemoval({title:many?'Удалить товар?':'Удалить посылку?',subject:o.title+'\n'+(o.tracking||shopReference(o)),
   request:many?request:{...request,kind:'parcel'},
   effect:(many?'Остальные товары этой посылки сохранятся. ':'')+effect,
   whole:many?{count:group.length,title:'Удалить всю посылку?',request:{...request,kind:'parcel',count:group.length},
-   effect:'Удалятся все позиции этой посылки · '+group.length+'.'+(request.receiptId?' Отметка о приёмке тоже удалится.':'')+' '+effect}:null})
+   effect:(owners.size>1?'В посылке товары нескольких получателей. ':'')+
+     (request.receiptId?'Отметка о приёмке тоже удалится. ':'')+effect}:null})
 }
 function orderRemovalActions(o){
  const actions=$('orderRemoval'),debit=debitOf(o),credit=refunds.get(debit?.id);
