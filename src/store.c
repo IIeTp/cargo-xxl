@@ -1182,17 +1182,25 @@ static int replace_credit_links(sqlite3 *db,json_t *input){
     int64_t left=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
     sqlite3_finalize(st);
     if(rc!=SQLITE_ROW)return rc==SQLITE_DONE?422:500;
-    int status=remove_step(db,"DELETE FROM bank_credit_links WHERE credit=?1",json_object_get(input,"credit"),false);
-    if(status!=200||!json_array_size(parts))return status;
+    // Keep track of earlier shares. A later final credit blocks new links
+    // but must not prevent corrections to an existing partial refund.
+    st=prepare(db,"DELETE FROM bank_credit_links WHERE credit=?1 RETURNING order_id");
+    if(!st)return 500;
+    sqlite3_bind_int64(st,1,credit);
+    json_t *prior=json_object();
+    while((rc=sqlite3_step(st))==SQLITE_ROW)json_object_set_new(prior,text(st,0),json_true());
+    sqlite3_finalize(st);
+    if(rc!=SQLITE_DONE){json_decref(prior);return 500;}
+    int status=200;
     // A final refund may differ from the debit due to exchange rates.
     // A partial refund may consume at most the outstanding goods price.
     st=prepare(db,"INSERT INTO bank_credit_links(credit,order_id,share,full_refund) "
         "SELECT ?1,o.id,?3,?4 FROM orders o JOIN parcel_keys p ON p.order_id=o.id WHERE o.id=?2 "
-        "AND NOT EXISTS(SELECT 1 FROM bank_links b JOIN automatic_bank_refunds f ON f.payment=b.payment WHERE b.order_id=?2 AND f.credit<>?1) "
-        "AND NOT EXISTS(SELECT 1 FROM bank_credit_links WHERE order_id=?2 AND full_refund=1) "
+        "AND (?5 OR (NOT EXISTS(SELECT 1 FROM bank_links b JOIN automatic_bank_refunds f ON f.payment=b.payment WHERE b.order_id=?2 AND f.credit<>?1) "
+        "AND NOT EXISTS(SELECT 1 FROM bank_credit_links WHERE order_id=?2 AND full_refund=1))) "
         "AND (?4 OR o.currency IS NOT 'BYN' OR ?3<=o.cost-coalesce("
-        "(SELECT sum(share) FROM bank_credit_links WHERE order_id=?2),0))");
-    if(!st)return 500;
+        "(SELECT sum(share) FROM bank_credit_links WHERE order_id=?2 AND full_refund=0),0))");
+    if(!st){json_decref(prior);return 500;}
     sqlite3_bind_int64(st,1,credit);
     size_t i;
     json_t *part;
@@ -1204,12 +1212,14 @@ static int replace_credit_links(sqlite3 *db,json_t *input){
         sqlite3_bind_text(st,2,id,-1,SQLITE_STATIC);
         sqlite3_bind_int64(st,3,share);
         sqlite3_bind_int(st,4,json_is_true(full));
+        sqlite3_bind_int(st,5,json_object_get(prior,id)!=NULL);
         rc=sqlite3_step(st);
         if(rc!=SQLITE_DONE){status=rc==SQLITE_CONSTRAINT?422:500;break;}
         if(sqlite3_changes(db)!=1){status=422;break;}
         left-=share;
         sqlite3_reset(st);
     }
+    json_decref(prior);
     sqlite3_finalize(st);
     return status;
 }

@@ -80,6 +80,7 @@ static int expand(sqlite3 *db,json_t *row,json_t *batch){
     if(sqlite3_prepare_v2(db,"SELECT a.part,o.tracking,o.carrier,o.qty,"
         "o.grams IS NOT NULL OR o.cost IS NOT NULL OR s.status IS NOT NULL OR i.load_id IS NOT NULL "
         "OR r.id IS NOT NULL OR f.order_id IS NOT NULL OR b.order_id IS NOT NULL "
+        "OR EXISTS(SELECT 1 FROM bank_credit_links WHERE order_id=o.id) "
         "FROM market_allocations a JOIN orders o ON o.id=a.order_id JOIN parcel_keys p ON p.order_id=o.id "
         "LEFT JOIN parcel_statuses s ON s.tracking=p.parcel LEFT JOIN load_items i ON i.order_id=o.id "
         "LEFT JOIN parcel_arrivals r ON r.tracking=p.parcel LEFT JOIN pdd_refunds f ON f.order_id=o.id "

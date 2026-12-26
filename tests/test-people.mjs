@@ -32,9 +32,10 @@ const sandbox=vm.createContext({document,window,Event:window.Event,URL,Blob,Abor
   if(url==='/api/report'){
    const first=JSON.parse(options.body).token==='a';
    const items=first?[
-    {title:'Лампа',qty:1,cost:1200,cny:2600,delivery:50,grams:420,status:'transit'},
+    {title:'Лампа',qty:1,cost:1500,refund:300,cny:2600,delivery:50,grams:420,status:'transit'},
     {title:'Кружка',qty:1,cost:400,cny:800,delivery:90,grams:null,status:'signed'},
-    {title:'Шарф',qty:1,cost:300,cny:600,delivery:null,grams:85,status:'waiting'}
+    {title:'Шарф',qty:1,cost:300,cny:600,delivery:null,grams:85,status:'waiting'},
+    {title:'Серьги',qty:1,cost:950,refund:910,fullRefund:true,cny:1900,delivery:150,grams:60,status:'returned'}
    ]:[];
    return Response.json({name:first?'Аня':'Ира',paid:0,items})
   }
@@ -66,6 +67,8 @@ assert.ok($('reportItem').open);
 assert.equal($('reportTitle').textContent,'Лампа');
 assert.match($('reportPrice').textContent,/12,50 BYN/);
 assert.equal($('reportWeight').textContent,'420 г');
+assert.match($('reportBreakdown').textContent,/Возвращено 3,00 BYN/);
+assert.match($('myItems').textContent,/Возвращено 9,10 BYN/);
 $('reportNext').click();
 assert.equal($('reportTitle').textContent,'Кружка');
 assert.equal($('reportBreakdown').textContent,'Цена не окончательная');

@@ -616,6 +616,15 @@ with tempfile.TemporaryDirectory() as tmp:
         late=purchase('taobao','main','20000008',qty=2,title='衬衣')
         assert send(late)['added']==1
         parts=[dict(tracking=track,carrier='ZTO',qty=1) for track in ('ZT000003','ZT000004')]
+        # A manually allocated credit also locks a marketplace position that
+        # has no debit yet. It cannot silently move to the first of two parts.
+        with sqlite3.connect(path) as bank:
+            bank.execute("INSERT INTO bank_operations VALUES(100,'2026-03-20','2026-03-21',750,350,0,0,2,1)")
+        api(dict(version=api()['version'],credit=100,items=[dict(id=late['id'],share=50,full=False)]),200,'/api/refund')
+        guarded=api()
+        send(dict(late,parcels=parts,tracking='ZT000003',action='update',who=''),status=422)
+        assert api()==guarded
+        api(dict(version=api()['version'],credit=100,items=[]),200,'/api/refund')
         assert send(dict(late,parcels=parts,tracking='ZT000003',action='update',who=''))['added']==1
         assert send(dict(late,action='update',stage='completed'))['updated']==2
         data=api()
@@ -964,6 +973,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()==after
     with serve(path) as api:
         assert api()==after
+        # A later final credit must not freeze the whole earlier operation.
+        allocate(2,[a,dict(b,share=680,full=True)])
+        allocate(3,[dict(b,share=121)])
+        assert api()['creditLinks']['b']==[dict(credit=2,share=680,full=True),dict(credit=3,share=121,full=False)]
+        allocate(3,[dict(b,share=150,full=True)],422)
+        allocate(3,[dict(b,share=150)])
         allocate(2,[])
         cleared=api()
         assert cleared['creditLinks']=={'b':[dict(credit=3,share=150,full=False)]}

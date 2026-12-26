@@ -288,7 +288,7 @@ function createRecipientViewer(){
    };
    parts.replaceChildren(part('Товар',item.cost),el('span','','+'),part('Доставка',item.shipping))
   }else parts.textContent=!item.grams?'Цена не окончательная':item.shipping===null?'Доставка ещё не рассчитана':'Доставка '+byn(item.shipping);
-  if(item.refund)parts.append(el('span','','Возвращено '+byn(item.refund)));
+  if(item.refund)parts.append(el('div','report-refund','Возвращено '+byn(item.refund)));
   const missing=()=>{photo.disabled=true;$('reportImage').replaceChildren(el('span','image-missing','Нет фото'))};
   photo.disabled=false;
   if(item.photo||item.path||item.url){

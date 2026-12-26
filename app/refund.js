@@ -25,14 +25,15 @@ function openRefund(credit){
  const candidates=[];
  for(const o of actual){
   const original=initial.get(o.id),other=creditParts(o).filter(x=>x.credit!==credit.id);
-  if(!original&&(refunds.has(debitOf(o)?.id)||other.some(x=>x.full)))continue;
+  const finalized=other.some(x=>x.full);
+  if(!original&&(refunds.has(debitOf(o)?.id)||finalized))continue;
   const price=valueOfOrder(o),previous=other.reduce((sum,x)=>sum+x.share,0);
-  const remaining=price===null?null:Math.max(0,price-previous);
+  const remaining=price===null?null:Math.max(0,price-other.reduce((sum,x)=>sum+(x.full?0:x.share),0));
   const text=[orderSearchText(o),whoKey(o),loadFor(o)?.name,formatDay(o.date.slice(0,10)),
    byn(price),yuan(o.amount)].join(' ').toLocaleLowerCase('ru');
   const rank=original?0:o.stage==='refunded'?1:remaining===credit.free||o.amount===credit.cny?2:
    bankShop(credit)===(o.market||'pdd')?3:4;
-  const entry={o,remaining,previous,text,rank};
+  const entry={o,remaining,previous,finalized,text,rank};
   if(original)selected.set(o.id,{entry,full:original.full,value:money(original.share)});
   candidates.push(entry)
  }
@@ -70,6 +71,7 @@ function openRefund(credit){
   mode.setAttribute('aria-label','Вид возврата · '+title);
   const kind=part.full?'full':'partial';
   mode.append(optionFor('partial','Частичный',kind),optionFor('full','Полный',kind));
+  mode.disabled=part.entry.finalized;
   part.input=amount;
   amount.oninput=()=>{part.value=amount.value;update()};
   amount.onblur=()=>{if(cents(part.value))amount.value=part.value=money(cents(part.value))};
@@ -99,7 +101,7 @@ function openRefund(credit){
    row.classList.toggle('selected',check.checked);
    if(check.checked){
     const available=Math.max(0,credit.byn-used());
-    const part={entry,full:o.stage==='refunded',value:money(Math.min(available,remaining??available))};
+    const part={entry,full:!entry.finalized&&o.stage==='refunded',value:money(Math.min(available,remaining??available))};
     selected.set(o.id,part);inputs(row,part);
     row.scrollIntoView({block:'nearest'})
    }else{
