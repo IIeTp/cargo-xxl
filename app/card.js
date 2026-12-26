@@ -1,4 +1,5 @@
 function marketplaceName(shop){
+ if(shop?.startsWith('manual:'))return shop.slice(7)||'Вручную';
  return shop==='1688'?'1688':shop==='taobao'?'Taobao':'Pinduoduo'
 }
 function shopPhoto(path,width=0){

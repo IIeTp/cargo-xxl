@@ -99,10 +99,11 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
     bool loads=!strcmp(path,"/api/loads");
     bool arrivals=!strcmp(path,"/api/arrivals");
     bool parcels=!strcmp(path,"/api/parcels");
+    bool manual=!strcmp(path,"/api/manual");
     bool link=!strcmp(path,"/api/link"),ai=!strncmp(path,"/api/ai/",8);
     bool translation=!strcmp(path,"/api/translation");
     bool registration=!strcmp(path,"/api/registration");
-    bool posting=link||ai||translation||people||importing||loads||arrivals||parcels||registration;
+    bool posting=link||ai||translation||people||importing||loads||arrivals||parcels||manual||registration;
     if(!strcmp(path,"/api/pdd")&&method!=EVHTTP_REQ_GET){fail(r,405);return;}
     if(!statement&&!posting&&strcmp(path,"/api/pdd")&&strcmp(path,"/api/state")){fail(r,404);return;}
 
@@ -148,7 +149,7 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
         if(!type||strcmp(type,"application/json")){fail(r,415);return;}
         struct evbuffer *buf=evhttp_request_get_input_buffer(r);
         size_t length=evbuffer_get_length(buf);
-        if(length>(importing?ORDER_IMPORT_BYTES:1024u*1024u)){fail(r,413);return;}
+        if(length>((importing||manual)?ORDER_IMPORT_BYTES:1024u*1024u)){fail(r,413);return;}
         const char *body=(const char *)evbuffer_pullup(buf,-1);
         json_t *input=body?json_loadb(body,length,JSON_REJECT_DUPLICATES,NULL):NULL;
         if(!json_is_object(input)){json_decref(input);fail(r,400);return;}
@@ -158,6 +159,7 @@ static void private_api(struct evhttp_request *r,App *app,sqlite3 *db,const Acco
                translation?save_translation(db,input,&response):
                arrivals?scan_arrival(db,input,&response):
                parcels?update_parcel(db,input,&response):
+               manual?save_manual(db,input,&response):
                loads?update_loads(db,input,&response):
                people?update_person(db,input,&response):
                importing?import_orders(db,input,&response):update_state(db,input,&response);

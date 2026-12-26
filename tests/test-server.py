@@ -43,7 +43,7 @@ def serve(path):
                 headers['Content-Type']='application/pdf'
                 conn.request('POST',path,data,headers)
             else:
-                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
+                conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
             res=conn.getresponse()
             assert res.status==status,(res.status,status)
             result=res.read()
@@ -623,3 +623,78 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()['orders']==data['orders']
         assert api()['arrivals']==data['arrivals']
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
+
+# A manual parcel is one physical unit with independent prices, people and weights.
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'manual.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript((root/'schema.sql').read_text())
+        db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+        # Existing installations have the previous view, including on an empty workspace.
+        db.execute("CREATE VIEW parcel_keys AS SELECT id AS order_id,tracking AS parcel FROM orders WHERE cny IS NOT NULL")
+    db.close()
+    with serve(path) as api:
+        item=dict(id='',title='Товар A',variant='Белый',who='Тест',qty=3,unit=501,cost=721,grams=120,
+                  photo='https://images.example/item.png',product='https://shop.example/goods/10')
+        later=dict(item,title='Товар Б',qty=1,unit=None,cost=None,grams=None,who='',photo='',product='')
+        post=dict(batch='',attach='',load=0,receiptId=0,tracking='',carrier='',date='2026-03-10 12:00:00',
+                  shop='Магазин',reference='EX-15',status='waiting',items=[item,later])
+        def manual(expected=200,**changes):
+            return api({**post,'version':api()['version'],**changes},expected,'/api/manual')
+        before=api()
+        for bad in [dict(qty=0),dict(unit=-1),dict(grams=0),dict(cost=0),dict(title=''),
+                    dict(photo='http://images.example/x.png'),dict(product='https://a:b@shop.example/'),
+                    dict(id='not-a-manual-item')]:
+            manual(422,items=[item,dict(later,**bad)])
+            assert api()==before
+        manual(422,load=999)
+        manual(422,items=[])
+        manual(422,date='2026-02-29 12:00:00')
+        manual(422,status='arrived')
+        result=manual()
+        batch=result['batch']
+        manual(409,version=before['version'])
+        state=api()
+        a,b=[row[1] for row in state['orders']]
+        assert a!=b and state['orders'][0][7]==1503 and state['orders'][1][7] is None
+        assert state['saved']=={a:dict(who='Тест',grams=120,cost=721,currency='BYN'),b:dict(who='')}
+        assert state['manual'][a]==dict(batch=batch,shop=post['shop'],reference='EX-15',product=item['product'])
+        assert state['manual'][b]['batch']==batch and state['parcelStatuses']=={'@'+batch:'waiting'}
+        assert not api(path='/api/pdd')
+        load=api(dict(version=state['version'],action='create',name='Тест',orders=[b]),200,'/api/loads')['loadId']
+        assert api()['membership']=={a:load,b:load}
+        key='TEST000101'
+        items=[dict(item,id=a),dict(later,id=b,grams=35)]
+        change=dict(batch=batch,tracking=key,load=load,carrier='Test Carrier',status='transit',items=items)
+        manual(422,**{**change,'items':items[:1]})
+        manual(422,**{**change,'items':[items[0],items[0]]})
+        manual(**change)
+        assert api()['parcelStatuses']=={key:'transit'}
+        scan=api(dict(tracking=key,action='arrive'),path='/api/arrivals')
+        receipt=scan['receipt']
+        manual(409,**change)
+        assert api()['arrivals']=={key:receipt}
+        key='TEST000102'
+        change.update(receiptId=receipt['id'],tracking=key,status='arrived')
+        manual(**change)
+        state=api()
+        assert state['arrivals']=={key:receipt} and state['parcelStatuses']=={key:'arrived'}
+        more=dict(tracking=key,carrier='Test Carrier',load=load,items=[later])
+        manual(422,**more)
+        manual(422,attach='wrong',**more)
+        manual(422,attach=a,**{**more,'load':0})
+        assert api()==state
+        manual(attach=a,**more)
+        manual(422,**{**change,'tracking':'TEST000103'})
+        state=api()
+        assert len(state['orders'])==3 and set(state['membership'].values())=={load}
+        assert state['arrivals']=={key:receipt} and state['parcelStatuses']=={key:'arrived'}
+        api(dict(version=state['version'],changes={b:dict(who='Второй',grams=90,cost=234,currency='BYN')}))
+        assert api()['saved'][b]['grams']==90
+        api(dict(version=api()['version'],action='close',id=load),path='/api/loads')
+        manual(422,attach=a,**more)
+        manual(422,**change)
+        final=api()
+    with serve(path) as api:
+        assert api()==final
+    print('PASS: manual parcels, optional prices, rollback, grouping, receipt identity, closed loads and restart.')

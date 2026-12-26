@@ -284,7 +284,7 @@ async function recordScan(raw,undoId=0){
   const label=missing?'Трек не найден':archived?'Уже доставлена':kind==='repeat'?'Уже отмечена':'Посылка прибыла';
   const weighLive=!continuous&&!missing&&camera.open;
   if(!continuous&&!missing&&!weighLive)lookup(key,{scanned:true});
-  if(!continuous&&missing)message('Трек не найден',key+' · Проверь номер или обнови покупки.');
+  if(!continuous&&missing){message('Трек не найден',key+' · Проверь номер или обнови покупки.');offerManual(key)}
   scanFeedback(kind,label,key,missing?'Проверь номер или обнови покупки.':detail);
   const source=playTone(archived?'repeat':kind);
   if(!weighLive)return source;

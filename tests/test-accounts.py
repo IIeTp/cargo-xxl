@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as work:
     try:
         anon=Client()
         assert anon.send('state',status=401)['setup']
-        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','link']:
+        for path in ['pdd','orders','people','bank','statement','loads','ai/settings','ai/models','ai/preview','translation','parcels','arrivals','manual','link']:
             anon.send(path,{},401)
         anon.send('register',dict(login='second',password=password),409)
         def signup(n):

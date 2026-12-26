@@ -6,11 +6,16 @@ CREATE TABLE IF NOT EXISTS parcel_arrivals(
  stamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) STRICT;
 
--- A manual state belongs to the physical parcel, even when it contains
--- several order lines. An order without a track has its own temporary key.
+-- Manual items share a physical parcel before its label is known.
+CREATE TABLE IF NOT EXISTS manual_items(
+ order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+ batch TEXT NOT NULL, shop TEXT NOT NULL, reference TEXT NOT NULL, product TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS manual_batch ON manual_items(batch);
 CREATE VIEW IF NOT EXISTS parcel_keys AS
- SELECT id AS order_id,coalesce(nullif(upper(replace(trim(tracking),'-','')),''),'@'||id) AS parcel
- FROM orders WHERE cny IS NOT NULL;
+ SELECT id AS order_id,coalesce(nullif(upper(replace(trim(tracking),'-','')),''),'@'||coalesce(
+        (SELECT batch FROM manual_items WHERE order_id=id),id)) AS parcel
+ FROM orders WHERE cny IS NOT NULL OR id IN (SELECT order_id FROM manual_items);
 CREATE TABLE IF NOT EXISTS parcel_statuses(
  tracking TEXT PRIMARY KEY,
  status TEXT NOT NULL CHECK(status IN ('waiting','transit','arrived','delivered','cancelled','returned','lost'))
@@ -28,6 +33,7 @@ END;
 -- its manual state and any receipt together. Conflicting keys fail atomically.
 CREATE TRIGGER IF NOT EXISTS parcel_rekey AFTER UPDATE OF tracking ON orders
  WHEN old.tracking<>new.tracking AND old.cny IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM manual_items WHERE order_id=old.id)
  BEGIN
  UPDATE parcel_statuses SET tracking=(SELECT parcel FROM parcel_keys WHERE order_id=new.id)
  WHERE tracking=coalesce(nullif(upper(replace(trim(old.tracking),'-','')),''),'@'||old.id)

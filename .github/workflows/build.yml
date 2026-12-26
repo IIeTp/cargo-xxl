@@ -52,6 +52,7 @@ jobs:
             node tests/profile-scanner.cjs profile-base/public/index.html public/index.html
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then PARCEL_TOUR=/tmp/parcel-tour node tests/parcel-tour.cjs; fi
+          PARCEL_TOUR=/tmp/parcel-tour node tests/test-manual.cjs
           node tests/test-weight-pad.cjs
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then export SETTINGS_VIDEOS=/tmp/settings-videos; fi
           node tests/test-settings.cjs

@@ -6,8 +6,8 @@ const parcelLabels={
 const parcelShort={waiting:'Ожидает',delivered:'Доставлена',archived:'В архиве'};
 const parcelLabel=state=>parcelShort[state]||parcelLabels[state];
 const parcelStatuses=new Map(Object.entries(initialState.parcelStatuses||{}));
-const parcelKey=o=>normal(o.tracking)||'@'+o.id;
-const parcelState=o=>o.amount===null?'cancelled':refunded(o)?'returned':parcelStatuses.get(parcelKey(o))||
+const parcelKey=o=>normal(o.tracking)||'@'+(o.manual?.batch||o.id);
+const parcelState=o=>cancelledImport(o)?'cancelled':refunded(o)?'returned':parcelStatuses.get(parcelKey(o))||
  (delivered(o)?'archived':receiptOf(o)?'arrived':o.stage==='waiting'?'waiting':'transit');
 const exempt=state=>['cancelled','returned','lost'].includes(state);
 const billable=o=>!exempt(parcelState(o));
@@ -19,7 +19,7 @@ function labelParcel(button,o){
  const state=parcelState(o),text=parcelLabel(state);
  button.className='tag '+state;
  button.textContent=text;
- if(o.amount!==null&&!refunded(o)){
+ if(!cancelledImport(o)&&!refunded(o)){
   button.title='Изменить статус посылки';
   button.setAttribute('aria-label','Статус посылки · '+(parcelLabels[state]||'Груз доставлен')+' · '+o.title)
  }else{button.title='';button.removeAttribute('aria-label')}
@@ -27,11 +27,11 @@ function labelParcel(button,o){
 function refreshDetailStatus(o){
  const button=$('detailStatus'),note=$('detailStatusNote');
  labelParcel(button,o);
- button.disabled=o.amount===null||refunded(o);
+ button.disabled=cancelledImport(o)||refunded(o);
  const items=detailOrders(),index=items.indexOf(o);
  $('detailStep').textContent=index<0?'—':(index+1)+' из '+items.length;
  $('previousOrder').disabled=$('nextOrder').disabled=items.length<(index<0?1:2);
- const text=o.amount===null?'Заказ отменён в исходных данных.':
+ const text=cancelledImport(o)?'Заказ отменён в исходных данных.':
   refunded(o)?'Магазин подтвердил возврат. Товар и доставка исключены из долга.':
   !billable(o)?'Товар и доставка исключены из долга. Цена и оплата сохранены.':
   parcelState(o)==='delivered'?'Доставлена получателю. Начисления сохранены.':
@@ -59,10 +59,10 @@ function selectParcelState(state){
  $('parcelError').textContent=''
 }
 function openParcelStatus(o){
- if(!o||o.amount===null||refunded(o)||parcelBusy||!orderView.open&&grid.classList.contains('selecting'))return;
+ if(!o||cancelledImport(o)||refunded(o)||parcelBusy||!orderView.open&&grid.classList.contains('selecting'))return;
  const items=parcelItems([o]).filter(item=>!refunded(item)),previous=parcelState(o);
  editingParcel={o,previous,items,receiptId:receiptOf(o)?.id||0};
- const subject=items.length>1?'Общий трек · изменятся все позиции ('+items.length+')':o.title;
+ const subject=items.length>1?'Общая посылка · изменятся все позиции ('+items.length+')':o.title;
  $('parcelTarget').textContent=subject+' · '+(o.tracking||'№ '+shopNumber(o));
  const options=$('parcelOptions');options.replaceChildren();
  for(const [key,text] of Object.entries(parcelLabels)){

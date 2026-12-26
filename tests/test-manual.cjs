@@ -1,0 +1,141 @@
+// Exercise both responsive layouts against the real C server. No external images.
+const {chromium,firefox}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {execFileSync,spawn}=require('node:child_process');
+const {once}=require('node:events');
+const art=require('./parcel-art.cjs');
+const root=path.resolve(__dirname,'..');
+async function run(engine,width){
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'manual-parcels-'));
+ let server,browser;
+ try{
+  const db=path.join(temp,'test.sqlite3');
+  const port=execFileSync('python3',['-c',[
+   'import socket,sqlite3,sys',
+   'with sqlite3.connect(sys.argv[1]) as db:',
+   ' db.executescript(open("schema.sql").read())',
+   ' db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,?)",("",))',
+   'with socket.socket() as sock:',
+   ' sock.bind(("127.0.0.1",0))',
+   ' print(sock.getsockname()[1])'
+  ].join('\n'),db],{cwd:root}).toString().trim();
+  const base='http://127.0.0.1:'+port;
+  server=spawn('./build/cargo',[db,'public/index.html',port],{cwd:root,stdio:['ignore','pipe','inherit']});
+  assert.ok((await once(server.stdout,'data'))[0].toString().includes(base));
+  browser=await engine.launch();
+  const p=await browser.newPage({locale:'ru-RU',viewport:{width,height:width<600?844:900},hasTouch:width<600});
+  p.setDefaultTimeout(7500);
+  const errors=[];
+  p.on('pageerror',error=>{console.error(error);errors.push(error.message)});
+  p.on('response',r=>{if(r.status()>=400&&r.url().startsWith(base))console.error(r.status(),r.url())});
+  await p.route('https://images.example/**',route=>{
+   assert.equal(route.request().headers().referer,undefined);
+   const name=new URL(route.request().url()).pathname;
+   if(name==='/broken')return route.fulfill({contentType:'text/plain',body:'not an image'});
+   return route.fulfill({contentType:'image/svg+xml',body:art(name==='/lamp'?0:1)})
+  });
+  const headers={'X-Cargo':'8777'};
+  const setup=await p.request.post(base+'/api/setup',{headers,data:{login:'testadmin',password:'only-in-tests-123'}});
+  assert.equal(setup.status(),200);
+  const state=async()=>await (await p.request.get(base+'/api/state',{headers})).json();
+  const $=selector=>p.locator(selector),input=name=>$('#mpRows [name='+name+']');
+  async function save(){
+   const response=p.waitForResponse(r=>r.url()===base+'/api/manual');
+   await $('#mpCreate').click();
+   assert.equal((await response).status(),200);
+   await $('#mp').waitFor({state:'hidden'});
+   await $('#ordersPage').waitFor({state:'visible'})
+  }
+  await p.goto(base+'/#orders');
+  await $('#mpNew').click();
+  await input('name').fill('Настольная лампа');
+  await input('variant').fill('Оранжевая · USB-C');
+  await input('price').fill('39,90');
+  await input('cost').fill('36.32');
+  await $('#mpRows [data-step="1"]').click();
+  await $('.mp-owner').click();
+  await $('#mpChoices input').fill('Анна');
+  await $('#mpChoices .mp-link-action').click();
+  await $('.mp-picture').click();
+  const photo=$('#mpChoices input'),apply=$('#mpChoices .main');
+  await photo.fill('https://images.example/broken');
+  await $('.mp-preview[data-state=error]').waitFor();
+  assert.ok(await apply.isDisabled());
+  await photo.fill('https://images.example/lamp');
+  await $('.mp-preview img').waitFor();
+  await apply.click();
+  if(width<600)await $('.mp-extra summary').click();
+  await input('url').fill('https://shop.example/goods/10');
+  await input('weight').fill('430');
+  await $(width<600?'#mpAdd':'#mpAddRail').click();
+  await input('name').fill('Беспроводные наушники');
+  await input('variant').fill('Шалфей · Bluetooth');
+  await $('.mp-picture').click();
+  await photo.fill('https://images.example/phones');
+  await $('.mp-preview img').waitFor();
+  await apply.click();
+  await $('.mp-owner').click();
+  await $('#mpChoices input').fill('Илья');
+  await $('#mpChoices .mp-link-action').click();
+  await $('.pd-tab').first().click();
+  assert.equal(await input('qty').inputValue(),'2');
+  await $('#mpPurchase summary').click();
+  await $('#mpMarket').selectOption({label:'Dewu'});
+  await $('#mpPurchase summary').click();
+  await $('#mpDelivery').click();
+  await $('#mpTrack').fill('test-000123');
+  await $('#mpDelivery').click();
+  await p.evaluate(()=>document.fonts.ready);
+  assert.ok(await $('#mp').evaluate(m=>m.scrollWidth<=m.clientWidth+1&&[...m.querySelectorAll('.mp-editor,.mp-scroll,.mp-footer,.mp-header')].every(x=>x.scrollWidth<=x.clientWidth+1)));
+  if(process.env.PARCEL_TOUR){
+   fs.mkdirSync(process.env.PARCEL_TOUR,{recursive:true});
+   await p.screenshot({path:path.join(process.env.PARCEL_TOUR,'manual-'+width+'.png')})
+  }
+  await save();
+  const data=await state();
+  assert.equal(data.orders.length,2);
+  const [[,a],[,b]]=data.orders;
+  assert.equal(data.orders[0][7],7980);
+  assert.equal(data.orders[1][7],null);
+  assert.deepEqual(data.saved[a],{who:'Анна',cost:3632,currency:'BYN',grams:430});
+  assert.equal(data.saved[b].who,'Илья');
+  assert.equal(data.manual[a].batch,data.manual[b].batch);
+  assert.equal(data.manual[a].shop,'Dewu');
+  assert.equal(data.parcelStatuses.TEST000123,'transit');
+  await $('#rows .card-name').filter({hasText:'Настольная лампа'}).click();
+  assert.equal(await $('#productLink').getAttribute('href'),'https://shop.example/goods/10');
+  await $('#editOrder').click();
+  await input('name').fill('Лампа с диммером');
+  await save();
+  const edited=await state();
+  assert.equal(edited.orders[0][1],a);
+  assert.equal(edited.orders[0][2],'Лампа с диммером');
+  assert.equal(edited.orders.length,2);
+  await $('#mpNew').click();
+  await $('#mpDelivery').click();
+  await $('#mpTrack').fill('TEST000123');
+  assert.ok(await $('#mpCreate').isDisabled());
+  await $('#mpMatch button').click();
+  await input('name').fill('Кабель');
+  await save();
+  assert.equal((await state()).orders.length,3);
+  await $('#goScan').click();
+  await $('#track').fill('TEST000124');
+  await $('#track').press('Enter');
+  await $('#mpUnknown').click();
+  assert.equal(await $('#mpTrack').inputValue(),'TEST000124');
+  assert.equal(await $('#mpStage').inputValue(),'arrived');
+  await input('name').fill('Тест приёмки');
+  await $('#mpCreate').click();
+  await $('#result .weigh input').first().waitFor();
+  assert.ok((await state()).arrivals.TEST000124.id);
+  assert.deepEqual(errors,[]);
+  console.log('PASS manual parcel',engine.name(),width)
+ }finally{
+  await browser?.close();
+  if(server&&server.exitCode===null){server.kill();await once(server,'exit')}
+  fs.rmSync(temp,{recursive:true,force:true})
+ }
+}
+(async()=>{await run(chromium,1366);await run(firefox,390)})().catch(err=>{console.error(err);process.exitCode=1});

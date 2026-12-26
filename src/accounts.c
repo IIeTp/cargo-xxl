@@ -252,7 +252,8 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
         json_t *saved=property(property(state,"saved"),id);
         if(!saved||!str(saved,"who")||strcmp(str(saved,"who"),name))continue;
         char key[80];size_t n=0;
-        if(!*track)snprintf(key,sizeof key,"@%s",id);
+        json_t *manual=property(property(state,"manual"),id);
+        if(!*track)snprintf(key,sizeof key,"@%s",manual?str(manual,"batch"):id);
         else{
             for(;*track&&n<sizeof key-1;track++){
                 char c=*track;
@@ -279,6 +280,7 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
             "cny",json_array_get(row,7),"photo",json_array_get(row,10),"cost",price,
             "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId"));
         if(property(pdd,"market"))json_object_set(item,"market",property(pdd,"market"));
+        if(manual&&*str(manual,"product"))json_object_set(item,"product",property(manual,"product"));
         json_array_append_new(items,item);
     }
     return json_pack("{s:s,s:I,s:o}","name",display,"paid",paid,"items",items);

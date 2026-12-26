@@ -1,0 +1,104 @@
+<dialog id="mp" aria-labelledby="mpTitle">
+ <form id="mpForm" autocomplete="off" novalidate>
+  <div class="mp-header">
+   <h2 tabindex="-1" id="mpTitle" autofocus><i data-i="parcel"></i><span>Новая посылка</span></h2>
+   <div class="pd-tools">
+    <button type="button" class="mp-add" id="mpAdd" aria-label="Добавить товар"><i data-i="plus"></i><span class="pd-long">Добавить товар</span><span class="pd-short">Товар</span></button>
+    <button id="mpClose" type="button" class="mp-icon" aria-label="Закрыть"><i data-i="close"></i></button>
+   </div>
+  </div>
+  <div class="mp-scroll">
+   <div class="mp-body">
+    <aside class="pd-rail" aria-label="Товары в посылке">
+     <div class="mp-line">
+      <h3 id="mpItems">В посылке <span id="mpCount"></span></h3>
+      <button id="mpRemove" type="button" class="mp-icon pd-trash" title="Убрать выбранный товар" aria-label="Убрать выбранный товар"><i data-i="trash"></i></button>
+     </div>
+     <div id="mpList" class="pd-list" role="group" aria-label="Выбор товара"></div>
+     <button type="button" id="mpAddRail" class="mp-add pd-add-rail"><i data-i="plus"></i>Добавить товар</button>
+    </aside>
+    <section class="mp-products" aria-label="Текущий товар" id="mpRows"></section>
+    <button type="button" class="pd-shipping-summary" id="mpDelivery" aria-controls="mpLogistics" aria-expanded="false">
+     <i data-i="truck"></i><strong>Доставка</strong><span class="pd-meta" id="mpDeliveryText"></span><i data-i="down"></i>
+    </button>
+    <section class="mp-info" id="mpLogistics" aria-labelledby="mpShipping" hidden>
+     <div class="mp-line">
+      <h3 id="mpShipping">Статус посылки</h3>
+      <label id="mpStatus" class="mp-status"><span></span><i data-i="down"></i>
+       <select id="mpStage" aria-label="Статус посылки">
+        <option value="waiting">Ожидает отправки</option><option value="transit">В пути</option><option value="arrived">Прибыла</option>
+       </select>
+      </label>
+     </div>
+     <div class="mp-fields">
+      <div>
+       <label class="mp-label" for="mpTrack">Трек-номер</label>
+       <div class="mp-control mp-track">
+        <input id="mpTrack" name="tracking" maxlength="64" placeholder="Указать позже" spellcheck="false" autocapitalize="characters">
+        <button type="button" id="mpScan" class="mp-icon" aria-label="Сканировать штрихкод" title="Сканировать штрихкод"><i data-i="scan"></i></button>
+       </div>
+       <div id="mpMatch" role="status" hidden></div>
+      </div>
+      <div>
+       <label class="mp-label" for="mpCarrier">Перевозчик</label>
+       <div class="mp-control mp-decor"><i data-i="truck"></i><input id="mpCarrier" list="mpServices" name="carrier" maxlength="96" placeholder="Не указан" spellcheck="false"></div>
+       <datalist id="mpServices"><option value="SF Express"></option><option value="ZTO Express"></option><option value="YTO Express"></option><option value="J&T Express"></option><option value="STO Express"></option><option value="Yunda"></option></datalist>
+      </div>
+      <label><span class="mp-label">Сборный груз</span>
+       <span class="mp-control mp-select mp-decor"><i data-i="box"></i><select id="mpLoad" name="load"></select><i data-i="down"></i></span>
+      </label>
+     </div>
+    </section>
+    <details class="pd-order" id="mpPurchase">
+     <summary class="pd-order-title"><i data-i="bill"></i><strong>Заказ</strong><span class="pd-meta" id="mpPurchaseText"></span><i data-i="down"></i></summary>
+     <div class="pd-purchase">
+      <div class="mp-pair">
+       <label><span class="mp-label">Магазин</span>
+        <span class="mp-control mp-select"><select id="mpMarket" name="store"><option value="">Не указан</option><option>Dewu</option><option>Taobao</option><option>1688</option><option>Pinduoduo</option><option>WeChat</option><option value="other">Другой</option></select><i data-i="down"></i></span>
+       </label>
+       <label><span class="mp-label">Дата покупки</span><span class="mp-control mp-date"><input id="mpDate" type="date" lang="ru" name="date" min="2015-01-01" max="2099-12-31" required><span aria-hidden="true"></span><i data-i="calendar"></i></span></label>
+      </div>
+      <label><span class="mp-label">Номер заказа</span><input id="mpReference" placeholder="Номер в магазине" maxlength="80"></label>
+      <label id="mpCustom" hidden><span class="mp-label">Название магазина</span><input id="mpStore" maxlength="50" placeholder="Указать магазин"></label>
+     </div>
+    </details>
+   </div>
+  </div>
+  <div id="mpWarning" role="alert" hidden></div>
+  <div class="mp-footer">
+   <div id="mpTotal" aria-live="polite"><small>Товары без доставки</small><div><b></b><span></span></div></div>
+   <div class="mp-actions">
+    <button type="button" id="mpCancel">Отмена</button>
+    <button class="main" type="submit" id="mpCreate">Создать посылку</button>
+   </div>
+  </div>
+ </form>
+</dialog>
+<template id="mpRow">
+ <article class="mp-one">
+  <div class="mp-editor">
+   <button class="mp-picture" type="button" aria-label="Добавить фото товара"></button>
+   <label class="mp-name"><span class="mp-label">Название товара</span><input name="name" required maxlength="200" placeholder="Что внутри?"></label>
+   <label class="mp-variant"><span class="mp-label">Вариант</span><input name="variant" maxlength="160" placeholder="Цвет, размер"></label>
+   <div class="mp-person"><span class="mp-label">Получатель</span>
+    <button class="mp-owner" type="button" aria-haspopup="dialog"><span class="avatar"></span><span class="mp-owner-name"></span><i data-i="down"></i></button>
+   </div>
+   <div class="mp-quantity"><span class="mp-label">Количество</span>
+    <span class="mp-step"><button type="button" data-step="-1" aria-label="Уменьшить количество"><i data-i="minus"></i></button><input inputmode="numeric" name="qty" maxlength="4" aria-label="Количество товара"><button type="button" data-step="1" aria-label="Увеличить количество"><i data-i="plus"></i></button></span>
+   </div>
+   <label class="mp-yuan"><span class="mp-label">Цена за шт.</span><span class="mp-control mp-money"><input type="text" name="price" inputmode="decimal" placeholder="Без цены" maxlength="11"><span>¥</span></span></label>
+   <label class="mp-byn"><span class="mp-label">Списано за 1 шт.</span><span class="mp-control mp-money"><input type="text" name="cost" inputmode="decimal" placeholder="По банку" maxlength="11"><span>BYN</span></span></label>
+   <details class="mp-more mp-extra">
+    <summary><i data-i="settings"></i>Вес и ссылка на товар<i data-i="down"></i></summary>
+    <div class="mp-extra-row">
+     <label><span class="mp-label">Вес позиции</span><span class="mp-control mp-money"><input name="weight" inputmode="numeric" maxlength="9" placeholder="Позже"><span>г</span></span></label>
+     <label><span class="mp-label">Ссылка на товар</span><input name="url" type="url" placeholder="https://…" maxlength="2048"></label>
+    </div>
+   </details>
+  </div>
+ </article>
+</template>
+<dialog id="mpPick" aria-labelledby="mpPickTitle">
+ <div class="mp-header"><h2 id="mpPickTitle"></h2><button class="mp-icon" aria-label="Закрыть" type="button"><i data-i="close"></i></button></div>
+ <div id="mpChoices"></div>
+</dialog>

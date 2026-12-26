@@ -4,7 +4,7 @@ let selectedLoad=0,archive=false,scope='current',loadBusy=false;
 const stages={open:'Собирается',closed:'Закрыт',delivered:'Доставлен'};
 const loadFor=o=>loads[membership[o.id]];
 const delivered=o=>loadFor(o)?.status==='delivered';
-const movable=o=>o.amount!==null&&(!loadFor(o)?!refunded(o):loadFor(o).status==='open');
+const movable=o=>!cancelledImport(o)&&(!loadFor(o)?!refunded(o):loadFor(o).status==='open');
 const configured=l=>l&&Number.isSafeInteger(l.gross);
 function deliveryCharges(l){
  if(!configured(l))return {cargo:null,local:null};
@@ -21,20 +21,23 @@ const loadName=l=>l.name+' · '+stages[l.status];
 function parcels(items){
  const groups=new Map();
  for(const o of items){
-  const key=normal(o.tracking)||o;
+  const key=normal(o.tracking)||o.manual?.batch||o;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(o)
  }
  return [...groups.values()]
 }
 function parcelItems(items){
- return parcels(items).flatMap(([o])=>normal(o.tracking)?matches(o.tracking):[o]).filter(o=>!refunded(o)||loadFor(o))
+ return parcels(items).flatMap(([o])=>{
+  if(normal(o.tracking))return matches(o.tracking);
+  return o.manual?actual.filter(item=>item.manual?.batch===o.manual.batch):[o]
+ }).filter(o=>!refunded(o)||loadFor(o))
 }
 function matchesScope(o,scope){
  const l=loadFor(o);
  if(scope==='current')return activeParcel(o);
  if(scope.startsWith('parcel:'))return parcelState(o)===scope.slice(7);
- if(scope==='free')return o.amount!==null&&!l&&!refunded(o);
+ if(scope==='free')return !cancelledImport(o)&&!l&&!refunded(o);
  if(scope==='all')return true;
  return l&&(scope===l.status||scope===String(l.id))
 }
@@ -429,6 +432,7 @@ function loadDialog(action,items=[]){
  const available=items.filter(movable),locked=items.length-available.length;
  loadAction=action;loadOrders=parcelItems(available);
  const assign=action==='assign',collect=action==='collect';
+ $('mpFromLoad').hidden=!collect||l?.status!=='open';
  const groups=assign?parcels(loadOrders):[];
  const count='Посылок · '+groups.length+'   /   Позиций · '+loadOrders.length;
  const description={

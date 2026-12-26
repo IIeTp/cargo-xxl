@@ -145,7 +145,7 @@ function createRecipientViewer(){
   $('reportVariant').textContent=item.variant||'';
   $('reportVariant').hidden=!item.variant;
   $('reportQty').textContent=item.qty+' шт.';
-  setProductLink($('reportProductLink'),item.goodsId,item.market);
+  setProductLink($('reportProductLink'),item.goodsId,item.market,item.product);
   $('reportStatus').textContent=item.statusLabel;
   $('reportStatus').className='tag '+item.status;
   $('reportWeight').textContent=item.grams?grams(item.grams):'Нет данных';
