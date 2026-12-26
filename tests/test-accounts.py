@@ -129,6 +129,7 @@ with tempfile.TemporaryDirectory() as work:
         user.update('orders',rows=[dict(row,who='Other tenant',stage='transit')])
         user.headers['X-Cargo-Space']=info['space']
         user.send('people',dict(action='create',version=2,name='Bypass'),403)
+        user.send('manual',dict(version=2),403)
         user.headers['X-Cargo-Space']=u['space']
         first=row['id'];assert admin.send('pdd')[first]['refresh']
         assert not admin.send('pdd')[other['id']]['refresh']

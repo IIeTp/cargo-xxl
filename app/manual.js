@@ -67,19 +67,19 @@ function fail(text,input){
 function photoImage(alt){
  const img=el('img');img.alt=alt;img.referrerPolicy='no-referrer';img.decoding='async';return img
 }
-function portrait(row,large=false){
- const box=el('span',large?'mp-image':'mp-thumb'),src=row.urlPhoto;
+function portrait(row,button=null){
+ const box=button||el('span','mp-thumb'),src=row.urlPhoto;
  const fallback=()=>{
   const ph=el('span','mp-empty');
-  ph.append(icon(large?'image':'box'));
-  if(large)ph.append(src?'Заменить фото':'Фото по ссылке');
+  ph.append(icon(button?'image':'box'));
+  if(button)ph.append(src?'Заменить фото':'Фото по ссылке');
   return ph
  };
  if(!src){box.append(fallback());return box}
  const img=photoImage(row.name||'Фото товара');
  img.onerror=()=>box.replaceChildren(fallback());
  img.src=src;box.append(img);
- if(large){const camera=el('span','mp-camera');camera.append(icon('link'),el('span','','Фото по ссылке'));box.append(camera)}
+ if(button){const camera=el('span','mp-camera');camera.append(icon('link'),el('span','','Фото по ссылке'));box.append(camera)}
  return box
 }
 function openPick(title){
@@ -228,7 +228,7 @@ function renderRows(){
   find('[data-step="1"]').disabled=qtyOf(row)>=9999;
   drawTab(list.children[active],row,active)
  }
- photo.replaceChildren(...portrait(row,true).childNodes);
+ portrait(row,photo);
  photo.setAttribute('aria-label',row.urlPhoto?'Изменить фото товара':'Добавить фото товара');photo.onclick=()=>choosePhoto(row);
  owner.querySelector('.avatar').replaceWith(recipientAvatar(row.who));
  owner.querySelector('.mp-owner-name').textContent=row.who||'Без получателя';
@@ -344,7 +344,7 @@ function openForm({edit=null,key='',cargoId=0}={}){
  $('mpTitle').lastElementChild.textContent=edit?'Изменить посылку':'Новая посылка';
  rows=[blank()];if(key)rows[0].more=true;
  load.replaceChildren(optionFor('','Без груза',''),...sortedLoads().filter(l=>l.status==='open').map(l=>optionFor(l.id,l.name,false)));
- track.value=key;load.value=String(cargoId||'');date.value=today();manualStage=!!(key||edit);
+ track.value=key;load.value=String(cargoId||'');date.value=today();manualStage=!!(key||edit&&(edit.tracking||parcelState(edit)!=='waiting'));
  if(key)stage.value='arrived';
  if(edit){
   track.value=edit.tracking;carrier.value=edit.carrier;date.value=edit.date.slice(0,10);stage.value=parcelState(edit);
@@ -366,7 +366,7 @@ function openForm({edit=null,key='',cargoId=0}={}){
 function validate(){
  if(track.value.trim()&&!/^[A-Z0-9]{5,64}$/.test(normal(track.value)))return fail('Проверь трек-номер на наклейке.',$('mpTrack'));
  if(submit.disabled)return fail('Этот трек уже есть. Подтверди добавление или исправь номер.',track);
- if(stage.value==='arrived'&&!normal(track.value)&&!mpEditing)return fail('Для приёмки укажи трек-номер.',track);
+ if(stage.value==='arrived'&&!normal(track.value)&&(!mpEditing||!receiptOf(mpEditing[0])))return fail('Для приёмки укажи трек-номер.',track);
  if(!date.value||!date.validity.valid)return fail('Укажи дату покупки.',date);
  if(store.value==='other'&&!$('mpStore').value.trim())return fail('Укажи название магазина.',$('mpStore'));
  for(const [i,r] of rows.entries()){

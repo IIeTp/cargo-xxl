@@ -181,7 +181,7 @@ int write_manual(sqlite3 *db,json_t *input,char batch[36]){
        !json_array_size(items)||json_array_size(items)>500||
        (strcmp(p.stage,"waiting")&&strcmp(p.stage,"transit")&&strcmp(p.stage,"arrived"))||
        (*p.tracking&&(strlen(p.tracking)<5||strspn(p.tracking,"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=strlen(p.tracking)))||
-       (!*p.tracking&&!strcmp(p.stage,"arrived")&&!*prior))return 422;
+       (!*p.tracking&&!strcmp(p.stage,"arrived")&&(!*prior||!p.receipt)))return 422;
     if(*prior){
         if(strlen(prior)!=35||strncmp(prior,"mp-",3))return 422;
         memcpy(batch,prior,36);

@@ -116,7 +116,7 @@
 .mp-more summary::after{display:none}
 .mp-more summary svg{height:17px;width:17px}
 .mp-more summary svg:last-child{width:15px}
-.mp-more[open] summary svg:last-child,.mp-summary[aria-expanded=true]>svg{transform:rotate(180deg)}
+.mp-more[open] summary svg:last-child{transform:rotate(180deg)}
 .mp-more[open] summary{margin-bottom:5px}
 .mp-extra-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:14px}
 .mp-footer{border-top:1px solid var(--line);padding-block:16px;gap:18px}
@@ -180,7 +180,7 @@
  #ordersPage .topline .group button{padding-inline:10px;min-width:44px;width:auto}
  #ordersPage #openPdf span,#ordersPage #pddOpen>span{display:none}
  #ordersPage .group #pddOpen,#ordersPage .group #openPdf{width:44px;padding-inline:0}
- #ordersPage .topline .group button svg{margin:0}
+ #ordersPage .topline .group button svg{display:block;margin:0}
  :root:has(#mp[open]){scrollbar-gutter:auto}
  #mp{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:100dvh;border-radius:0;--mp-pad:16px;--mp-row:14px;--mp-height:45px;--mp-top:14px}
  #mpForm{height:100%;max-height:100%}
@@ -399,7 +399,6 @@
 #mp .mp-info{padding-top:0;border-top:none;padding-bottom:16px}
 #mp .mp-info .mp-line{justify-content:flex-start;gap:12px}
 #mp #mpShipping{font-size:15px;font-weight:525;color:var(--muted);letter-spacing:0}
-#mp .pd-order .pd-shipping-summary{background:var(--pd-haze)}
 @media(min-width:761px){
  #mp .mp-more summary{display:none}
  #mp .mp-extra-row{grid-template-columns:calc((100% - var(--pd-gap)*2) / 3) minmax(0,1fr)}

@@ -144,7 +144,14 @@ function renderParcel(o){
  label.htmlFor=picker.box.querySelector('select').id='rec-'+o.id;
  edit.append(label,picker.box);
  const pay=el('button','link wide',valueOfOrder(o)===null?'Ввести списание в BYN':'Изменить сумму списания');
- pay.onclick=()=>beginPayment(o);
+ pay.onclick=()=>{
+  if(o.manual&&!o.amount){
+   if(camera.open)stop();
+   if(loadFor(o)&&loadFor(o).status!=='open')return showOrder(o);
+   return openManual({edit:o})
+  }
+  beginPayment(o)
+ };
  const change=el('details');change.append(el('summary','','Изменить получателя или списание'),edit,pay);box.append(change)
 }
 function lookup(raw,{reveal=true,scanned=false}={}){

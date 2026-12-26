@@ -62,7 +62,7 @@ function openParcelStatus(o){
  if(!o||cancelledImport(o)||refunded(o)||parcelBusy||!orderView.open&&grid.classList.contains('selecting'))return;
  const items=parcelItems([o]).filter(item=>!refunded(item)),previous=parcelState(o);
  editingParcel={o,previous,items,receiptId:receiptOf(o)?.id||0};
- const subject=items.length>1?'Общая посылка · изменятся все позиции ('+items.length+')':o.title;
+ const subject=items.length>1?(o.tracking?'Общий трек':'Общая посылка')+' · изменятся все позиции ('+items.length+')':o.title;
  $('parcelTarget').textContent=subject+' · '+(o.tracking||'№ '+shopNumber(o));
  const options=$('parcelOptions');options.replaceChildren();
  for(const [key,text] of Object.entries(parcelLabels)){
