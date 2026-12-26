@@ -20,7 +20,10 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm pulseaudio pulseaudio-utils
           npm install --ignore-scripts --no-save linkedom@0.18.12
           mkdir -p firefox
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/884ca901f8558657250d31ad486daad20e78e683/firefox/deliver.js -o firefox/deliver.js
+          rev=884ca901f8558657250d31ad486daad20e78e683
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/$rev/firefox/deliver.js" -o firefox/deliver.js ||
+            curl -fsSL --retry 3 -H 'Accept: application/vnd.github.raw+json' \
+              "https://api.github.com/repos/IIeTp/cargo-xxl-extensions/contents/firefox/deliver.js?ref=$rev" -o firefox/deliver.js
           echo "417de4d3af5fc2ed2a630c296230df6fc8d5729da81ba0d1a544f876fc511d05  firefox/deliver.js" | sha256sum -c -
       - name: C23, WebAssembly, SQLite, PDF and browser tests
         run: |

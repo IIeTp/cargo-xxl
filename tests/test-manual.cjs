@@ -16,7 +16,7 @@ async function run(engine,width){
    'with sqlite3.connect(sys.argv[1]) as db:',
    ' db.executescript(open("schema.sql").read())',
    ' db.executescript(open("src/bank.sql").read())',
-   ' db.executemany("INSERT INTO bank_cny VALUES(?,?,?,?,?,0,?,0,1)",[',
+   ' db.executemany("INSERT INTO bank_operations VALUES(?,?,?,?,?,0,?,0,1)",[',
    '  (1,"2026-03-10","2026-03-11",-10000,-4501,1),(2,"2026-03-11","2026-03-12",-1030,-470,1),',
    '  (3,"2026-03-11","2026-03-12",5000,2290,1),(4,"2026-03-11","2026-03-12",-2900,-1300,0)])',
    ' db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,?)",("",))',

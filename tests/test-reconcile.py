@@ -11,7 +11,7 @@ def order(amount=1720,ts='2026-03-31 13:15:12',tracking='T1',cost=None):
 def check(orders,rows,expected):
     db=sqlite3.connect(':memory:')
     db.executescript((root/'schema.sql').read_text())
-    db.executescript(script('bank.sql'))
+    db.executescript(''.join(script(name+'.sql')+'\n' for name in ('recipients','bank','arrivals','workspace')))
     db.executemany("""INSERT INTO orders(id,ordered_at,cny,tracking,cost,currency,title,variant,original,sku,qty,carrier,image_path)
                        VALUES(?,?,?,?,?,?,'a','','a','',1,'','demo.jpg')""",[(str(i),*o) for i,o in enumerate(orders)])
     for batch in (rows,rows,rows[:1]):
@@ -19,8 +19,8 @@ def check(orders,rows,expected):
         db.executescript(script('reconcile.sql'))
         links=db.execute('SELECT order_id,kind,share FROM bank_links ORDER BY order_id').fetchall()
         assert links==expected,(links,expected)
-        assert db.execute('SELECT count(*) FROM bank_cny').fetchone()[0]==len(rows)
-        assert not db.execute('SELECT payment FROM bank_links JOIN bank_cny ON payment=id GROUP BY payment HAVING sum(share)<>-byn').fetchall()
+        assert db.execute('SELECT count(*) FROM bank_operations').fetchone()[0]==len(rows)
+        assert not db.execute('SELECT payment FROM bank_links JOIN bank_operations ON payment=id GROUP BY payment HAVING sum(share)<>-byn').fetchall()
         for i,o in enumerate(orders):
             expected_cost=next((share for oid,kind,share in expected if oid==str(i)),o[3])
             assert db.execute('SELECT cost FROM orders WHERE id=?',(str(i),)).fetchone()[0]==expected_cost
@@ -106,7 +106,7 @@ check([order(300),order(600),order(927,tracking='X')],[debit(927,400)],[('2','ex
 # Later imports can extend an already matched set of identical charges.
 db=sqlite3.connect(':memory:')
 db.executescript((root/'schema.sql').read_text())
-db.executescript(script('bank.sql'))
+db.executescript(''.join(script(name+'.sql')+'\n' for name in ('recipients','bank','arrivals','workspace')))
 for i in range(1,4):
     db.execute("""INSERT INTO orders(id,ordered_at,cny,tracking,title,variant,original,sku,qty,carrier,image_path)
                   VALUES(?, '2026-03-31 13:15:12',1720,?,'a','','a','',1,'','demo.jpg')""",(str(i),str(i)))
@@ -117,7 +117,7 @@ db.close()
 def refund_case(rows,expected,charge=None):
     with sqlite3.connect(':memory:') as db:
         db.executescript((root/'schema.sql').read_text())
-        db.executescript(script('bank.sql'))
+        db.executescript(''.join(script(name+'.sql')+'\n' for name in ('recipients','bank','arrivals','workspace')))
         db.execute("""INSERT INTO orders(id,ordered_at,cny,tracking,title,variant,original,sku,qty,carrier,image_path)
                       VALUES('1','2026-03-31 13:15:12',1720,'','a','','a','',1,'','demo.jpg')""")
         db.execute("INSERT INTO pdd_refunds VALUES('1')")

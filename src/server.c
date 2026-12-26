@@ -287,7 +287,40 @@ static char *load_page(const char *file){
     fclose(f);
     return p;
 }
+#ifndef _WIN32
+// Operator-only, local stdin. The database must already be initialized.
+// Use the very same parser, revision gate and transaction as POST /api/bank.
+static int import_pdf(const char *file,const char *revision){
+    const size_t limit=4u*1024u*1024u;
+    unsigned char *pdf=malloc(limit+1);
+    if(!pdf)return 1;
+    size_t n=fread(pdf,1,limit+1,stdin);
+    json_t *preview=NULL,*result=NULL;
+    int status=ferror(stdin)?400:cny_preview(pdf,n,&preview);
+    free(pdf);
+    sqlite3 *db=NULL;
+    if(status==200){
+        status=500;
+        if(sqlite3_open_v2(file,&db,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK&&
+           sqlite3_exec(db,"PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;",NULL,NULL,NULL)==SQLITE_OK){
+            sqlite3_busy_timeout(db,1200);
+            status=import_statement(db,preview,revision,&result);
+        }
+    }
+    sqlite3_close(db);
+    if(status==200){json_dumpf(result,stdout,JSON_COMPACT);putchar('\n');}
+    else fprintf(stderr,"Statement import failed (%d).\n",status);
+    json_decref(preview);json_decref(result);
+    return status==200?0:1;
+}
+#endif
 int main(int argc,char **argv){
+#ifndef _WIN32
+    if(argc==4&&!strcmp(argv[1],"--import-statement")){
+        umask(0077);
+        return import_pdf(argv[2],argv[3]);
+    }
+#endif
     if(argc!=4){fprintf(stderr,"Usage: cargo <database> <index.html> <port>\n");return 2;}
     char *end=NULL;
     long port=strtol(argv[3],&end,10);
