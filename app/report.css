@@ -52,7 +52,7 @@
  .load-switch .order-field{width:105px;margin-left:auto}
  .load-switch .order-field .wide-scope{display:none}
  .load-switch .order-field .short-scope{display:inline}
- .load-switch .order-field:not(.order-sort) button{padding-inline:35px 24px;font-size:15px}
+ :is(#myScope,#peopleScope) .order-field button{padding-inline:35px 24px;font-size:15px}
  .load-switch .order-field:not(.order-sort) button::after{right:13px}
  .load-switch .order-field svg{left:10px}
 }
@@ -60,7 +60,12 @@
  .load-switch .scope-tab{font-size:14px}
  .load-switch .order-field{width:78px}
  .load-switch .order-field svg{display:none}
- .load-switch .order-field:not(.order-sort) button{padding-left:10px;font-size:14px}
+ :is(#myScope,#peopleScope) .order-field button{padding-left:10px;font-size:14px}
+}
+@container (max-width:205px){
+ .recipient-card .cardcost{column-gap:3px}
+ .recipient-card .cardcost .shipped-price{gap:3px}
+ .recipient-card .cardcost .delivery-icon svg{width:16px;height:16px}
 }
 /* Personal links, their previews and the per-person report share the same item tiles. */
 .account-row.can-preview{cursor:pointer}

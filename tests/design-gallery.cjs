@@ -118,6 +118,9 @@ async function run(engine,out){
    await page.setViewportSize({width,height:width>600?900:844});
    await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.querySelectorAll('#myItems img')].map(img=>img.decode()))});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'recipient page overflow '+width);
+   assert.ok(await page.locator('#myLoadButton').evaluate(b=>b.scrollWidth<=b.clientWidth+1),'clipped selector '+width);
+   if(width===390)assert.equal(await cards.nth(0).locator('.recipient-title').evaluate(n=>n.offsetTop),
+    await cards.nth(1).locator('.recipient-title').evaluate(n=>n.offsetTop));
    if(width===390||width===1440)await image('loads-'+width)
   }
   await page.locator('#myLoadButton').click();

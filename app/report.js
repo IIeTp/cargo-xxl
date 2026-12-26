@@ -138,7 +138,8 @@ function reportOptions(cards,loads,initial){
  if(Object.hasOwn(extra,initial))options.push([initial,extra[initial]]);
  if(state&&Object.hasOwn(recipientStatuses,state))options.push([initial,'Посылка · '+recipientStatuses[state]]);
  const stages={open:'Собирается',closed:'Закрыт',delivered:'Доставлен'};
- const ordered=Object.values(loads).sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||b.id-a.id);
+ const ordered=Object.values(loads).sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||
+  (b.closed||'').localeCompare(a.closed||'')||b.id-a.id);
  for(const l of ordered)options.push([String(l.id),l.name+' · '+stages[l.status]]);
  // A load may have been emptied since the link was copied. Show an empty
  // selection instead of silently switching a specific link to another load.
@@ -165,17 +166,21 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
  const totals=reportTotals(cards),picker=loadSwitcher('my',show);
  picker.fill(reportOptions(cards,loads,initial),initial);
  const empty=el('p','dim');
- list.append(empty);
  purchaseGallery=null;
  function show(key){
   const period=recipientPeriod(cards,o=>o.load,key);
   const items=cards.filter(o=>reportMatches(o,period.key));
   reportBalance(panel,period.label||picker.title,items,totals,result.paid);
+  // The virtual gallery measures the heading as its scroll origin. A
+  // hidden empty-state node cannot be that anchor.
+  empty.remove();
   if(purchaseGallery)purchaseGallery.show(items);
   else purchaseGallery=reportGallery(filters,list,items,'my-item');
   filters.hidden=!items.length;
-  empty.hidden=!!items.length;
-  empty.textContent=items.length?'':cards.length?'В этом грузе нет ваших покупок. Выберите другой груз или откройте «Все грузы».':'Покупки появятся здесь после назначения.';
+  if(!items.length){
+   empty.textContent=cards.length?'В этом грузе нет ваших покупок. Выберите другой груз или откройте «Все грузы».':'Покупки появятся здесь после назначения.';
+   list.append(empty)
+  }
   linkChanged(key)
  }
  show(picker.value);
