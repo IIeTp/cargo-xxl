@@ -457,8 +457,8 @@ function update(){
   $('resetOrders').hidden=!orders.length
  }
 }
-function showPersonOrders(name,keepScope=false){
- if(!keepScope){scope=name?'all':'current';refreshLoadFilter()}
+function showPersonOrders(name,key='current'){
+ scope=key;refreshLoadFilter();
  shopFilter.options[0].selected=true;filterWho=name;$('orderSearch').value='';orderStatus='allOrders';chinaFilter.options[0].selected=true;
  for(const option of $('orderPerson').options)if(option.value===name)option.selected=true;
  update();switchPage('Orders')

@@ -7,7 +7,8 @@ const linkNote=initialState.demoLinks?'Тестовая ссылка работ�
  'Ссылка открывается без пароля.'+(typeof location!=='undefined'&&location.hostname==='127.0.0.1'?' Адрес доступен только на этом компьютере.':'');
 async function personalLink(name,rotate=false){
  const {token}=await postAccount('link',{name,rotate});
- return {token,url:new URL(personalPrefix+token,document.baseURI).href}
+ const url=key=>new URL(linkWithLoad(token,key),document.baseURI).href;
+ return {token,url}
 }
 async function copyUrl(url,field,hint){
  field.value=url;field.hidden=false;
@@ -30,9 +31,13 @@ async function previewPersonal(name){
   if(!reportDialog.open||request!==reportRequest)return;
   const result=await sendJSON('report',{token});
   if(!reportDialog.open||request!==reportRequest)return;
-  renderPurchases(result);
+  const setLink=key=>{
+   open.href=url(key);$('previewUrl').hidden=true;$('previewUrl').value='';
+   note.textContent=linkNote
+  };
+  renderPurchases(result,peopleScope.value,setLink);
   page.hidden=false;note.textContent=linkNote;
-  open.href=url;copy.disabled=false
+  copy.disabled=false
  }catch{
   if(request===reportRequest)note.textContent='Не удалось открыть личную страницу. Обнови список пользователей.'
  }
@@ -46,7 +51,7 @@ async function copyPersonal(rotate){
  personBusy=true;$('linkActions').inert=true;
  try{
   const {url}=await personalLink(editingPerson.name,rotate);
-  await copyUrl(url,field,hint)
+  await copyUrl(url(peopleScope.value),field,hint)
  }catch{hint.textContent='Не удалось получить ссылку. Обнови страницу.'}
  finally{personBusy=false;$('linkActions').inert=false}
 }
@@ -81,9 +86,10 @@ function balanceLabel(a,due=a.due){
  if(due<0)return (a.partial||!a.items.length?'Аванс ':'Переплата ')+byn(-due);
  return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
 }
+const peopleScope=loadSwitcher('people',renderPeople);
 const peopleFilters=listFilters('people',renderPeople,{
  placeholder:'Имя или товар',
- fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField,loadField],
+ fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField],
  sort:[['name','По имени'],['due','Больше долг'],['credit','Больше аванс'],['count','Больше покупок']]
 });
 function matchesBalance(a,key){
@@ -96,9 +102,21 @@ function matchesBalance(a,key){
 }
 function renderPeople(){
  const rows=$('accountRows');rows.replaceChildren();
+ peopleScope.fill(loadChoices.filter(([key])=>key!=='all'&&key!=='current'));
  const filters=peopleFilters.read();
- const users=[...recipientNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>balanceFor(name))
-  .filter(a=>matchesBalance(a,filters.balance)&&matchesGroup(a.items,filters,a.name,personalName(a.name)));
+ // Contributions have no load id. Never subtract an account's lifetime
+ // payments from the subtotal of a single shipment.
+ const users=[];
+ for(const name of [...recipientNames].sort((a,b)=>a.localeCompare(b,'ru'))){
+  const account=balanceFor(name);
+  if(!matchesBalance(account,filters.balance))continue;
+  const period=recipientPeriod(account.items,loadFor,peopleScope.value);
+  const items=account.items.filter(o=>matchesScope(o,period.key));
+  if(!items.length&&peopleScope.value!=='current'&&peopleScope.value!=='all')continue;
+  if(!matchesGroup(items,filters,name,personalName(name)))continue;
+  const selected=items.length===account.items.length?account:balanceFor(name,items,[]);
+  users.push({...selected,account,period,due:account.due,paid:account.paid})
+ }
  if(filters.sort==='due')users.sort((a,b)=>b.due-a.due);
  if(filters.sort==='credit')users.sort((a,b)=>a.due-b.due);
  if(filters.sort==='count')users.sort((a,b)=>b.items.length-a.items.length);
@@ -118,11 +136,12 @@ function renderPeople(){
   profile.append(recipientAvatar(a.name),name);
   if(a.items.length){
    const list=el('button','account-orders','Покупки · '+a.items.length);
-   list.onclick=()=>showPersonOrders(a.name);profile.append(list)
+   list.onclick=()=>showPersonOrders(a.name,a.period.key);profile.append(list);
+   if(a.period.label)profile.append(el('small','account-period',a.period.label));
    if(a.charged<a.items.length)profile.append(el('small','','Вне долга · '+(a.items.length-a.charged)))
   }else profile.append(el('small','','Нет покупок'));
   row.append(profile);
-  for(const [title,amount,n] of [['Товары',a.goods,a.missingPrice],['Доставка',a.shipping,a.missingDelivery],['Внесено',a.paid,0]]){
+  for(const [title,amount,n] of [['Товары',a.goods,a.missingPrice],['Доставка',a.shipping,a.missingDelivery],['Внесено всего',a.paid,0]]){
    const cell=el('div','account-number');
    cell.append(el('small','account-caption',title),el('span','',n&&n===a.charged?'—':byn(amount)));
    if(n)cell.append(el('small','',title==='Товары'?'Без цены · '+n:'Без расчёта · '+n));
@@ -130,9 +149,9 @@ function renderPeople(){
    row.append(cell)
   }
   const balance=el('div','account-due');
-  balance.append(el('strong',a.due>0?'outstanding':'',balanceLabel(a)));
-  if(a.partial)balance.append(el('small','',a.review?'Проверить списания':'Предварительно'));
-  if(a.partial&&a.due===0)balance.classList.add('incomplete');
+  balance.append(el('small','account-caption','Общий баланс'),el('strong',a.due>0?'outstanding':'',balanceLabel(a.account)));
+  if(a.account.partial)balance.append(el('small','',a.account.review?'Проверить списания':'Предварительно'));
+  if(a.account.partial&&a.due===0)balance.classList.add('incomplete');
   const btn=el('button','link','Платежи');
   btn.setAttribute('aria-label','Платежи · '+a.name);
   btn.onclick=()=>openAccount('payment',a.name);
@@ -149,12 +168,13 @@ function renderPeople(){
   }
   row.append(balance,actions);rows.append(row)
  }
+ $('accountPeriod').textContent=peopleScope.value==='current'?'По текущей выборке':peopleScope.title;
  $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
  $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
- const missing=actual.filter(o=>billable(o)&&!whoKey(o)).length;
+ const missing=actual.filter(o=>billable(o)&&!whoKey(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
  const hint=$('accountHint');
  hint.textContent=[users.some(a=>a.missingDelivery)?'Предварительный баланс. Доставка учитывается только после взвешивания и расчёта тарифа.':
-  users.some(a=>a.partial)?'Предварительный расчёт. Учтены известные цены в BYN и рассчитанная доставка по всем грузам.':'',
+  users.some(a=>a.partial)?'Предварительный расчёт. Учтены известные цены в BYN и рассчитанная доставка.':'',
   missing?'Не учтены покупки без получателя · '+missing+'.':''].filter(Boolean).join(' ');
  hint.hidden=!hint.textContent;
  document.querySelector('.account-head').hidden=!users.length;

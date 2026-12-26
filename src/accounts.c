@@ -243,7 +243,7 @@ static json_t *value(json_t *obj,const char *key){json_t *v=property(obj,key);re
 // Build a strict allowlist on the server. No user-supplied recipient name or
 // order IDs ever participate in the lookup, including in an admin browser.
 static json_t *report_rows(json_t *state,const char *name,const char *display){
-    json_t *items=json_array(),*row;size_t i;json_int_t paid=0;
+    json_t *items=json_array(),*loads=json_object(),*row;size_t i;json_int_t paid=0;
     json_array_foreach(property(state,"payments"),i,row){
         if(!strcmp(str(row,"name"),name))paid+=json_integer_value(property(row,"amount"));
     }
@@ -263,10 +263,12 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
         }
         const char *status=str(property(state,"parcelStatuses"),key);
         json_t *pdd=property(property(state,"pdd"),id);
+        json_t *membership=property(property(state,"membership"),id);
+        char load_id[32];
+        snprintf(load_id,sizeof load_id,"%lld",(long long)json_integer_value(membership));
+        json_t *load=property(property(state,"loads"),load_id);
         if(str(pdd,"stage")&&!strcmp(str(pdd,"stage"),"refunded"))status="returned";
         if(!status){
-            char load_id[32];snprintf(load_id,sizeof load_id,"%lld",(long long)json_integer_value(property(property(state,"membership"),id)));
-            json_t *load=property(property(state,"loads"),load_id);
             if(str(load,"status")&&!strcmp(str(load,"status"),"delivered"))status="delivered";
             else if(property(property(state,"arrivals"),key))status="arrived";
             else status=str(pdd,"stage")&&*str(pdd,"stage")?str(pdd,"stage"):"transit";
@@ -280,10 +282,17 @@ static json_t *report_rows(json_t *state,const char *name,const char *display){
             "cny",json_array_get(row,7),"photo",json_array_get(row,10),"cost",price,
             "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId"));
         if(property(pdd,"market"))json_object_set(item,"market",property(pdd,"market"));
+        // Only the recipient's own loads. Never expose the waybill, tariff,
+        // other recipients or the contents of the complete load.
+        if(load){
+            json_object_set(item,"load",membership);
+            if(!property(loads,load_id))json_object_set_new(loads,load_id,json_pack("{s:O,s:O,s:O,s:O}",
+                "id",membership,"name",value(load,"name"),"status",value(load,"status"),"closed",value(load,"closed")));
+        }
         if(manual&&*str(manual,"product"))json_object_set(item,"product",property(manual,"product"));
         json_array_append_new(items,item);
     }
-    return json_pack("{s:s,s:I,s:o}","name",display,"paid",paid,"items",items);
+    return json_pack("{s:s,s:I,s:o,s:o}","name",display,"paid",paid,"items",items,"loads",loads);
 }
 int personal_report(sqlite3 *master,json_t *in,json_t **out){
     const char *token=str(in,"token");

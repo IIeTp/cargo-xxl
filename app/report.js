@@ -2,8 +2,66 @@
 // Keep this independent of the authenticated order list, including in the viewer.
 const recipientStatuses={waiting:'Ждёт отправки',transit:'В пути',signed:'Вручено в Китае',completed:'Сделка закрыта',
   delivered:'Доставлена',arrived:'Прибыла',returned:'Возврат',lost:'Утеряна',cancelled:'Отменена'};
-// The filtered sequence is also the viewer's navigation order. Never filter
-// the underlying balance or the full downloadable statement.
+// "Current" is per recipient. Closing the load ends this period even if
+// delivery is still pending. Never use another person's most recent load.
+function recipientPeriod(items,loadOf,choice){
+ if(choice!=='current')return {key:choice};
+ let last=null;
+ const open=new Map();
+ for(const item of items){
+  const load=loadOf(item);
+  if(!load)continue;
+  if(load.status==='open')open.set(load.id,load);
+  else if(!last||load.closed>last.closed||load.closed===last.closed&&load.id>last.id)last=load
+ }
+ if(open.size)return {key:'open',label:open.size===1?open.values().next().value.name:'Открытые грузы · '+open.size};
+ if(last)return {key:String(last.id),label:'Последний приход · '+last.name,last:true};
+ return {key:'all',label:items.length?'Без груза':''}
+}
+function linkWithLoad(token,scope){
+ // Keep the entire private link in the fragment, including the initial view.
+ return personalPrefix+token+(scope==='current'?'':'?load='+encodeURIComponent(scope))
+}
+function loadSwitcher(prefix,onChange){
+ const root=$(prefix+'Scope'),field=el('div','order-field'),select=el('select');
+ root.className='load-switch list-filters';
+ root.setAttribute('role','group');root.setAttribute('aria-label','Показать покупки');
+ select.id=prefix+'Load';select.setAttribute('aria-label','Выбрать груз');
+ field.append($('loadFilter').previousElementSibling.cloneNode(true),select);
+ const tabs=[['current','Актуальные'],['all','Все грузы']].map(([key,title])=>{
+  const b=el('button','scope-tab',title);b.type='button';b.dataset.scope=key;
+  b.onclick=()=>choose(key);
+  return b
+ });
+ root.replaceChildren(...tabs,field);
+ const paint=connectFilters(root);
+ function sync(){
+  paint();
+  const value=select.value,custom=value!=='current'&&value!=='all';
+  for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.scope===value));
+  const button=field.querySelector('button');
+  if(button){
+   button.toggleAttribute('data-active',custom);
+   const label=select.options[select.selectedIndex]?.textContent;
+   button.replaceChildren(el('span','wide-scope',custom?label:'Выбрать груз'),el('span','short-scope','Груз'))
+  }
+ }
+ function choose(key){
+  if(key===select.value)return;
+  for(const opt of select.options)if(opt.value===key)opt.selected=true;
+  select.onchange()
+ }
+ select.onchange=()=>{sync();onChange(select.value)};
+ function fill(options,key=select.value||'current'){
+  const choices=[['current','Актуальные'],['all','Все грузы'],...options];
+  if(!choices.some(([value])=>value===key))key='current';
+  select.replaceChildren(...choices.map(([value,title])=>optionFor(value,title,key)));
+  root.hidden=false;sync()
+ }
+ return {fill,choose,get value(){return select.value},get title(){return select.options[select.selectedIndex]?.textContent}}
+}
+// The filtered sequence is also the viewer's navigation order. Searching
+// inside a load never changes its totals or the account-wide balance.
 function reportGallery(host,list,cards,kind){
  host.replaceChildren();host.hidden=!cards.length;
  const filters=listFilters(host.id.replace(/Filters$/,''),draw,{
@@ -33,35 +91,93 @@ function reportGallery(host,list,cards,kind){
   gallery.clear();gallery.set(visible)
  }
  draw();
- return gallery
+ return {clear:gallery.clear,show(items){cards=items;draw()}}
 }
 let purchaseGallery;
-function renderPurchases(result){
+function reportTotals(items){
+ let goods=0,shipping=0,priced=0,rated=0,count=0;
+ for(const item of items){
+  if(!item.charged)continue;
+  count++;
+  if(item.cost!==null){goods+=item.cost;priced++}
+  if(item.shipping!==null){shipping+=item.shipping;rated++}
+ }
+ return {goods:count&&!priced?null:goods,shipping:count&&!rated?null:shipping,
+  total:goods+shipping,partial:priced<count||rated<count,missing:priced<count,unweighed:rated<count}
+}
+function reportBalance(panel,period,items,all,paid){
+ const expanded=panel.querySelector('details')?.open;
+ const totals=el('div','account-totals'),part=reportTotals(items);
+ const title=el('div','scope-caption',period);
+ title.id='myPeriod';title.setAttribute('aria-live','polite');
+ const amount=(label,n)=>{
+  const block=el('div');block.append(el('small','',label),el('strong','',byn(n)));return block
+ };
+ totals.append(amount('Товары',part.goods),amount('Доставка',part.shipping),
+  amount(part.partial?'Учтено':'Итого',part.goods===null&&part.shipping===null?null:part.total));
+ panel.replaceChildren(title,totals);
+ if(part.partial)panel.append(el('p','dim',['Предварительный баланс.',part.missing?'Часть цен уточняется.':'',
+  part.unweighed?'Доставка учитывается после взвешивания и расчёта тарифа.':''].filter(Boolean).join(' ')));
+ const due=all.total-paid,details=el('details','report-account'),summary=el('summary');
+ const balance=amount(due<0?'Аванс':'К доплате',Math.abs(due));
+ balance.className=due>0?'outstanding':'';
+ summary.append(el('span','','За всё время'),balance);
+ const values=el('div','report-payments');
+ values.append(amount('Начислено',all.total),amount('Внесено',paid));
+ details.append(summary,values);
+ if(all.partial)details.append(el('p','dim','Общий баланс предварительный. В нём учтены только известные суммы.'));
+ details.open=!!expanded;
+ panel.append(details)
+}
+function reportOptions(cards,loads,initial){
+ const options=[];
+ if(cards.some(o=>!o.load))options.push(['free','Без груза']);
+ const extra={open:'Открытые грузы',closed:'Закрытые грузы',delivered:'Доставленные грузы'};
+ const state=initial.startsWith('parcel:')&&initial.slice(7);
+ if(Object.hasOwn(extra,initial))options.push([initial,extra[initial]]);
+ if(state&&Object.hasOwn(recipientStatuses,state))options.push([initial,'Посылка · '+recipientStatuses[state]]);
+ const stages={open:'Собирается',closed:'Закрыт',delivered:'Доставлен'};
+ const ordered=Object.values(loads).sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||b.id-a.id);
+ for(const l of ordered)options.push([String(l.id),l.name+' · '+stages[l.status]]);
+ // A load may have been emptied since the link was copied. Show an empty
+ // selection instead of silently switching a specific link to another load.
+ if((/^[1-9]\d{0,15}$/.test(initial)||initial==='free')&&!options.some(([k])=>k===initial))
+  options.push([initial,initial==='free'?'Без груза':'Выбранный груз']);
+ return options
+}
+function reportMatches(item,key){
+ if(key==='all')return true;
+ if(key==='free')return !item.load;
+ if(key.startsWith('parcel:')){
+  const state=['signed','completed'].includes(item.status)?'transit':item.status;
+  return state===key.slice(7)
+ }
+ return item.load&&(String(item.load.id)===key||item.load.status===key)
+}
+function renderPurchases(result,initial='current',linkChanged=()=>{}){
  purchaseGallery?.clear();
- const panel=$('myBalance'),list=$('myItems');
- panel.replaceChildren();list.replaceChildren();
+ const panel=$('myBalance'),list=$('myItems'),filters=$('myFilters');
+ panel.replaceChildren();list.replaceChildren(el('h2'));
  $('myName').textContent=result.name+' · Мои покупки';
- let goods=0,shipping=0,priced=0,rated=0,billableItems=0;
- list.append(el('h2','','Покупки · '+result.items.length));
- const cards=result.items.map(recipientItem);
- for(const item of cards){
-  if(item.charged){
-   billableItems++;
-   if(item.cost!==null){goods+=item.cost;priced++}
-   if(item.shipping!==null){shipping+=item.shipping;rated++}
-  }
+ const loads=result.loads||{};
+ const cards=result.items.map(o=>recipientItem({...o,load:loads[o.load]}));
+ const totals=reportTotals(cards),picker=loadSwitcher('my',show);
+ picker.fill(reportOptions(cards,loads,initial),initial);
+ const empty=el('p','dim');
+ list.append(empty);
+ purchaseGallery=null;
+ function show(key){
+  const period=recipientPeriod(cards,o=>o.load,key);
+  const items=cards.filter(o=>reportMatches(o,period.key));
+  reportBalance(panel,period.label||picker.title,items,totals,result.paid);
+  if(purchaseGallery)purchaseGallery.show(items);
+  else purchaseGallery=reportGallery(filters,list,items,'my-item');
+  filters.hidden=!items.length;
+  empty.hidden=!!items.length;
+  empty.textContent=items.length?'':cards.length?'В этом грузе нет ваших покупок. Выберите другой груз или откройте «Все грузы».':'Покупки появятся здесь после назначения.';
+  linkChanged(key)
  }
- purchaseGallery=reportGallery($('myFilters'),list,cards,'my-item');
- const due=goods+shipping-result.paid,totals=el('div','account-totals');
- for(const [label,n] of [['Товары',billableItems&&!priced?null:goods],['Доставка',billableItems&&!rated?null:shipping],['Внесено',result.paid],[due<0?'Аванс':'К доплате',Math.abs(due)]]){
-  const block=el('div');block.append(el('small','',label),el('strong',label==='К доплате'?'outstanding':'',byn(n)));totals.append(block)
- }
- panel.append(totals);
- if(priced<billableItems||rated<billableItems){
-  const note=rated<billableItems?'Доставка учитывается только после взвешивания и расчёта тарифа.':'';
-  panel.append(el('p','dim',['Предварительный баланс.',priced<billableItems?'Часть цен ещё уточняется.':'',note].filter(Boolean).join(' ')))
- }
- if(!result.items.length)list.append(el('p','dim','Покупки появятся здесь после назначения.'));
+ show(picker.value);
  list.hidden=panel.hidden=false
 }
 function recipientItem(item){

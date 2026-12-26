@@ -63,7 +63,7 @@ function refreshLoadFilter(){
 }
 $('loadFilter').onchange=()=>{scope=$('loadFilter').value;orderStatus='allOrders';update()};
 function viewOrders(key){
- scope=key;refreshLoadFilter();showPersonOrders('',true)
+ showPersonOrders('',key)
 }
 let listOrigin=null;
 function showLoads(id=0,source=null){

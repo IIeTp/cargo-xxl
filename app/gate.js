@@ -94,13 +94,15 @@ const grams=v=>Number(v).toLocaleString('ru-RU')+' г';
 const recipientWeight=weight=>weight?'Фактический вес · '+grams(weight):'Ещё не взвешено';
 const measuredCharge=(weight,charge)=>weight>0?charge??null:null;
 const recipientDelivery=charge=>charge===null?'Доставка уточняется':'Доставка '+byn(charge);
-async function myPage(token){
+async function myPage(fragment){
  gate('myPurchases');
+ const [token,params]=fragment.split('?');
+ const initial=new URLSearchParams(params).get('load')||'current';
  const panel=$('myBalance'),list=$('myItems');
  $('myName').textContent='Загружаю покупки…';list.hidden=panel.hidden=true;
  try{
   const result=await sendJSON('report',{token});
-  renderPurchases(result)
+  renderPurchases(result,initial,key=>history.replaceState(history.state,'',linkWithLoad(token,key)))
  }catch(err){$('myName').textContent=err.message==='404'?'Ссылка недействительна или заменена.':'Не удалось загрузить покупки. Обнови страницу.'}
 }
 const connectFilters=setupOrderFilters();

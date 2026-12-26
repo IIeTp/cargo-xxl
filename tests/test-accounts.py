@@ -149,6 +149,7 @@ with tempfile.TemporaryDirectory() as work:
         assert admin.send('state')['profiles']['Alias']=='Маша'
         assert link==admin.send('link',{'name':'Alias'})['token']
         data=anon.send('report',dict(token=link,name='Unknown'))
+        assert data['loads']=={} and 'load' not in data['items'][0]
         assert data['paid']==230 and data['name']=='Маша' and len(data['items'])==1 and data['items'][0]['cost']==320
         assert data['items'][0]['goodsId']=='873' and 'skuId' not in data['items'][0]
         assert other['goodsId'] not in json.dumps(data)
@@ -159,6 +160,8 @@ with tempfile.TemporaryDirectory() as work:
         admin.send('state',dict(version=admin.send('state')['version'],changes={first:dict(who='Alias',cost=320,currency='BYN')},
             shipment=dict(id=1,gross=50000,tare=5000,charge=50000)),verb='PUT')
         data=anon.send('report',dict(token=link))
+        assert data['items'][0]['load']==1
+        assert data['loads']=={'1':dict(id=1,name='Freight',status='open',closed=None)}
         assert len(data['items'])==1 and data['items'][0]['grams'] is None and data['items'][0]['delivery'] is None
         assert 'estimatedGrams' not in data['items'][0]
         assert admin.send('state')['estimatedGrams'][first]==22500
