@@ -69,12 +69,15 @@ async function peopleLayout(page,image){
  await page.goto(origin+'/live.html?screen=people&long');
  await page.locator('.account-display').first().waitFor();
  await page.evaluate(()=>document.fonts.ready);
- for(const width of [320,390,861,1024,1440]){
+ for(const width of [320,366,390,861,1023,1024,1301,1440]){
   await page.setViewportSize({width,height:width>600?900:844});
   const first=page.locator('.account-row').first();
   assert.match(await first.locator('.account-due strong').innerText(),/\d{5},\d{2} BYN/);
   assert.ok(await first.evaluate(row=>[row,...row.querySelectorAll('.account-name,.account-number,.account-due')].every(e=>e.scrollWidth<=e.clientWidth+1)),'Directory overflow at '+width);
-  assert.ok(await first.locator('.account-due strong').evaluate(s=>s.clientHeight<=Math.ceil(parseFloat(getComputedStyle(s).lineHeight))),'Split balance at '+width);
+  assert.ok(await first.locator('.account-number span,.account-due strong').evaluateAll(values=>values.every(el=>{
+   const text=document.createRange();text.selectNodeContents(el);
+   return text.getClientRects().length===1&&el.scrollWidth<=el.clientWidth+1
+  })),'Split amount at '+width);
   if(width===320||width===861)await image('people-long-'+width)
  }
 }
