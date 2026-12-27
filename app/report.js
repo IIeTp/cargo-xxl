@@ -86,16 +86,13 @@ function reportGallery(host,list,cards,kind){
    return filterText(query,item.title,item.variant)
   });
   sortByAmount(visible,sort,item=>item.total??item.cost);
-  const heading=list.querySelector('h2');
-  if(heading){
-   heading.textContent='Покупки · '+visible.length+(visible.length===cards.length?'':' из '+cards.length);
-   heading.setAttribute('aria-live','polite')
-  }
   if(kind==='my-item'){
    // Keep the search and its reset reachable when a filter leaves just one result.
    host.hidden=!cards.length||(cards.length===1&&!query&&!filtered&&sort==='default');
    list.classList.toggle('one-purchase',cards.length===1);
-   if(heading)heading.hidden=cards.length<2
+   const count=$('myCount');
+   count.hidden=cards.length<=1&&visible.length===cards.length;
+   count.textContent=visible.length+(visible.length===cards.length?'':' из '+cards.length)
   }
   empty.hidden=!!visible.length;
   gallery.clear();gallery.set(visible)
@@ -128,11 +125,10 @@ function reportBalance(panel,period,items,all,paid){
  const needsWeight=items.some(item=>item.charged&&!item.grams);
  totals.append(amount('Товары',part.goods,'Уточняются'),amount('Доставка',part.shipping,needsWeight?'После взвешивания':'Тариф уточняется'));
  const line=el('div','selection-total');
- const sum=part.goods===null&&part.shipping===null?null:part.total;
  line.append(title);
  // A missing component is not a zero. Avoid repeating a single known amount as a total.
  if(part.goods!==null&&part.shipping!==null&&items.length)
-  line.append(el('strong','',(part.partial?'Учтено · ':'')+byn(sum)));
+  line.append(el('strong','',(part.partial?'Учтено · ':'')+byn(part.total)));
  panel.replaceChildren(line,totals);
  totals.hidden=!items.length;
  const notes=[];
@@ -181,7 +177,7 @@ function reportMatches(item,key){
 function renderPurchases(result,initial='current',linkChanged=()=>{}){
  purchaseGallery?.clear();
  const panel=$('myBalance'),list=$('myItems'),filters=$('myFilters');
- panel.replaceChildren();list.replaceChildren(el('h2'));
+ panel.replaceChildren();list.replaceChildren();
  $('myName').textContent='Мои покупки';
  $('myRecipient').textContent=result.name;
  $('myRecipient').parentElement.hidden=!result.name;
@@ -197,8 +193,7 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
   const period=recipientPeriod(cards,o=>o.load,key);
   const items=cards.filter(o=>reportMatches(o,period.key));
   reportBalance(panel,period.label||picker.title,items,totals,result.paid);
-  // The virtual gallery measures the heading as its scroll origin. A
-  // hidden empty-state node cannot be that anchor.
+  // An empty-state node must not become the virtual gallery's scroll origin.
   empty.remove();
   if(purchaseGallery)purchaseGallery.show(items);
   else purchaseGallery=reportGallery(filters,list,items,'my-item');
