@@ -138,9 +138,12 @@ function reportBalance(panel,period,items,all,paid){
  const due=all.total-paid,details=el('details','report-account'),summary=el('summary');
  const heading=el('span','debt-label',due<0?'Аванс':due>0?'К доплате':all.partial?'Учтено':'Всё оплачено');
  const balance=el('strong',due>0?'outstanding':'',byn(Math.abs(due)));
- if(balance.textContent.length>11)balance.classList.add('large-sum');
- heading.append(el('small','',all.partial?'За всё время · предварительно':'За всё время'));
- summary.append(heading,balance);
+ const value=el('span','balance-value');
+ if(balance.textContent.length>11)value.classList.add('large-sum');
+ value.append(balance);
+ if(all.partial)value.append(el('small','','Предварительно'));
+ heading.append(el('small','','За всё время'));
+ summary.append(heading,value);
  const values=el('div','report-payments');
  values.append(amount('Начислено',all.total),amount('Внесено',paid));
  details.append(summary,values);

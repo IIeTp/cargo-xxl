@@ -203,6 +203,10 @@ async function run(engine,out){
   await cards.first().waitFor();
   await page.locator('#myBalance summary').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'long public name and amount');
+  assert.ok(await page.locator('#myBalance strong').evaluateAll(amounts=>amounts.every(el=>{
+   const r=document.createRange();r.selectNodeContents(el);
+   return r.getClientRects().length===1 && el.scrollWidth<=el.clientWidth+1
+  })),'long BYN amounts in the expanded balance stay on a single line');
   await image('recipient-long');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'design gallery, original, new recipient, virtual list')

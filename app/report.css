@@ -22,26 +22,29 @@
 #myBalance{container:balance / inline-size}
 #myBalance .report-account{border-right:0;border-bottom:1px solid var(--summary-line)}
 #myBalance .report-account summary{gap:10px}
-#myBalance .report-account summary strong{flex:none;max-width:100%}
+#myBalance .balance-value{flex:none;max-width:100%;margin-left:auto;text-align:right}
+#myBalance .balance-value strong{display:block}
+#myBalance .balance-value small{display:block;color:var(--accent-strong);font-size:var(--summary-note);font-weight:490}
 #myBalance .report-account summary strong:not(.outstanding){color:var(--ok)}
 #myBalance .selection-total{padding-block:14px 10px;align-items:baseline;gap:4px 12px}
 #myPeriod{color:var(--ink);font-weight:620;overflow-wrap:anywhere}
 #myBalance .selection-total strong{font-weight:640}
-#myBalance .account-totals{grid-template-columns:minmax(0,1fr);gap:6px;padding-bottom:15px}
-#myBalance .account-totals>div{
+#myBalance :is(.account-totals,.report-payments){grid-template-columns:minmax(0,1fr);gap:6px;padding-bottom:15px}
+#myBalance :is(.account-totals,.report-payments)>div{
  display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;line-height:1.35
 }
-#myBalance .account-totals small{font-weight:460;color:var(--muted)}
-#myBalance .account-totals strong{font-weight:590;min-width:0}
+#myBalance :is(.account-totals,.report-payments) small{font-weight:460;color:var(--muted)}
+#myBalance :is(.account-totals,.report-payments) strong{font-weight:590;min-width:0}
 #myBalance .awaiting{font-weight:510;color:var(--warning);text-align:right}
 #myBalance .dim{color:var(--warning);text-wrap:pretty}
-#myBalance .report-payments{padding-top:2px}
+#myBalance .report-payments{padding-top:12px;border-top:1px solid var(--summary-line)}
 #myItems>p{padding-block:16px;line-height:1.5}
-@container balance (width < 380px){
+@container balance (width < 460px){
  #myBalance .report-account summary:has(.large-sum){
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px
  }
- #myBalance summary .large-sum{grid-area:2/1;text-align:left;margin:0}
+ #myBalance summary .large-sum{grid-area:2/1;margin:0;text-align:left}
+ #myBalance .large-sum strong{text-align:left}
  #myBalance summary:has(.large-sum)::after{grid-area:1/2/3/3}
 }
 @media(min-width:900px){
@@ -51,7 +54,7 @@
  }
  #myPurchases[data-size=single]{grid-template-columns: minmax(354px,42%) minmax(0,1fr)}
  #myBalance .selection-total{padding-block:18px 14px}
- #myBalance .account-totals{gap:10px;padding-bottom:18px}
+ #myBalance :is(.account-totals,.report-payments){gap:10px;padding-bottom:18px}
  #myBalance .report-account summary{min-height:84px}
 }
 @media(max-width:899px){
