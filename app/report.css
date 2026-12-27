@@ -1,7 +1,79 @@
-/* A single load switcher serves the admin list and both versions of a personal page. */
-.report-heading{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+/* One public report for the personal link and the administrator's preview. */
+#gate:has(#myPurchases:not([hidden])){padding-block:32px calc(32px + env(safe-area-inset-bottom))}
+#myPurchases{
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:start;
+ gap:var(--space);width:100%;margin-inline:auto;min-width:0;align-self:start
+}
+#myPurchases[data-size=single]{max-width:880px}
+#myPurchases[data-size=pair]{max-width:1032px}
+.report-heading{
+ grid-column:1/-1;display:flex;align-items:center;gap:16px;
+ padding-bottom:18px;border-bottom:1px solid var(--line)
+}
 :is(#gate,#reportDialog) #myPurchases .report-heading .brand{margin:0;padding-right:18px;border-right:1px solid var(--border)}
-.report-heading h1{margin:0;min-width:0;font-size:30px;font-weight:690;line-height:1.2;letter-spacing:-.025em}
+.report-heading h1{margin:0;min-width:0;font-size:28px;font-weight:690;line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+.report-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+#myCount{padding:3px 9px;border-radius:var(--radius-sm);font-size:15px;line-height:1.25;font-weight:600;background:var(--tint);color:var(--accent-strong)}
+.report-person{display:flex;align-items:center;gap:8px;max-width:45%;margin-left:auto;font-size:17px;font-weight:570;overflow-wrap:anywhere}
+.report-person svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;flex:none}
+.report-overview,.report-catalog{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.report-catalog{container:report-catalog / inline-size}
+#myScope,#myFilters,#myItems{margin-block:0}
+#myBalance{container:balance / inline-size}
+#myBalance .report-account{border-right:0;border-bottom:1px solid var(--summary-line)}
+#myBalance .report-account summary{gap:10px}
+#myBalance .balance-value{flex:none;max-width:100%;margin-left:auto;text-align:right}
+#myBalance .balance-value strong{display:block}
+#myBalance .balance-value small{display:block;color:var(--accent-strong);font-size:var(--summary-note);font-weight:490}
+#myBalance .report-account summary strong:not(.outstanding){color:var(--ok)}
+#myBalance .selection-total{padding-block:14px 10px;align-items:baseline;gap:4px 12px}
+#myPeriod{color:var(--ink);font-weight:620;overflow-wrap:anywhere}
+#myBalance .selection-total strong{font-weight:640}
+#myBalance :is(.account-totals,.report-payments){grid-template-columns:minmax(0,1fr);gap:6px;padding-bottom:15px}
+#myBalance :is(.account-totals,.report-payments)>div{
+ display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;line-height:1.35
+}
+#myBalance :is(.account-totals,.report-payments) small{font-weight:460;color:var(--muted)}
+#myBalance :is(.account-totals,.report-payments) strong{font-weight:590;min-width:0}
+#myBalance .awaiting{font-weight:510;color:var(--warning);text-align:right}
+#myBalance .dim{color:var(--warning);text-wrap:pretty}
+#myBalance .report-payments{padding-top:12px;border-top:1px solid var(--summary-line)}
+#myItems>p{padding-block:16px;line-height:1.5}
+@container balance (width < 460px){
+ #myBalance .report-account summary:has(.large-sum){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px
+ }
+ #myBalance summary .large-sum{grid-area:2/1;margin:0;text-align:left}
+ #myBalance .large-sum strong{text-align:left}
+ #myBalance summary:has(.large-sum)::after{grid-area:1/2/3/3}
+}
+@media(min-width:900px){
+ #myPurchases{
+  grid-template-columns:clamp(354px,29%,392px) minmax(0,1fr);
+  column-gap:clamp(20px,2.1vw,36px);row-gap:24px
+ }
+ #myPurchases[data-size=single]{grid-template-columns: minmax(354px,42%) minmax(0,1fr)}
+ #myBalance .selection-total{padding-block:18px 14px}
+ #myBalance :is(.account-totals,.report-payments){gap:10px;padding-bottom:18px}
+ #myBalance .report-account summary{min-height:84px}
+}
+@media(max-width:899px){
+ #myPurchases[data-size=single]{max-width:584px}
+ #myPurchases{gap:14px}
+ .report-overview,.report-catalog{gap:12px}
+}
+@media(max-width:760px){
+ .report-heading{padding-bottom:0;border-bottom:none;gap:10px}
+ :is(#gate,#reportDialog) #myPurchases .report-heading .brand{font-size:0;gap:0;padding:0;border:0}
+ .report-heading .brand svg{width:32px;height:32px}
+ .report-person{gap:6px;font-size:16px;max-width:40%}
+ .report-person svg{width:18px;height:18px}
+}
+@media(max-width:370px){
+ .report-person svg{display:none}
+}
+
+/* A shared load switcher for the admin list and both versions of a personal page. */
 .load-switch{display:flex;align-items:center;gap:6px;min-width:0;margin-bottom:16px}
 .load-switch .scope-tab{padding:0 17px;border:none;background:none;min-height:44px;color:var(--muted);font-size:15px;white-space:nowrap}
 .load-switch .scope-tab[aria-pressed=true]{color:var(--surface);background:var(--accent)}
@@ -10,24 +82,6 @@
 .load-switch .short-scope{display:none}
 .load-switch .wide-scope{display:block;overflow:hidden;text-overflow:ellipsis}
 .account-period,#accountPeriod{overflow-wrap:anywhere}
-#myBalance{display:grid;grid-template-columns:minmax(0,1fr);margin:0 0 16px}
-#myBalance .report-account summary strong:not(.outstanding){color:var(--ok)}
-#myBalance .selection-total{padding-bottom:10px}
-#myBalance .account-totals{gap:6px 12px}
-#myBalance .account-totals small{font-weight:460;line-height:1.3}
-#myBalance .account-totals strong{font-weight:590;line-height:1.35}
-@media(min-width:861px){
- #myBalance{grid-template-columns:minmax(280px,1.1fr) minmax(170px,1fr) minmax(236px,1fr)}
- #myBalance .selection-total{flex-direction:column;justify-content:center;align-items:start;gap:1px;padding-block:13px}
- #myBalance .account-totals{align-self:center;padding-block:0;border-left:1px solid var(--line)}
- #myBalance .account-totals>div:last-child{text-align:left}
- #myBalance>p.dim{grid-column:2/-1}
-}
-@media(max-width:760px){
- .report-heading{margin-bottom:14px;gap:10px}
- :is(#gate,#reportDialog) #myPurchases .report-heading .brand{font-size:0;gap:0;padding:0;border:0}
- .report-heading .brand svg{width:32px;height:32px}
-}
 @container list-filters (width < 560px){
  .load-switch .scope-tab{flex:auto;min-width:0;padding-inline:5px;font-size:15px}
  .load-switch .order-field{width:105px;margin-left:auto}
@@ -73,6 +127,36 @@
 .recipient-weight{margin-top:8px;font-size:var(--card-body)}
 .recipient-charge{margin-top:auto;padding:10px 0;border-top:1px solid var(--line)}
 .recipient-note{color:var(--warning)}
+/* A single purchase owns the row. Preserve the regular grid for filtered results. */
+.recipient-more{display:none}
+#myItems.one-purchase{grid-template-columns:minmax(0,1fr);margin-inline:0}
+.one-purchase .recipient-card{border:1px solid var(--line);box-shadow:none}
+.one-purchase .parcel-card>.photo{aspect-ratio:1;background:var(--surface);max-height:448px}
+.one-purchase .parcel-card>.photo>img{object-fit:contain}
+.one-purchase .photo:has(.image-missing){max-height:160px;background:var(--soft)}
+.one-purchase .card-content{display:flex;flex-direction:column;align-items:stretch;padding:16px;flex:auto}
+.one-purchase .cardcost{order:-1}
+.one-purchase .cardcost strong:not(.unknown){font-size:23px}
+.one-purchase .cardcost .goods-yuan{font-size:16px}
+.one-purchase .gallery-name{display:block;margin:8px 0 0}
+.one-purchase .card-name{display:block;font-size:21px;height:auto;line-height:1.26;font-weight:625}
+.one-purchase .caption-text,.one-purchase .card-meta{display:block;white-space:normal;overflow-wrap:anywhere}
+.one-purchase .card-meta{font-size:16px;line-height:1.4;margin-top:3px}
+.one-purchase .recipient-weight,.one-purchase .recipient-note{min-height:0;margin-top:8px}
+.one-purchase .recipient-more{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--accent);font-size:16px;font-weight:590
+}
+.one-purchase .recipient-more::after{content:'';margin-right:4px;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+@container report-catalog (width >= 560px){
+ .one-purchase .recipient-card{flex-direction:row;align-items:center}
+ .one-purchase .parcel-card>.photo{width:46%;min-height:240px;border-radius:var(--corners) 0 0 var(--corners)}
+ .one-purchase .card-content{flex:1;padding:20px}
+}
+@media(min-width:601px){
+ .one-purchase .recipient-card:enabled:hover{border-color:var(--border-hover)}
+}
+
 #reportItem,#reportMagnified{padding:0;border:0;overflow:auto;overscroll-behavior:contain}
 #reportItem{
  width:min(840px,94vw);max-height:calc(100dvh - 26px);font-weight:450;font-variant-numeric:proportional-nums;scrollbar-width:none
@@ -129,17 +213,13 @@
 .recipient-weight:has(.weight-prefix)::before{content:"Вес · ";white-space:pre}
 @media(max-width:600px){
  #gate:has(#myPurchases:not([hidden])){padding:16px var(--gutter) calc(16px + env(safe-area-inset-bottom))}
- #gate #myPurchases .brand{margin-bottom:20px;font-size:18px}
  #myName{font-size:24px}
- #myScope,#peopleScope{margin-bottom:12px}
- #myBalance{margin-bottom:14px}
- #myItems h2{margin-block:0 3px}
- #myItems h2{font-size:20px}
+ #peopleScope{margin-bottom:12px}
  #reportDialog,#personal{
   width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px var(--gutter);
   border-radius:0;border:0;background:var(--paper);scrollbar-width:none
  }
- #myItems>h2,#myItems>p{margin-inline:var(--gutter)}
+ #myItems>p{margin-inline:var(--gutter)}
  #reportItem{width:100%;height:100dvh;max-width:none;max-height:none;position:fixed;inset:0;margin:0;border-radius:0}
  #reportItem[open]{display:block}
  .report-nav{

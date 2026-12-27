@@ -176,6 +176,38 @@ async function run(engine,out){
   assert.equal(await cards.count(),2);
   assert.equal(await page.locator('#myPeriod').innerText(),'Последний приход · Декабрь · 01');
   await image('last-load');
+  await page.goto(origin+'/recipient.html?single');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(),1);
+  assert.ok(await page.locator('#myFilters').isHidden());
+  assert.match(await page.locator('#myBalance').innerText(),/После взвешивания/);
+  assert.equal(await page.locator('#myBalance .selection-total strong').count(),0);
+  for(const width of [1440,1024,900,768,601,600,390,320]){
+   await page.setViewportSize({width,height:width>600?900:844});
+   await page.evaluate(async()=>{await document.fonts.ready;await document.querySelector('#myItems img').decode()});
+   const card=await cards.first().boundingBox(),panel=await page.locator('#myBalance').boundingBox();
+   const holder=await page.locator('#myItems').boundingBox();
+   assert.ok(Math.abs(card.width-holder.width)<1,'single purchase fills the row at '+width);
+   assert.ok(width>=900?panel.x+panel.width<=card.x:panel.y+panel.height<=card.y,'report flow at '+width);
+   if(width===390)assert.ok(card.y<345,'first photo starts close to the balance');
+   assert.ok(await page.locator('#myBalance summary strong').evaluate(n=>{
+    const r=document.createRange();r.selectNodeContents(n);return r.getClientRects().length===1
+   }),'balance must stay on one line at '+width);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'single purchase overflow at '+width);
+   if(width===390||width===1440)await image('single-'+width)
+  }
+  await cards.first().press('Enter');await page.locator('#reportItem').waitFor();
+  assert.equal(await page.locator('#reportWeight').innerText(),'Нет данных');
+  await page.goBack();await page.locator('#reportItem').waitFor({state:'hidden'});
+  await page.goto(origin+'/recipient.html?long');
+  await cards.first().waitFor();
+  await page.locator('#myBalance summary').click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'long public name and amount');
+  assert.ok(await page.locator('#myBalance strong').evaluateAll(amounts=>amounts.every(el=>{
+   const r=document.createRange();r.selectNodeContents(el);
+   return r.getClientRects().length===1 && el.scrollWidth<=el.clientWidth+1
+  })),'long BYN amounts in the expanded balance stay on a single line');
+  await image('recipient-long');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine.name(),'design gallery, original, new recipient, virtual list')
  }finally{await browser.close()}

@@ -109,7 +109,9 @@ async function checkRecipient(browser,engine){
   await p.locator('#myToggle').tap();await p.locator('#myWeightButton').tap();
   await p.locator('#orderOptions [data-value="unknown"]').tap();
   assert.equal(await cards.count(),1);
-  assert.equal(await p.locator('#myItems h2').innerText(),'Покупки · 1 из 3');
+  assert.equal(await p.locator('#myCount').innerText(),'1 из 3');
+  assert.ok(await p.locator('#myFilters').isVisible());
+  assert.ok(!await p.locator('#myItems').evaluate(n=>n.classList.contains('one-purchase')));
   assert.match(await p.locator('#myBalance').innerText(),/13,00 BYN/);
   await cards.first().tap();await dialog.waitFor();
   assert.equal(await p.locator('#reportTitle').innerText(),'Чашки');
@@ -117,6 +119,7 @@ async function checkRecipient(browser,engine){
   await p.locator('#leaveReportItem').tap();await dialog.waitFor({state:'hidden'});
   await p.locator('#myResetFilters').tap();
   assert.equal(await cards.count(),3);
+  assert.equal(await p.locator('#myCount').innerText(),'3');
   assert.deepEqual(requests,['/api/report']);
   // Direct links carry the selection only in the fragment. Closing the
   // newest load falls back by close time, even if an older load has a higher id.

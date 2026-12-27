@@ -12,14 +12,25 @@
   <button class="main wide" id="loginSubmit">Войти</button>
   <button type="button" class="wide link" id="changeLoginMode"></button>
  </form>
- <div id="myPurchases" hidden>
+ <div id="myPurchases" role="region" aria-labelledby="myName" hidden>
   <div class="report-heading"><div class="brand">{{brand.svg}}Cargo XXL</div>
-   <h1 id="myName">Мои покупки</h1>
+   <div class="report-title">
+    <h1 id="myName" aria-live="polite">Мои покупки</h1>
+    <span id="myCount" role="status" aria-label="Показано покупок" hidden></span>
+   </div>
+   <div class="report-person" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span id="myRecipient"></span>
+   </div>
   </div>
-  <div id="myScope" hidden></div>
-  <div id="myBalance" class="box"></div>
-  <div id="myFilters"></div>
+  <div class="report-overview">
+   <div id="myScope" hidden></div>
+   <div id="myBalance" class="box"></div>
+  </div>
+  <div class="report-catalog">
+   <div id="myFilters"></div>
    <div id="myItems" class="parcel-grid product-gallery"></div>
+  </div>
  </div>
 </section>
 <dialog id="settingsDialog" aria-labelledby="accountHeading">
