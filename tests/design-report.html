@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:">
+<title>Cargo XXL · Проверка дизайна</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1220px;padding:24px;color:#292724;background:#f8f6f2;font:16px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(23px,3vw,30px);margin:0;letter-spacing:-.03em}h2{font-size:19px;margin:18px 0 8px}
+p{margin:8px 0;color:#5e5751}a{color:#963f17}
+nav,.pick{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:16px}
+label{display:grid;gap:4px;font-size:14px}
+button,select{min-height:44px;background:white;border-radius:11px;border:1px solid #d6cfc6;font:550 15px system-ui;color:inherit;padding:8px 13px}
+button,select{cursor:pointer}button[aria-pressed=true]{background:#963f17;color:white}
+.scroll{overflow:auto;background:white;border:1px solid #e4ded6;border-radius:14px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:9px 14px;border-bottom:1px solid #eee9e4;font-size:14px}
+th{font-weight:620}tr:last-child td{border:0}tr.change{background:#ffefdd}
+img{display:block;max-width:none}img[hidden],.scroll[hidden]{display:none}
+#failure{color:#9d3429;white-space:pre-wrap;overflow-wrap:anywhere}
+summary{cursor:pointer;min-height:34px;padding-block:6px}li{overflow-wrap:anywhere;margin-bottom:6px}
+@media(max-width:600px){body{padding:14px}nav{gap:7px}select,button{padding-inline:8px}}
+</style>
+<h1>Cargo XXL · Проверка дизайна</h1>
+<p id="versions"></p>
+<p id="summary"></p><p id="failure"></p>
+<nav aria-label="Пример">
+ <label>Экран<select id="screen"></select></label>
+ <label>Ширина<select id="width"></select></label>
+ <label>Браузер<select id="browser"></select></label>
+ <button id="next" hidden>Следующее отличие</button>
+</nav>
+<div id="result" aria-live="polite"></div>
+<h2>Типографика</h2>
+<p>Шрифт · размер в пикселях · насыщенность · высота строки · интервал между буквами · начертание цифр</p>
+<div class="scroll"><table><thead><tr><th>Текст</th><th>Базовая версия</th><th>Проверяемая версия</th></tr></thead><tbody></tbody></table></div>
+<details><summary id="notes"></summary><ul id="findings"></ul></details>
+<div class="pick"><button id="base">Базовая версия</button><button id="pr">Проверяемая версия</button><span id="hint"></span></div>
+<div class="scroll" id="shot"><img alt="Снимок выбранного экрана в исходном размере"></div>
+<p><a href="audit.json">Все измерения</a> · <a href="impeccable.json">Отчёт Impeccable</a></p>
+<script>
+const {baseRef,revision,samples,pictures,issues}=/*RESULTS*/;
+const $=id=>document.getElementById(id);
+const roles={heading:'Заголовок',title:'Товар',variant:'Вариант',price:'Цена',field:'Поле',amount:'Сумма'};
+const findShot=row=>pictures.find(p=>p.id===[row.engine,row.width,row.key].join('-'));
+const changed=samples.filter(r=>r.typeChanged||findShot(r)?.changed||r.pr.overflow>r.base.overflow);
+$('versions').textContent='База · '+baseRef+'   →   Проверка · '+revision.slice(0,12);
+$('summary').textContent='Проверено '+samples.length+' сочетаний экрана, ширины и браузера. Изменились стили текста в '+samples.filter(r=>r.typeChanged).length+', снимки — в '+pictures.filter(p=>p.changed).length+' из '+pictures.length+'.';
+$('failure').textContent=issues.join('\n');
+function add(id,field,caption){
+ const values=new Map(samples.map(r=>[r[field],caption(r)]));
+ values.forEach((name,key)=>$(id).add(new Option(name,key)));
+ $(id).onchange=render
+}
+add('screen','key',r=>r.name);
+add('width','width',r=>r.width+' px');
+add('browser','engine',r=>r.engine==='chromium'?'Chromium':'Firefox');
+$('width').value='390';
+const fmt=t=>t?[t.family,t.size,t.weight,t.line,t.spacing,t.numbers].join(' · '):'—';
+function render(){
+ const row=samples.find(r=>r.key===$('screen').value&&r.width===Number($('width').value)&&r.engine===$('browser').value);
+ const body=document.querySelector('tbody'),list=$('findings'),shot=$('shot');
+ body.replaceChildren();list.replaceChildren();shot.hidden=true;
+ if(!row){$('result').textContent='Нет данных для этого сочетания.';return}
+ $('result').textContent=(row.pr.fontLoaded?'Adwaita UI загружен':'Шрифт не загружен')+' · Выход за границы — '+row.pr.overflow+' px';
+ for(const key of Object.keys(roles)){
+  const a=row.base.type[key],b=row.pr.type[key];
+  if(!a&&!b)continue;
+  const tr=body.insertRow();
+  if(fmt(a)!==fmt(b))tr.className='change';
+  for(const text of [roles[key],fmt(a),fmt(b)])tr.insertCell().textContent=text
+ }
+ const info=row.pr.compactText.map(s=>'Текст мельче 13 px · '+s);
+ if(row.accessibility)for(const v of row.accessibility)info.push(v.rule+' · '+v.impact+' · '+v.targets.join(', '));
+ else info.push('Проверки axe доступны в Chromium для 390 и 1440 px.');
+ for(const item of info){const li=document.createElement('li');li.textContent=item;list.append(li)}
+ $('notes').textContent='Замечания для ручной проверки · '+info.length;
+ const pic=findShot(row);
+ for(const id of ['base','pr'])$(id).hidden=!pic||!pic.changed;
+ if(!pic){$('hint').textContent='Снимки доступны в Chromium для 390 и 1440 px.';return}
+ $('hint').textContent=pic.changed?'Снимки различаются · 1∶1':'Снимки совпадают с учётом округления · 1∶1';
+ function present(view){
+  for(const id of ['base','pr'])$(id).setAttribute('aria-pressed',String(view===id));
+  shot.firstElementChild.src=pic.id+(view==='base'&&pic.changed?'-base':'')+'.png'
+ }
+ $('base').onclick=()=>present('base');$('pr').onclick=()=>present('pr');
+ shot.hidden=false;present('pr')
+}
+let position=0;
+$('next').hidden=!changed.length;
+$('next').onclick=()=>{
+ const row=changed[position++%changed.length];
+ $('screen').value=row.key;$('width').value=row.width;$('browser').value=row.engine;render()
+};
+if(samples.length)render()
+</script></html>

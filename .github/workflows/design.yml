@@ -1,0 +1,61 @@
+name: Design audit
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'С чем сравнить выбранную ветку (тег, ветка или SHA)'
+        type: string
+        default: 'v1.0.25'
+        required: true
+permissions:
+  contents: read
+jobs:
+  design:
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base_ref }}
+          path: design-base
+          persist-credentials: false
+      - name: Build both versions with offline examples
+        id: examples
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates curl clang-19 lld-19 make python3 nodejs npm
+          export PATH="/usr/lib/llvm-19/bin:$PATH"
+          for version in design-base .; do
+            make -C "$version" public/index.html
+            python3 "$version/design/build.py"
+          done
+          mkdir -p build/audit
+      - name: Review app sources with Impeccable
+        run: |
+          engine=$(mktemp)
+          curl -fsSL --retry 3 https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.56/impeccable-linux-x64 -o "$engine"
+          echo "b0e021ff30bc3d5d7547c1306a09a7ca20dd8fe4bab3c73b38943167cf98f839  $engine" | sha256sum -c -
+          chmod 700 "$engine"
+          # Exit 2 reports suggestions. An execution error must remain visible.
+          "$engine" detect --json app/ > build/audit/impeccable.json || test "$?" -eq 2
+          python3 -m json.tool build/audit/impeccable.json > /dev/null
+      - name: Compare screens and type in Chromium and Firefox
+        if: ${{ !cancelled() && steps.examples.outcome == 'success' }}
+        env:
+          DESIGN_BASE: ${{ inputs.base_ref }}
+        run: |
+          export HOME=$(mktemp -d)
+          npm install --ignore-scripts --no-save playwright@1.62.1 axe-core@4.10.2 pngjs@7.0.0
+          npx playwright install --with-deps chromium firefox
+          node tests/design-audit.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: design-audit
+          path: build/audit/
+          if-no-files-found: error
+          retention-days: 10
