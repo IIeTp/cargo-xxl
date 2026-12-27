@@ -122,7 +122,7 @@ assert.deepEqual(posted.rows.map(r=>[r.id,r.action,r.who]),[[row(0).id,'add','Ю
   {...item,subOrderId:'B',photo:'https://cdn.poizon.com.example.com/a'}],
   shipments:[{subOrderId:'B',tracking:'ZT555555',trackingConflict:true},{subOrderId:'A',tracking:'SF123456'}]};
  const file=orders=>({format:'cargo-xxl/dewu-review',version:1,market:'dewu',timeZone:'Asia/Shanghai',orders});
- const preview=data=>{sandbox.packet=JSON.stringify(data);return vm.runInContext('previewPdd(packet)',sandbox)};
+ const preview=data=>{$('pddInbox').value=JSON.stringify(data);return $('pddInbox').oninput()};
  const before=posted;
  await preview(file([one,order,{...order,items:order.items.slice().reverse()},
    {...one,status:'待付款'},{...one,createdChina:'2026-02-31 16:04:23'},{...one,paidCny100:0},

@@ -439,7 +439,7 @@ $('pddSave').onclick=async()=>{
 $('pddInbox').oninput=()=>{
  const text=$('pddInbox').value;$('pddInbox').value='';
  if(text.length>pddLimitBytes){importStatus.textContent='Слишком большой объём данных. Выбери более короткий период.';return}
- if(text)previewPdd(text)
+ if(text)return previewPdd(text)
 };
 if(typeof location!=='undefined'){
  const success=location.hash.match(/^#orders-(\d+)-(\d+)$/);
