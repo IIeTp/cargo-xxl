@@ -127,6 +127,13 @@ static bool init_workspace(sqlite3 *db){
     bool typed=has_column(db,"pdd_details","product_type");
     bool legacy=typed&&!has_column(db,"order_localization","title_ru");
     if(sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return false;
+    sqlite3_stmt *schema=prepare(db,"PRAGMA user_version");
+    int version=schema&&sqlite3_step(schema)==SQLITE_ROW?sqlite3_column_int(schema,0):-1;
+    sqlite3_finalize(schema);
+    if(version<0)goto fail;
+    // Refresh the channel dictionary before installing bank.sql. A new
+    // merchant is evidence from the PDF only, never inferred on upgrade.
+    if(version<5&&sqlite3_exec(db,"DROP VIEW IF EXISTS bank_channels",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     // The old integer flag already used channel 1 for Pinduoduo and 0 for
     // unknown CNY payments. Rename in place so every id and FK survives.
     if(has_column(db,"bank_cny","pdd")&&sqlite3_exec(db,
@@ -142,11 +149,6 @@ static bool init_workspace(sqlite3 *db){
     if(old_flags&&sqlite3_exec(db,
         "DROP TRIGGER IF EXISTS localize_new_order;"
         "ALTER TABLE order_localization DROP COLUMN type_ru;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
-    sqlite3_stmt *schema=prepare(db,"PRAGMA user_version");
-    int version=schema&&sqlite3_step(schema)==SQLITE_ROW?sqlite3_column_int(schema,0):-1;
-    sqlite3_finalize(schema);
-    if(version<0)goto fail;
-
     // SQLite cannot extend the market CHECK in place. Move the parent and
     // both children together, with FKs enabled, inside the workspace transaction.
     bool migrate=version<4&&has_column(db,"market_lines","market");
@@ -190,7 +192,7 @@ static bool init_workspace(sqlite3 *db){
         if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
         if(sqlite3_changes(db)&&sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     }
-    if(version<4&&sqlite3_exec(db,"PRAGMA user_version=4",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    if(version<5&&sqlite3_exec(db,"PRAGMA user_version=5",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     if(sqlite3_exec(db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK)return true;
 fail:
     sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);return false;

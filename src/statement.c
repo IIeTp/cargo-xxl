@@ -86,6 +86,7 @@ static const char *merchant(const char *s){
     if(!strcasecmp(s,"WEIXIN*Panduo")||!strcasecmp(s,"WEIXIN*Pinduoduo"))return "pdd";
     if(!strcasecmp(s,"WEIXIN*Taobao")||!strcasecmp(s,"ALP*Taobao")||!strcasecmp(s,"Taobao.com"))return "taobao";
     if(!strcasecmp(s,"1688.com")||!strcasecmp(s,"ALP*1688")||!strcasecmp(s,"WEIXIN*1688"))return "1688";
+    if(!strcasecmp(s,"ALP*Dewu")||!strcasecmp(s,"WEIXIN*Dewu"))return "dewu";
     return NULL;
 }
 static void mark_shop(json_t *row,const char *shop){

@@ -65,9 +65,13 @@ int main(void){
       "03.05.2025 00:00:00 Retail LUX City 1688.com.other -9.70 USD 05.05.2025 0.00 -31.23\n"
       "03.05.2025 00:00:00 Retail CHN City WEIXIN*TaobaoFake -1.00 CNY 05.05.2025 0.00 -0.45\n"
       "03/05/25 Retail LUX City -1.20 USD 05/05/25 0.00 -3.70\n1688.COM\n"
-      "03/05/25 Credit CHN City 1.00 CNY 05/05/25 0.00 0.40\nWEIXIN*Taobao platform\n";
+      "03/05/25 Credit CHN City 1.00 CNY 05/05/25 0.00 0.40\nWEIXIN*Taobao platform\n"
+      "03.05.2025 00:00:00 Retail CHN City ALP*Dewu -13.07 CNY 05.05.2025 0.00 -5.60\n"
+      "03/05/25 Credit CHN City 1.50 CNY 05/05/25 0.00 0.60\nWEIXIN*DEWU\n"
+      "03.05.2025 00:00:00 Retail CHN City ALP*DewuOther -1.50 CNY 05.05.2025 0.00 -0.60\n"
+      "03.05.2025 00:00:00 Retail CHN City ALP*Dewu -1.50 USD 05.05.2025 0.00 -4.60\n";
     assert(cny_parse(stores,&data)==200);
-    assert(json_array_size(json_object_get(data,"rows"))==5);
+    assert(json_array_size(json_object_get(data,"rows"))==8);
     assert(json_integer_value(json_object_get(data,"skipped"))==0);
     assert(!strcmp(json_string_value(json_object_get(row(data,0),"market")),"taobao"));
     assert(!strcmp(json_string_value(json_object_get(row(data,1),"market")),"1688"));
@@ -76,6 +80,9 @@ int main(void){
     assert(!json_object_get(row(data,2),"market"));
     assert(json_integer_value(json_object_get(row(data,3),"usd"))==-120);
     assert(!strcmp(json_string_value(json_object_get(row(data,4),"market")),"taobao"));
+    assert(!strcmp(json_string_value(json_object_get(row(data,5),"market")),"dewu"));
+    assert(!strcmp(json_string_value(json_object_get(row(data,6),"market")),"dewu"));
+    assert(!json_object_get(row(data,7),"market"));
     json_decref(data);
     char other[]="Валюта контракта BYN\nВалюта счёта: USD      Начальный баланс: 1.00\n";
     char suffix[]="Валюта счета: BYNX\n",mixed[]="Валюта счета: BYN\nВалюта счета: EUR\n";
