@@ -77,7 +77,7 @@ function render(){
  const pic=findShot(row);
  for(const id of ['base','pr'])$(id).hidden=!pic||!pic.changed;
  if(!pic){$('hint').textContent='Снимки доступны в Chromium для 390 и 1440 px.';return}
- $('hint').textContent=pic.changed?'Снимки различаются · 1∶1':'Снимки совпадают в пределах 2 уровней на канал · 1∶1';
+ $('hint').textContent=pic.changed?'Снимки различаются · 1∶1':'Снимки совпадают с учётом округления · 1∶1';
  function present(view){
   for(const id of ['base','pr'])$(id).setAttribute('aria-pressed',String(view===id));
   shot.firstElementChild.src=pic.id+(view==='base'&&pic.changed?'-base':'')+'.png'

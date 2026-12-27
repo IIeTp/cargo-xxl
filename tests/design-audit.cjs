@@ -28,13 +28,22 @@ for(const [version,root] of [['base','design-base'],['pr','.']]){
  }
 }
 
-// Browser compositing can round the same photo channel a couple of values apart.
-// Compare decoded pixels. A single larger change still warrants review.
+// Ignore isolated rounding of photo channels, but report a wider change in tint
+// or a single larger change. Text styles are always compared independently.
 function pixelsChanged(before,after){
  if(before.equals(after))return false;
  const a=PNG.sync.read(before),b=PNG.sync.read(after);
  if(a.width!==b.width||a.height!==b.height)return true;
- return a.data.some((value,i)=>Math.abs(value-b.data[i])>2)
+ const tolerance=Math.floor(a.width*a.height/1000);
+ let differences=0;
+ for(let i=0;i<a.data.length;i+=4){
+  let delta=0;
+  for(let j=i;j<i+4;j++)delta=Math.max(delta,Math.abs(a.data[j]-b.data[j]));
+  if(!delta)continue;
+  differences++;
+  if(delta>3||differences>tolerance)return true
+ }
+ return false
 }
 
 async function measure(scope){
