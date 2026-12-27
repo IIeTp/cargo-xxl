@@ -88,7 +88,6 @@
  .load-overview:not(.has-bill) #editShipment .delivery-title svg{display:none}
  #shipmentSummary{font-size:14px}
 }
-.load-board .load-tools button span{display:inline-block;min-width:3.25ch;text-align:left;white-space:nowrap}
 @media(min-width:701px){
  #loadOverview .topline .group{display:grid;grid-template-columns:232px 152px}
 }
@@ -199,10 +198,22 @@ main:has(#loadDialog[open]) #loadBatch{visibility:hidden}
 @media(max-width:750px){
  .order-load{margin:4px 0 0}
 }
+#loadOverview .load-tools button{gap:7px;min-height:44px}
 @media(max-width:620px){
- .load-board .load-tools{padding:14px 0;gap:8px}
- .load-board .load-tools>*{width:100%}
- .load-board .tabs button{flex:1 1 0;min-width:0;font-size:12px;padding:5px 2px}
+ #loadOverview #loadSummary{display:none}
+ #loadOverview .topline.heading-tools{gap:13px;margin:0}
+ #loadOverview .topline button{font-size:15px;min-height:44px;padding-inline:6px}
+ #loadOverview .load-tools{display:grid;grid-template-columns:1fr 1.27fr 1fr;gap:4px;padding-block:10px 12px}
+ #loadOverview .load-tools .tabs{display:contents}
+ #loadOverview .load-tools button{min-width:0;font-size:14px;padding:4px 2px;gap:4px;line-height:1.25;white-space:normal}
+ #loadOverview .load-tools button span{font-size:13px;min-width:18px;padding:1px 4px}
+}
+@media(max-width:364px){
+ #loadOverview .load-tools{grid-template-columns:1fr 1.18fr}
+ #loadOverview .load-tools .link{grid-column:1/-1}
+ #loadOverview .topline button{font-size:14px}
+}
+@media(max-width:620px){
  .stage{font-size:12px;padding:4px 7px}
  .order-load{margin:0}
 }

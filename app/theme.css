@@ -25,6 +25,13 @@
   --overlay:#30272066;
   --inverse:#302b27;
   --inverse-muted:#e6ded6;
+  --summary-inset:18px;
+  --summary-money:24px;
+  --summary-note:14px;
+  --summary-radius:16px;
+  --summary-line:#e8d2c2;
+  --counter:#42332110;
+  --counter-active:#ffffff30;
   --radius-sm:8px;
   --radius-field:11px;
   --radius-box:20px;

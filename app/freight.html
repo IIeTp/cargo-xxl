@@ -2,16 +2,16 @@
  <div id="loadOverview">
   <div class="topline heading-tools">
    <div><h1 id="freightTitle">Сборные грузы</h1><p class="dim" id="loadSummary"></p></div>
-   <div class="group"><button id="uploadBill"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Загрузить накладную</button><button class="main" id="newLoad"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Новый груз</button></div>
+   <div class="group"><button id="uploadBill" aria-label="Загрузить накладную"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Накладная</button><button class="main" id="newLoad"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Новый груз</button></div>
   </div>
   <div id="loadsFilters"></div>
    <div class="load-board">
    <div class="load-tools">
     <div class="tabs group" role="group" aria-label="Статус груза">
-     <button id="currentLoads" aria-controls="currentList" aria-pressed="true">Текущие <span></span></button>
-     <button id="archivedLoads" aria-controls="deliveredList" aria-pressed="false">Доставленные <span></span></button>
+     <button id="currentLoads" aria-controls="currentList" aria-pressed="true">Текущие <span class="tab-count"></span></button>
+     <button id="archivedLoads" aria-controls="deliveredList" aria-pressed="false">Доставлены <span class="tab-count"></span></button>
     </div>
-    <button id="unassignedOrders" class="link">Без груза <span></span></button>
+    <button id="unassignedOrders" class="link">Без груза <span class="tab-count"></span></button>
    </div>
    <div id="loadRows">
     <div id="currentList" class="load-list parcel-grid product-gallery"></div>

@@ -47,3 +47,16 @@ small.arrival-mark{color:var(--ok);font-weight:550}
  .scanbox .shipstrip{margin-bottom:10px}
  .arrivals .receipt-title{margin-bottom:12px}
 }
+#scanPage .scan-modes button,#scanPage #sound{min-height:44px;font-size:15px}
+#scanPage .stripline{font-size:15px}
+#scanPage #testTones summary{padding:11px 0;min-height:44px;font-size:15px;cursor:pointer}
+#scanPage :is(#scanHint,#searchBox label,#scannedCount,#totalGrams){font-size:15px;line-height:1.4}
+#scanPage #live{min-height:52px;font-size:17px}
+#scanPage #weightBody .parcel-header small,#scanPage #weightBody .scan-summary{font-size:15px}
+#weightSheet #weightBody .weigh input:not([type=checkbox]){min-height:52px;font-size:23px;font-weight:590;font-variant-numeric:tabular-nums}
+#weightSheet #weightBody .weigh button{min-height:52px;font-size:16px}
+#scanPage:has(#weighMode[aria-pressed=true]) #scanSubtitle{display:none}
+@media(max-width:365px){
+ #scanPage #sound{font-size:14px}
+ #scanPage .scanbox .two button{padding-inline:6px}
+}

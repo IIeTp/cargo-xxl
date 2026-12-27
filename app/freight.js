@@ -286,7 +286,7 @@ function weightEditor(o){
  f.noValidate=true;
  inpt.type='text';inpt.inputMode='numeric';inpt.pattern='[0-9]*';inpt.enterKeyHint='done';
  inpt.autocomplete='off';inpt.spellcheck=false;inpt.maxLength=10;
- inpt.placeholder='Вес с весов';inpt.id='weight-'+o.id;lbl.htmlFor=inpt.id;
+ inpt.placeholder='Введите вес';inpt.id='weight-'+o.id;lbl.htmlFor=inpt.id;
  line.append(inpt,b);f.append(lbl,line,err,cost);
  err.setAttribute('role','status');
  function show(){

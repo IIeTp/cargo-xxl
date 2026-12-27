@@ -60,7 +60,7 @@ try{
  };
  const action=label=>[...$('loadActions').querySelectorAll('button')].find(x=>x.textContent===label);
  assert.equal($('freightPage').hidden,false);
- assert.equal($('unassignedOrders').textContent,'Без груза · 2');
+ assert.equal($('unassignedOrders').textContent,'Без груза 2');
  $('newLoad').onclick();$('loadName').value='Первый';await confirm();
  $('manageLoad').onclick();assert.ok($('loadMenu').open);
  assert.ok($('viewLoadOrders').hidden&&$('checkLoadArrival').hidden);
@@ -250,7 +250,7 @@ try{
  assert.equal($('accountDebt').textContent,'16,25 BYN');
  await $('accountRows').querySelector('.account-page').onclick();
  assert.match($('myBalance').textContent,/Доставка1,25 BYN/);
- assert.match($('myBalance').textContent,/К доплате16,25 BYN/);
+ assert.match($('myBalance').querySelector('summary').textContent,/К доплатеЗа всё время.*16,25 BYN/);
  $('closePreview').onclick();
  input.value='100';await editor.onsubmit(event);
  assert.equal(cardCharges.hidden,false);

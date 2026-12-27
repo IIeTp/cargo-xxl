@@ -112,9 +112,15 @@ function renderPeople(){
  const filters=peopleFilters.read();
  // Contributions have no load id. Never subtract an account's lifetime
  // payments from the subtotal of a single shipment.
- const users=[];
+ // Group contributions once per render. A row still needs its full history
+ // even when a load or an order search narrows the item subtotal.
+ const users=[],byRecipient=new Map();
+ for(const payment of payments){
+  if(!byRecipient.has(payment.name))byRecipient.set(payment.name,[]);
+  byRecipient.get(payment.name).push(payment)
+ }
  for(const name of [...recipientNames].sort((a,b)=>a.localeCompare(b,'ru'))){
-  const account=balanceFor(name);
+  const account=balanceFor(name,mine(name),byRecipient.get(name)||[]);
   if(!matchesBalance(account,filters.balance))continue;
   const period=recipientPeriod(account.items,loadFor,peopleScope.value);
   const items=account.items.filter(o=>matchesScope(o,period.key));
@@ -155,7 +161,7 @@ function renderPeople(){
    row.append(cell)
   }
   const balance=el('div','account-due');
-  balance.append(el('small','account-caption','Общий баланс'),el('strong',a.due>0?'outstanding':'',balanceLabel(a.account)));
+  balance.append(el('small','account-caption','За всё время'),el('strong',a.due>0?'outstanding':'',balanceLabel(a.account)));
   if(a.account.partial)balance.append(el('small','',a.account.review?'Проверить списания':'Предварительно'));
   if(a.account.partial&&a.due===0)balance.classList.add('incomplete');
   const btn=el('button','link','Платежи');
@@ -174,12 +180,12 @@ function renderPeople(){
   }
   row.append(balance,actions);rows.append(row)
  }
- $('accountPeriod').textContent=peopleScope.value==='current'?'Товары и доставка':peopleScope.title;
+ $('accountPeriod').textContent=peopleScope.value==='current'?'Выбранные покупки':peopleScope.title;
  $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
  $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
  const missing=actual.filter(o=>billable(o)&&!whoKey(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
  const hint=$('accountHint');
- hint.textContent=[users.some(a=>a.missingDelivery)?'Предварительный баланс. Доставка учитывается только после взвешивания и расчёта тарифа.':
+ hint.textContent=[users.some(a=>a.missingDelivery)?'Часть доставки ещё не учтена.':
   users.some(a=>a.partial)?'Предварительный расчёт. Учтены известные цены в BYN и рассчитанная доставка.':'',
   missing?'Не учтены покупки без получателя · '+missing+'.':''].filter(Boolean).join(' ');
  hint.hidden=!hint.textContent;

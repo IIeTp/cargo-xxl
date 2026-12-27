@@ -2,24 +2,65 @@
 .bank-upload .dim{margin:8px 0 12px}
 #returnStatement{margin-top:8px}
 #pdfStatus:not(:empty){margin-top:12px}
-.ledger-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.ledger-head{justify-content:space-between}
-.ledger-head>div:first-child{flex:1;min-width:min(100%,290px)}
-.ledger-head .group{flex-wrap:wrap}
-.ledger-head p{margin-top:4px}
-.ledger-box+.ledger-box{margin-top:var(--space)}
-.ledger-stats{margin-top:20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--radius-field);background:var(--soft);padding:16px 0}
-.ledger-stats>div{display:grid;gap:3px;padding:0 20px;overflow-wrap:anywhere}
-.ledger-stats>div+div{border-left:1px solid var(--line)}
-.ledger-stats strong{font-size:22px}
-.ledger-stats>div:last-child strong{color:var(--accent-strong)}
-.ledger-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:18px}
-.ledger-tabs{display:flex;flex-wrap:wrap;max-width:100%}
-.ledger-tabs button{font-size:14px;white-space:nowrap}
+
+/* One overview and a short route to the exceptions. */
+#bankPage:has(#statement[hidden]) .bank-actions,
+#bankPage:has(#statement:not([hidden])) .topline .dim{display:none}
+#bankPage:has(#statement:not([hidden])) .topline{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#bankPage .bank-actions{display:flex;gap:8px;align-items:center}
+#bankPage .bank-actions button{min-height:44px}
+#ledgerAdd svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ledger-overview summary{gap:9px}
+.ledger-overview summary strong{max-width:56%;flex-shrink:0;font-variant-numeric:proportional-nums}
+.ledger-overview .debt-label{overflow-wrap:normal}
+#pdfPeriod{font-variant-numeric:proportional-nums}
+#ledgerAdd{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.ledger-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px}
 .ledger-tools .list-filters{flex:1 0 100%}
+.ledger-tabs{display:flex;flex-wrap:wrap;max-width:100%;gap:5px}
 #ledgerSearch{padding-left:40px;font-size:14px}
-#ledgerStatus{margin-top:14px}
-#statementRows{margin-top:16px}
+#bankPage .ledger-tabs button{font-size:15px;display:flex;align-items:center;gap:7px;min-height:44px}
+#bankPage #filterOther[aria-pressed=false] .tab-count{background:var(--tint-hover);color:var(--accent-strong)}
+#ledgerStatus{margin-top:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px;align-items:center;font-size:15px;line-height:1.4}
+#ledgerStatus strong{color:var(--ink);font-weight:655;font-variant-numeric:tabular-nums;font-size:17px}
+#statementRows{margin-top:10px}
+@media(min-width:861px){
+ #bankPage .ledger-overview summary{justify-content:flex-start;gap:20px}
+ #bankPage .ledger-overview summary .debt-label{display:flex;align-items:baseline;gap:18px}
+ #bankPage .ledger-overview .report-payments{grid-template-columns:repeat(2,minmax(150px,255px))}
+ #bankPage .ledger-overview .report-payments>div{text-align:left}
+ #bankPage .ledger-overview summary strong{margin-left:0}
+ #bankPage .ledger-overview{background:var(--tint);border-color:#e8d2c2}
+}
+@media(max-width:800px){
+ #bankPage .ledger-tools{margin-top:12px;gap:10px}
+ #bankPage #ledgerFilters{order:-1}
+ #bankPage .ledger-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ #bankPage .ledger-tabs button{background:var(--surface);border:1px solid var(--line);padding:5px 8px;justify-content:space-between;white-space:normal;overflow-wrap:anywhere;line-height:1.17}
+ #bankPage .ledger-tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}
+ #bankPage .ledger-overview summary{padding-block:11px}
+ #ledgerStatus{font-size:14px}
+ #ledgerStatus strong{font-size:16px}
+}
+@media(max-width:600px){
+ #bankPage:has(#statement:not([hidden])) .topline{margin:0 0 12px}
+ #bankPage .bank-actions button{font-size:15px;padding-inline:12px;gap:6px}
+ #bankPage .bank-actions{gap:6px}
+ #ledgerAdd span span{display:none}
+ #bankPage #bankTitle{font-size:24px}
+ #bankPage .ledger-tabs button{font-size:14px;gap:4px;padding-inline:10px}
+ #bankPage .ledger-tabs .tab-count{min-width:23px}
+ .ledger-overview summary strong{font-size:22px}
+}
+@media(max-width:374px){
+ #bankPage #bankTitle{font-size:22px}
+ #bankPage .bank-actions button{padding-inline:9px;font-size:14px}
+ #ledgerAdd svg{display:none}
+ .ledger-overview .debt-label{font-size:15px}
+ .ledger-overview summary strong{font-size:19px}
+ #bankPage .ledger-tabs button{font-size:13px;padding-inline:6px;gap:3px}
+ #bankPage .ledger-tabs .tab-count{min-width:20px;font-size:13px;padding:1px 3px}
+}
 .ledger-unlinked{grid-column:1/-1;border-top:1px solid var(--line)}
 .ledger-item .ledger-amount{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;color:var(--accent);margin:12px 0}
 .ledger-product .parcel-owner{display:flex;gap:6px;align-items:center;font-size:var(--card-badge);font-weight:550;margin:4px 0}
@@ -52,18 +93,11 @@
 .ledger-parcel,.ledger-counterpart{display:grid;justify-items:start;gap:3px}
 .ledger-parcel .ledger-track{font-size:var(--card-note);color:var(--ink)}
 .ledger-counterpart .ledger-difference{color:var(--ink);font-weight:600}
-@media(max-width:920px){
-}
 @media(max-width:800px){
  .ledger-tabs{width:100%;display:grid;grid-template-columns:1fr 1fr}
  .ledger-tabs #filterRefund:not([hidden])+#filterCredit:not([hidden])+#filterAll{grid-column:span 2}
- .ledger-tabs button{font-size:13px;padding:8px 2px;min-height:44px}
- .ledger-stats{display:block;padding:0 14px}
- .ledger-stats>div{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 0;gap:2px 6px}
- .ledger-stats>div+div{border:0;border-top:1px solid var(--line)}
- .ledger-stats strong{font-size:16px;text-align:right}
  .ledger-unlinked{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
- .ledger-unlinked .ledger-day{grid-area:2/1;font-size:12px}
+ .ledger-unlinked .ledger-day{grid-area:2/1;font-size:14px}
  .ledger-unlinked>div{grid-area:1/1}
  .ledger-unlinked .ledger-amount{grid-area:1/2;align-self:start}
  #ledgerSearch{font-size:16px}
@@ -71,13 +105,6 @@
 @media(max-width:700px){
  .ledger-day small,.ledger-day :is(.tag,.ledger-match){margin-top:1px}
  .ledger-product .ledger-number{margin-top:3px}
-}
-@media(max-width:420px){
- .ledger-head .group button{font-size:12px;padding-inline:8px}
- .ledger-head .group{gap:6px}
- .ledger-tabs button{font-size:12px}
- .ledger-stats small{font-size:12px}
- .ledger-stats strong{font-size:15px}
 }
 /* Manual entry and order matching */
 #manualBank .box>p{margin-top:12px}

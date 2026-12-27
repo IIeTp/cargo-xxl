@@ -31,7 +31,9 @@ for(const id of ['currency','sms','parse','parseHint'])assert.equal($(id),null);
 assert.equal(document.querySelector('[for="charged"]').textContent,'Сумма списания, BYN');
 assert.doesNotMatch($('bankPage').textContent,/SMS|Валюта/i);
 const amounts=selector=>[...document.querySelectorAll(selector)].map(e=>e.textContent);
-assert.deepEqual(amounts('#statementStats strong'),['21,00 BYN','0,90 BYN','20,10 BYN']);
+assert.deepEqual(amounts('#statementStats strong'),['21,00 BYN','0,90 BYN']);
+assert.equal($('netSpent').textContent,'20,10 BYN');
+assert.match($('pdfPeriod').textContent,/3 апреля 2026/);
 $('filterAll').onclick();
 assert.deepEqual(amounts('#statementRows .ledger-amount b'),['−7,00 BYN','−14,00 BYN','+0,90 BYN']);
 assert.deepEqual(amounts('#statementRows .ledger-cny'),['−15,00 ¥','−30,00 ¥','+2,00 ¥']);
@@ -114,16 +116,16 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
   location:new URL('http://127.0.0.1:8777/#statement'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(returned)});
  for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
- assert.equal(get('filterOther').textContent,'Без пары · 0');
- assert.equal(get('filterRefund').textContent,'Возвраты · 1');
+ assert.equal(get('filterOther').textContent,'Без пары 0');
+ assert.equal(get('filterRefund').textContent,'Возвраты 1');
  assert.equal(get('filterCredit').hidden,true);
  assert.match(get('statementRows').textContent,/Возвращено 04.04.2026/);
  assert.match(get('statementRows').textContent,/\+6,80 BYN · \+15,00 ¥/);
  get('filterRefund').onclick();
  assert.match(get('statementRows').textContent,/Товар 0/);
  assert.match(get('statementRows').textContent,/Разница −0,20 BYN/);
- assert.equal(get('statementStats').lastElementChild.querySelector('strong').textContent,'0,20 BYN');
- assert.equal(get('filterAll').textContent,'Все · 2');
+ assert.equal(get('netSpent').textContent,'0,20 BYN');
+ assert.equal(get('filterAll').textContent,'Все 2');
  get('filterOther').onclick();
  assert.equal(get('statementRows').children.length,0);
  const cards=get('rows').children;
@@ -132,7 +134,7 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.equal(cards[0].querySelector('.tag').textContent,'Возврат');
  assert.equal(cards[1].querySelector('.tag').textContent,'В пути');
  assert.match(cards[0].querySelector('.refund-price').textContent,/6,80 BYN/);
- assert.equal(get('unassignedOrders').querySelector('span').textContent,'· 1');
+ assert.equal(get('unassignedOrders').querySelector('.tab-count').textContent,'1');
  assert.equal(get('accountDebt').textContent,'4,00 BYN');
  assert.equal(get('accountTotal').textContent,'4,00 BYN');
  console.log('PASS: refund history, credited amount, net difference and unaffected second order on the same track.');
@@ -153,7 +155,8 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  assert.equal(grid.children.length,2);
  assert.equal(grid.querySelectorAll('.ledger-batch').length,1);
  assert.match(grid.querySelector('.ledger-batch').textContent,/Общий платёж.*14,00 BYN · 30,00 ¥/);
- assert.match(get('ledgerStatus').textContent,/Списаний · 1 · Позиций · 2 · 14,00 BYN/);
+ assert.equal(get('ledgerStatus').querySelector('span').textContent,'Списаний · 1 · Позиций · 2');
+ assert.equal(get('ledgerStatus').querySelector('strong').textContent,'14,00 BYN');
  console.log('PASS: shared payments wrap inline and search keeps every share with one total.');
 }
 {
@@ -232,10 +235,10 @@ console.log('PASS: BYN ledger, manual pairing, payment filters, search, hidden s
  const context=vm.createContext({document,window,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
   location:new URL('http://127.0.0.1:8777/#statement-refunds'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(batch)});
  for(const scr of document.querySelectorAll('script'))await vm.runInContext(scr.textContent,context);
- assert.equal(get('filterCredit').textContent,'Зачисления · 1');
- assert.equal(get('filterRefund').textContent,'Возвраты · 2');
- assert.equal(get('filterAll').textContent,'Все · 3');
- assert.equal(get('statementStats').lastElementChild.querySelector('strong').textContent,'11,50 BYN');
+ assert.equal(get('filterCredit').textContent,'Зачисления 1');
+ assert.equal(get('filterRefund').textContent,'Возвраты 2');
+ assert.equal(get('filterAll').textContent,'Все 3');
+ assert.equal(get('netSpent').textContent,'11,50 BYN');
  assert.equal(get('accountDebt').textContent,'17,30 BYN');
  assert.equal(get('accountTotal').textContent,'17,30 BYN');
  assert.deepEqual([...get('statementRows').querySelectorAll('.ledger-item .ledger-amount b')].map(e=>e.textContent),

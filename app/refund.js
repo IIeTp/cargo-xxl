@@ -57,7 +57,7 @@ function openRefund(credit){
   chosenOnly.disabled=!selected.size;
   chosenOnly.setAttribute('aria-pressed',String(only));
   $('refundUsed').textContent=byn(total);
-  $('refundLeftLabel').textContent=left<0?'Превышение':'Свободно';
+  $('refundLeftLabel').textContent=left<0?'Сверх суммы':'Остаток';
   $('refundLeft').textContent=byn(Math.abs(left));
   $('refundLeft').classList.toggle('over',left<0);
   $('refundClear').hidden=!clearing;

@@ -97,6 +97,7 @@ async function measure(scope){
   (el===document.documentElement||getComputedStyle(el).overflowX!=='visible'));
  return {
   type,compactText:[...compactText].sort(),
+  firstRowY:Math.round(first('.parcel-card,.account-row')?.getBoundingClientRect().top??0),
   fontLoaded:[...document.fonts].some(f=>f.family.includes('Adwaita UI')&&f.status==='loaded'),
   overflow:Math.max(0,...containers.map(el=>el.scrollWidth-el.clientWidth))
  }
@@ -110,6 +111,79 @@ async function accessibility(page,selector){
   const {violations}=await axe.run(document.querySelector(root),{runOnly:{type:'rule',values:rules}});
   return violations.map(v=>({rule:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target.join(' '))}))
  },selector)
+}
+
+async function tryScreens(page,engine){
+ const smoke={gaps:{},checks:[]};
+ const visit=async (key,selector)=>{
+  const path=key==='recipient'?'recipient.html':'live.html?screen='+key;
+  await page.goto(origin+'/pr/'+path);
+  await page.locator(selector).first().waitFor();
+  await page.evaluate(()=>document.fonts.ready)
+ };
+ for(const width of [320,360,375,386,390,412,600]){
+  await page.setViewportSize({width,height:844});
+  await visit('orders','#rows .parcel-card');
+  const gap=await page.evaluate(()=>{
+   const title=document.createRange();
+   title.selectNodeContents(document.querySelector('#ordersTitle'));
+   return document.querySelector('#openPdf').getBoundingClientRect().left-title.getBoundingClientRect().right
+  });
+  smoke.gaps[width]=Math.round(gap);
+  if(gap<4)issues.push(engine.name()+' orders heading gap '+width+': '+gap)
+ }
+ await page.setViewportSize({width:390,height:844});
+ await visit('bank','#statementRows .parcel-card');
+ await page.click('#statement summary');
+ await page.waitForSelector('#statementStats strong');
+ await page.click('#statement summary');
+ await page.click('#filterOther');
+ await page.waitForSelector('#filterOther[aria-pressed=true]');
+ await page.click('#filterMatch');
+ await page.waitForSelector('#statementRows .parcel-card');
+ smoke.checks.push('Bank details and filters');
+ await visit('people','#accountRows .account-row');
+ await page.click('#peoplePage .report-account summary');
+ await page.waitForSelector('#accountPaid');
+ await page.click('#peopleScope [data-scope=all]');
+ await page.waitForSelector('#peopleScope [data-scope=all][aria-pressed=true]');
+ smoke.checks.push('People details and scope');
+ const links=page.locator('#accountRows .account-orders');
+ await links.first().waitFor();
+ for(const width of [861,1024,1160,1161,1440]){
+  await page.setViewportSize({width,height:900});
+  const misplaced=await links.evaluateAll(buttons=>buttons.filter(button=>{
+   const name=button.parentElement.querySelector('.account-edit');
+   const label=document.createRange();
+   label.selectNodeContents(button);
+   return Math.abs(button.getBoundingClientRect().left-name.getBoundingClientRect().left)>1 ||
+    label.getClientRects().length!==1
+  }).length);
+  assert.equal(misplaced,0,'Purchase links under recipient names at '+width+'px')
+ }
+ await page.setViewportSize({width:390,height:844});
+ smoke.checks.push('Desktop purchase links line up with recipient names');
+ await visit('recipient','#myItems .my-item');
+ const debt=await page.textContent('#myBalance summary strong');
+ await page.click('#myBalance summary');
+ await page.waitForSelector('#myBalance .report-payments strong');
+ const subtotal=await page.textContent('#myBalance .selection-total strong');
+ await page.click('#myScope [data-scope=all]');
+ await page.waitForSelector('#myScope [data-scope=all][aria-pressed=true]');
+ assert.equal(await page.textContent('#myBalance summary strong'),debt);
+ assert.notEqual(await page.textContent('#myBalance .selection-total strong'),subtotal);
+ smoke.checks.push('Recipient scope changes subtotal but not balance');
+ await visit('refund','#refundRows .parcel-card');
+ const left=await page.textContent('#refundLeft');
+ await page.locator('#refundRows .card-name').first().click();
+ await page.locator('#refundRows .refund-entry input').first().fill('5,00');
+ assert.notEqual(await page.textContent('#refundLeft'),left);
+ smoke.checks.push('Return amount changes the available balance');
+ await visit('product','#detailTitle');
+ await page.click('#orderView .delete-options summary');
+ await page.waitForSelector('#orderRemoval button');
+ smoke.checks.push('Removal controls expand without deletion');
+ fs.writeFileSync(out+'/checks-'+engine.name()+'.json',JSON.stringify(smoke))
 }
 
 async function inspect(engine){
@@ -157,6 +231,7 @@ async function inspect(engine){
    }
    console.log(engine.name(),width,'px',scenes.length,'screens')
   }
+  await tryScreens(page,engine)
  }finally{await browser.close()}
 }
 

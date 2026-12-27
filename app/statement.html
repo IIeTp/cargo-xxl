@@ -1,19 +1,9 @@
 <div id="statement" hidden>
- <div class="box ledger-box">
-  <div class="ledger-head">
-   <div><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3ZM3 10h18M6 15h4"/></svg>Операции по счёту</h2><p class="dim" id="pdfPeriod"></p></div>
-   <div class="group">
-    <button id="ledgerAdd" class="main">Добавить PDF</button>
-   </div>
-  </div>
-  <div class="ledger-stats" id="statementStats"></div>
-
- </div>
- <div class="ledger-box">
-  <div class="ledger-head">
-   <div><h2><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 14H3L5 7Zm4 2V6a3 3 0 0 1 6 0v3"/></svg>Сверка с покупками</h2></div>
-   <div class="group"><button id="showManual">Ввести вручную</button><button id="viewPrices" class="link">К покупкам</button></div>
-  </div>
+ <details class="box ledger-overview report-account">
+   <summary><span class="debt-label">Чистый расход<small id="pdfPeriod"></small></span><strong id="netSpent"></strong></summary>
+   <div class="report-payments" id="statementStats"></div>
+ </details>
+ <div class="ledger-box" role="region" aria-label="Сверка с покупками">
   <div class="ledger-tools">
    <div class="ledger-tabs tabs" role="group" aria-label="Показать операции">
     <button id="filterMatch">Сопоставлены</button><button id="filterOther">Без пары</button>

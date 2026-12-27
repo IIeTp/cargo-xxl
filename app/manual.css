@@ -177,11 +177,15 @@
  .mp-scroll::-webkit-scrollbar,#mpPick::-webkit-scrollbar{display:none}
 }
 @media(max-width:600px){
- #ordersPage .topline .group{display:flex;justify-content:end;gap:7px;width:auto}
- #ordersPage .topline .group button{padding-inline:10px;min-width:44px;width:auto}
- #ordersPage #openPdf span,#ordersPage #pddOpen>span{display:none}
- #ordersPage .group #pddOpen,#ordersPage .group #openPdf{width:44px;padding-inline:0}
- #ordersPage .topline .group button svg{display:block;margin:0}
+ #ordersPage .topline .group{display:flex;justify-content:end;gap:5px;width:auto}
+ #ordersPage .topline .group button{min-width:44px;min-height:44px;width:auto;font-size:15px;padding-inline:7px}
+ #ordersPage .topline .group :is(#pddOpen,#openPdf)>span{display:inline}
+ #ordersPage .topline .group :is(#pddOpen,#openPdf)>span>span,
+ #ordersPage .topline .group :is(#pddOpen,#openPdf) svg{display:none}
+ #ordersPage .topline .group #pddOpen{background:var(--surface);border-color:var(--line);color:var(--ink)}
+ #ordersPage .topline .group #pddOpen:hover{background:var(--soft)}
+ #ordersPage .topline .group #mpNew{padding-inline:9px;gap:4px}
+ #ordersPage .topline .group #mpNew svg{width:17px}
  :root:has(#mp[open]){scrollbar-gutter:auto}
  #mp{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-height:100dvh;border-radius:0;--mp-pad:16px;--mp-row:14px;--mp-height:45px;--mp-top:14px}
  #mpForm{height:100%;max-height:100%}
@@ -219,8 +223,7 @@
  #mpWarning{font-size:13px;margin:0;padding-block:8px}
 }
 @media(max-width:365px){
- #ordersPage .topline .group{gap:4px}
- #ordersPage #mpNew{font-size:14px;gap:3px;padding-inline:7px}
+ #ordersPage .topline .group button{font-size:14px}
  #ordersPage #ordersTitle{font-size:21px}
  .mp-owner .avatar{width:23px;height:23px;font-size:12px}
  .mp-add{font-size:14px;padding-inline:9px;gap:4px}
@@ -243,9 +246,11 @@
  #mpTotal small{font-size:12px}
  #mpTotal b{font-size:16px}
 }
-@media(max-width:340px){
+@media(max-width:385px){
  #ordersPage #mpNew .mp-new-name{display:none}
  #ordersPage #mpNew{width:44px}
+}
+@media(max-width:340px){
  #mp .mp-owner{padding-inline:7px}
  .mp-actions{min-width:0}
 }

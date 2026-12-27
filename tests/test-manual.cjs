@@ -223,12 +223,15 @@ async function run(engine,width){
   await $('#mpClose').click();
   await $('#goBank').click();
   await $('#filterMatch').click();
-  assert.match(await $('#ledgerStatus').textContent(),/Списаний · 1 · Позиций · 3 · 45,01 BYN/);
+  assert.equal(await $('#ledgerStatus span').textContent(),'Списаний · 1 · Позиций · 3');
+  assert.equal(await $('#ledgerStatus strong').textContent(),'45,01 BYN');
   assert.equal(await $('#statementRows .ledger-item').count(),3);
   const popup=$('#removeDialog');
   const requests=[];
   p.on('request',req=>{if(req.url()===base+'/api/remove')requests.push(req.postDataJSON())});
   await $('#statementRows .ledger-item').first().click();
+  assert.ok(await $('#orderRemoval').isHidden());
+  await $('.delete-options summary').click();
   await $('#orderRemoval').getByText('Удалить списание').click();
   await popup.waitFor();
   assert.match(await $('#removeSubject').innerText(),/45,01 BYN/);
@@ -265,6 +268,8 @@ async function run(engine,width){
   await $('#closePerson').click();
   await $('#goOrders').click();
   await $('#rows .card-name').filter({hasText:'Лампа с диммером'}).click();
+  assert.ok(await $('#orderRemoval').isHidden());
+  await $('.delete-options summary').click();
   await $('#orderRemoval').getByText('Удалить посылку').click();
   assert.ok(await $('#removeOne').isChecked());
   await $('#removeWhole').check();
@@ -302,7 +307,8 @@ async function run(engine,width){
   assert.deepEqual(after.payments,[]);
   await $('#goBank').click();
   await $('#filterCredit').click();
-  const originalTotals=await $('#statementStats').innerText();
+  const statementTotals=async()=>[await $('#netSpent').textContent(),await $('#statementStats').textContent()];
+  const originalTotals=await statementTotals();
   await $('#statementRows').getByText('Связать с покупками').click();
   const lampShare=$('.refund-row').filter({hasText:'Лампа настольная'});
   const phonesShare=$('.refund-row').filter({hasText:'Наушники с микрофоном'});
@@ -330,7 +336,7 @@ async function run(engine,width){
   await phonesShare.locator('select').selectOption('full');
   await amount(phonesShare).fill('18.00');
   assert.ok(await $('#refundSave').isDisabled());
-  assert.equal(await $('#refundLeftLabel').textContent(),'Превышение');
+  assert.equal(await $('#refundLeftLabel').textContent(),'Сверх суммы');
   await amount(phonesShare).fill('13,48');
   await $('#refundChosen').click();
   assert.equal(await $('.refund-row').count(),2);
@@ -345,11 +351,11 @@ async function run(engine,width){
   const credited=await state();
   assert.deepEqual(credited.bankLinks,after.bankLinks);
   assert.deepEqual(credited.ledger,after.ledger);
-  assert.equal(await $('#statementStats').innerText(),originalTotals);
+  assert.deepEqual(await statementTotals(),originalTotals);
   assert.equal(await $('#filterRefund').getAttribute('aria-pressed'),'true');
   assert.equal(await $('#statementRows .ledger-item').count(),2);
   assert.match(await $('#statementRows').innerText(),/Свободно 4,41 BYN/);
-  assert.equal(await $('#filterAll').textContent(),'Все · 4');
+  assert.equal(await $('#filterAll').textContent(),'Все 4');
   await $('#statementRows .ledger-item').filter({hasText:'Лампа настольная'}).click();
   assert.match(await $('#detailRefunds').innerText(),/5,01 BYN/);
   await $('#detailRefunds button').click();
@@ -370,7 +376,7 @@ async function run(engine,width){
   await saveRefund();
   assert.deepEqual((await state()).creditLinks,{});
   assert.equal(await $('#filterCredit').getAttribute('aria-pressed'),'true');
-  assert.equal(await $('#statementStats').innerText(),originalTotals);
+  assert.deepEqual(await statementTotals(),originalTotals);
   assert.deepEqual(errors,[]);
   console.log('PASS manual parcel',engine.name(),width)
  }catch(err){

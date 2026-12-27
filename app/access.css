@@ -37,10 +37,7 @@ button.brand:enabled:hover{color:var(--accent)}
 #loginForm button,#aiForm button.main{margin-top:12px}
 #gateError:not(:empty),#settingsNote:not(:empty){margin:12px 0 0}
 #myPurchases{width:100%;align-self:start;min-width:0}
-#myBalance,#myItems{margin-top:18px}
-#myBalance .account-totals{margin:0}
-#myBalance .account-totals strong{font-size:18px}
-#myBalance p{margin-top:14px}
+#myItems{margin-top:18px}
 #myName,#myPurchases strong,#translationItem{overflow-wrap:anywhere}
 #settingsDialog small{display:block}
 #settingsDialog,#translateDialog{padding:var(--card);width:min(560px,96vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}
@@ -111,8 +108,6 @@ button.brand:enabled:hover{color:var(--accent)}
 }
 #syncPdd{margin:12px 0 0}
 @media(max-width:600px){
- #myBalance .account-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
- #myBalance .account-totals>div:nth-child(odd){border:none;padding-left:0}
  #settingsDialog #accountTabs button{padding-inline:6px;font-size:13px}
  #settingsDialog .account-ident small{font-size:12px}
  #settingsDialog #logout{padding-inline:10px}

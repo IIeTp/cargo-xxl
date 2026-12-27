@@ -85,7 +85,7 @@ assert.match(scarf.textContent,/Фактический вес · 85 г/);
 assert.match(scarf.textContent,/Доставка уточняется/);
 assert.match($('myBalance').textContent,/Предварительный баланс/);
 assert.match($('myBalance').textContent,/Доставка0,50 BYN/);
-assert.match($('myBalance').textContent,/К доплате19,50 BYN/);
+assert.match($('myBalance').querySelector('summary').textContent,/К доплатеЗа всё время · предварительно19,50 BYN/);
 assert.equal($('openPreview').href,'http://127.0.0.1:8777/#recipient-a');
 $('closePreview').onclick();
 await document.querySelectorAll('.account-page')[1].onclick();
