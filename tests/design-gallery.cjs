@@ -3,6 +3,84 @@ const {chromium,firefox}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const origin='http://127.0.0.1:18770';
+async function peopleLayout(page,image){
+ await page.goto(origin+'/live.html?screen=people');
+ await page.locator('#accountRows .account-row').first().waitFor();
+ const summary=page.locator('#peopleDebt summary'),toggle=page.locator('#peopleToggle');
+ const placement=()=>page.evaluate(async()=>{
+  await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  return ['#peopleScope','#peopleDebt summary','#accountTotal','#peopleFilters','#accountRows','.account-row .account-edit'].map(selector=>{
+   const {x,y,width,height}=document.querySelector(selector).getBoundingClientRect();
+   return [x,y,width,height]
+  })
+ });
+ for(const width of [320,390,600,601,768,861,1024,1440]){
+  await page.setViewportSize({width,height:width>600?900:844});
+  const before=await placement();
+  await summary.click();
+  await page.locator('#accountPaid').waitFor();
+  assert.deepEqual(await placement(),before,'Debt details moved the directory at '+width);
+  if(width===390||width===1440)await image('people-debt-'+width);
+  await page.keyboard.press('Escape');
+  await page.locator('#accountPaid').waitFor({state:'hidden'});
+  assert.deepEqual(await placement(),before,'Closing debt details moved the directory at '+width);
+  if(await toggle.isVisible()){
+   await toggle.click();
+   await page.locator('#peopleMore').waitFor();
+   assert.deepEqual(await placement(),before,'Filters moved the directory at '+width);
+   if(width===390){
+    await image('people-filters');
+    await page.locator('#peopleBalanceButton').click();
+    await page.locator('#orderOptions [data-value=due]').click();
+    assert.equal(await page.locator('#peopleBalance').inputValue(),'due');
+    await page.locator('#peopleResetFilters').click()
+   }else if(width===320){
+    await page.keyboard.press('Escape');
+    assert.ok(await toggle.evaluate(el=>document.activeElement===el))
+   }else await page.locator('#peopleTitle').click();
+   await page.locator('#peopleMore').waitFor({state:'hidden'});
+   assert.deepEqual(await placement(),before,'Closing filters moved the directory at '+width)
+  }
+ }
+ // Pause the offline response so we can compare the actual loading and loaded frames.
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:width>600?900:844});
+  await page.evaluate(()=>{
+   const original=window.fetch;
+   const ready=new Promise(resolve=>{window.finishReport=resolve});
+   window.fetch=async(...args)=>{
+    if(args[0]==='/api/report'){window.fetch=original;await ready}
+    return original(...args)
+   }
+  });
+  const link=page.locator('.account-page').first();
+  await link.scrollIntoViewIfNeeded();
+  const list=await placement();
+  await link.click();
+  const close=page.locator('#closePreview'),position=await close.boundingBox();
+  await page.evaluate(()=>window.finishReport());
+  await page.locator('#reportDialog #myPurchases').waitFor();
+  assert.deepEqual(await close.boundingBox(),position,'Preview changed height after loading at '+width);
+  await image('people-preview-'+width);
+  await close.click();
+  assert.deepEqual(await placement(),list,'Lost position in the directory at '+width)
+ }
+ await page.goto(origin+'/live.html?screen=people&long');
+ await page.locator('.account-display').first().waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ for(const width of [320,366,390,861,1023,1024,1301,1440]){
+  await page.setViewportSize({width,height:width>600?900:844});
+  const first=page.locator('.account-row').first();
+  assert.match(await first.locator('.account-due strong').innerText(),/\d{5},\d{2} BYN/);
+  assert.ok(await first.evaluate(row=>[row,...row.querySelectorAll('.account-name,.account-number,.account-due')].every(e=>e.scrollWidth<=e.clientWidth+1)),'Directory overflow at '+width);
+  assert.ok(await first.locator('.account-number span,.account-due strong').evaluateAll(values=>values.every(el=>{
+   const text=document.createRange();text.selectNodeContents(el);
+   return text.getClientRects().length===1&&el.scrollWidth<=el.clientWidth+1
+  })),'Split amount at '+width);
+  if(width===320||width===861)await image('people-long-'+width)
+ }
+}
 async function run(engine,out){
  // Keep desktop scrollbars enabled so a mobile frame cannot silently lose image width.
  const browser=await engine.launch(engine===chromium?{ignoreDefaultArgs:['--hide-scrollbars']}:undefined);
@@ -136,6 +214,7 @@ async function run(engine,out){
   }
   await page.locator('#refundSave').click();
   await refund.waitFor({state:'hidden'});
+  await peopleLayout(page,image);
   await page.goto(origin+'/recipient.html');
   const cards=page.locator('#myItems .my-item');
   await cards.first().waitFor();

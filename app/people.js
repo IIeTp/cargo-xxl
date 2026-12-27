@@ -81,10 +81,13 @@ function pendingLabel(a){
  return 'Предварительно · '+[a.missingPrice?'нет цены в BYN у '+a.missingPrice:'',
   a.missingDelivery?'доставка пока не учтена · '+a.missingDelivery:'',a.review?'проверить списания у '+a.review:''].filter(Boolean).join(' · ')
 }
-function balanceLabel(a,due=a.due){
- if(due>0)return 'К доплате '+byn(due);
- if(due<0)return (a.partial||!a.items.length?'Аванс ':'Переплата ')+byn(-due);
+function balanceTitle(a,due){
+ if(due>0)return 'К доплате';
+ if(due<0)return a.partial||!a.items.length?'Аванс':'Переплата';
  return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
+}
+function balanceLabel(a,due=a.due){
+ return balanceTitle(a,due)+(due?' '+byn(Math.abs(due)):'')
 }
 const peopleScope=loadSwitcher('people',renderPeople);
 const peopleFilters=listFilters('people',renderPeople,{
@@ -92,6 +95,30 @@ const peopleFilters=listFilters('people',renderPeople,{
  fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField],
  sort:[['name','По имени'],['due','Больше долг'],['credit','Больше аванс'],['count','Больше покупок']]
 });
+// Both disclosures float over the list. The filter listbox itself lives in
+// the top layer and is temporarily outside the filter bar in the DOM.
+function bindPeopleDisclosures(){
+ const debt=$('peopleDebt'),toggle=$('peopleToggle'),fields=$('peopleMore');
+ const expanded=()=>toggle.getAttribute('aria-expanded')==='true';
+ const closeFilters=()=>toggle.setAttribute('aria-expanded','false');
+ function dismiss(event){
+  if(debt.open&&!debt.contains(event.target))debt.open=false;
+  if(expanded()&&!toggle.contains(event.target)&&!fields.contains(event.target)&&
+    !$('orderOptions').contains(event.target))closeFilters()
+ }
+ document.addEventListener('pointerdown',dismiss);
+ document.addEventListener('focusin',dismiss);
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||$('peoplePage').hidden||document.querySelector('dialog[open]'))return;
+  if(debt.open){
+   debt.open=false;debt.querySelector('summary').focus({preventScroll:true})
+  }else if(expanded()&&!$('orderOptions').contains(event.target)){
+   closeFilters();toggle.focus({preventScroll:true})
+  }else return;
+  event.preventDefault()
+ })
+}
+bindPeopleDisclosures();
 function matchesBalance(a,key){
  if(key==='due')return a.due>0;
  if(key==='credit')return a.due<0;
@@ -132,6 +159,7 @@ function renderPeople(){
  if(filters.sort==='due')users.sort((a,b)=>b.due-a.due);
  if(filters.sort==='credit')users.sort((a,b)=>a.due-b.due);
  if(filters.sort==='count')users.sort((a,b)=>b.items.length-a.items.length);
+ $('peopleCount').textContent=users.length;
  let total=0,paid=0,debt=0,credit=0;
  for(const a of users){
   total+=a.total;paid+=a.paid;debt+=Math.max(0,a.due);credit+=Math.max(0,-a.due);
@@ -141,27 +169,31 @@ function renderPeople(){
   name.onclick=()=>openAccount('rename',a.name);
   const change=el('span','edit-mark');change.setAttribute('aria-hidden','true');name.append(change);
   const display=personalName(a.name);
+  profile.append(recipientAvatar(a.name),name);
   if(display!==a.name){
-   name.append(el('small','account-display','На странице · '+display));
+   profile.append(el('small','account-display','На странице · '+display));
    name.setAttribute('aria-label','Изменить пользователя · '+a.name+' · На странице · '+display)
   }
-  profile.append(recipientAvatar(a.name),name);
   if(a.items.length){
    const list=el('button','account-orders','Покупки · '+a.items.length);
+   list.setAttribute('aria-label',list.textContent+' · '+a.name);
    list.onclick=()=>showPersonOrders(a.name,a.period.key);profile.append(list);
    if(a.period.label)profile.append(el('small','account-period',a.period.label));
    if(a.charged<a.items.length)profile.append(el('small','','Вне долга · '+(a.items.length-a.charged)))
   }else profile.append(el('small','','Нет покупок'));
   row.append(profile);
-  for(const [title,amount,n] of [['Товары',a.goods,a.missingPrice],['Доставка',a.shipping,a.missingDelivery],['Внесено всего',a.paid,0]]){
-   const cell=el('div','account-number');
+  for(const [kind,title,amount,n] of [['goods','Товары',a.goods,a.missingPrice],['shipping','Доставка',a.shipping,a.missingDelivery],['paid','Внесено всего',a.paid,0]]){
+   const cell=el('div','account-number account-'+kind);
    cell.append(el('small','account-caption',title),el('span','',n&&n===a.charged?'—':byn(amount)));
-   if(n)cell.append(el('small','',title==='Товары'?'Без цены · '+n:'Без расчёта · '+n));
-   if(title==='Доставка'&&a.charged)cell.append(el('small','',measuredSummary(a.items.filter(billable))));
+   if(n&&n<a.charged)cell.append(el('small','',kind==='goods'?'Без цены · '+n:'Без расчёта · '+n));
+   if(kind==='goods'&&n&&n===a.charged)cell.append(el('small','','Нет цены в BYN'));
+   if(kind==='shipping'&&a.charged)cell.append(el('small','',measuredSummary(a.items.filter(billable))));
    row.append(cell)
   }
   const balance=el('div','account-due');
-  balance.append(el('small','account-caption','За всё время'),el('strong',a.due>0?'outstanding':'',balanceLabel(a.account)));
+  const title=balanceTitle(a.account,a.due);
+  balance.append(el('small',a.due?'balance-kind':'account-caption',a.due?title+' ':'За всё время'),
+   el('strong',a.due>0?'outstanding':'',a.due?byn(Math.abs(a.due)):title));
   if(a.account.partial)balance.append(el('small','',a.account.review?'Проверить списания':'Предварительно'));
   if(a.account.partial&&a.due===0)balance.classList.add('incomplete');
   const btn=el('button','link','Платежи');
@@ -183,6 +215,7 @@ function renderPeople(){
  $('accountPeriod').textContent=peopleScope.value==='current'?'Выбранные покупки':peopleScope.title;
  $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
  $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
+ $('peopleDebt').classList.toggle('large-sum',$('accountDebt').textContent.length>11);
  const missing=actual.filter(o=>billable(o)&&!whoKey(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
  const hint=$('accountHint');
  hint.textContent=[users.some(a=>a.missingDelivery)?'Часть доставки ещё не учтена.':

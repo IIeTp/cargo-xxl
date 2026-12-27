@@ -1,20 +1,23 @@
 <section id="peoplePage" class="view" aria-labelledby="peopleTitle" hidden>
  <div class="topline heading-tools">
-  <div><h1 id="peopleTitle">Пользователи</h1></div>
+  <h1 id="peopleTitle">Пользователи <span id="peopleCount"></span></h1>
   <button id="newPerson" aria-label="Добавить пользователя" class="main"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 20v-1a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v1M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M19 8v7m-3.5-3.5h7"/></svg>Добавить</button>
+  <div id="peopleScope"></div>
  </div>
- <div id="peopleScope"></div>
  <div class="account-panel">
   <div class="box people-balance">
-  <details class="report-account">
-    <summary><span class="debt-label">Общий долг<small>За всё время</small></span><strong id="accountDebt"></strong></summary>
-    <div class="report-payments">
-     <div><small>Внесено</small><strong id="accountPaid"></strong></div>
-     <div><small>Авансы и переплаты</small><strong id="accountCredit"></strong></div>
-    </div>
-  </details>
-  <div class="selection-total"><span id="accountPeriod"></span><strong id="accountTotal"></strong></div>
-  <p class="dim" id="accountHint"></p></div>
+   <details class="report-account" id="peopleDebt">
+     <summary><span class="debt-label">Общий долг<small>За всё время</small></span><strong id="accountDebt"></strong></summary>
+     <div class="report-payments">
+      <div><small>Внесено</small><strong id="accountPaid"></strong></div>
+      <div><small>Авансы и переплаты</small><strong id="accountCredit"></strong></div>
+     </div>
+   </details>
+   <div class="people-subtotal">
+    <div class="selection-total"><span id="accountPeriod"></span><strong id="accountTotal"></strong></div>
+    <p class="dim" id="accountHint" hidden></p>
+   </div>
+  </div>
   <div id="peopleFilters"></div>
    <div class="account-list">
    <div class="account-grid account-head" aria-hidden="true"><span>Получатель</span><span>Товары</span><span>Доставка</span><span>Внесено всего</span><span>Баланс за всё время</span><span></span></div>
@@ -25,7 +28,7 @@
 <dialog id="reportDialog" aria-label="Личная страница">
  <div class="report-tools">
   <button type="button" class="main" id="copyPreview">Скопировать ссылку</button>
-  <a id="openPreview" target="_blank" rel="noopener noreferrer">Открыть в новой вкладке ↗</a>
+  <a id="openPreview" target="_blank" rel="noopener noreferrer" aria-label="Открыть в новой вкладке" title="Открыть в новой вкладке"><svg class="section-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg><span>Открыть в новой вкладке</span></a>
   <button type="button" id="closePreview" autofocus>Закрыть</button>
  </div>
  <input id="previewUrl" readonly aria-label="Личная ссылка" hidden>
