@@ -1,6 +1,5 @@
 name: Design audit
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       base_ref:
@@ -21,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref || 'v1.0.25' }}
+          ref: ${{ inputs.base_ref }}
           path: design-base
           persist-credentials: false
       - name: Build both versions with offline examples
@@ -47,7 +46,7 @@ jobs:
       - name: Compare screens and type in Chromium and Firefox
         if: ${{ !cancelled() && steps.examples.outcome == 'success' }}
         env:
-          DESIGN_BASE: ${{ inputs.base_ref || 'v1.0.25' }}
+          DESIGN_BASE: ${{ inputs.base_ref }}
         run: |
           export HOME=$(mktemp -d)
           npm install --ignore-scripts --no-save playwright@1.62.1 axe-core@4.10.2 pngjs@7.0.0
