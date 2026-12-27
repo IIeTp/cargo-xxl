@@ -125,6 +125,7 @@ function enableOrderSync(space){
  function sync(order='',market='pdd',alias=''){
   inbox.dataset.market=market;inbox.dataset.alias=alias;
   inbox.dataset.order=order;
+  if(market==='dewu')return reportSync('Для обновления отметь заказы в Dewu и передай их из расширения ещё раз. Cargo XXL покажет изменения.');
   reportSync('Запрашиваю список через расширение…');
   clearTimeout(syncTimeout);
   syncTimeout=setTimeout(()=>reportSync('Расширение не ответило. Включи расширение Cargo XXL в этом браузере, проверь адрес сервера и обнови обе вкладки.'),4500);

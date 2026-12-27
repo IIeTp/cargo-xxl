@@ -1,12 +1,18 @@
 const importDialog=$('pddDialog'),importStatus=$('pddStatus');
 let pddItems=[],importBusy=false,pddTask=null;
 const pddTranslations=new Map();
+const marketPrefixes=new Map([['1688','a8-'],['taobao','tb-'],['dewu','dw-']]);
+function marketImage(market,path){
+ if(typeof path!=='string'||path.length>512||path.includes('..'))return false;
+ if(!path)return true;
+ const match=path.match(/^https:\/\/((?:[a-z0-9-]+\.)+)(alicdn|poizon|dewu)\.com\/[a-zA-Z0-9_.~%+/@,=-]+$/);
+ return !!match&&(market==='dewu'?match[2]!=='alicdn':match[2]==='alicdn')
+}
 function validMarket(r){
  const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,36}$/.test(v);
- if(!['1688','taobao'].includes(r.market)||!id(r.account)||r.account.length>24||!id(r.orderId)||!id(r.lineId)||
-    typeof r.id!=='string'||!r.id.startsWith(r.market==='1688'?'a8-':'tb-')||!/^(a8|tb)-[a-f0-9]{32}$/.test(r.id))return false;
- if(typeof r.path!=='string'||r.path.length>512||r.path.includes('..')||
-    (r.path&&!/^https:\/\/(?:[a-z0-9-]+\.)+alicdn\.com\/[a-zA-Z0-9_.~%+/@,=-]+$/.test(r.path)))return false;
+ if(!marketPrefixes.has(r.market)||!id(r.account)||r.account.length>24||!id(r.orderId)||!id(r.lineId)||
+    typeof r.id!=='string'||!r.id.startsWith(marketPrefixes.get(r.market))||!/^[a-z0-9]{2}-[a-f0-9]{32}$/.test(r.id)||
+    !marketImage(r.market,r.path))return false;
  const a=r.parcels;
  return a===undefined||Array.isArray(a)&&a.length>1&&a.length<=100&&a.every((p,i)=>
   typeof p?.tracking==='string'&&/^[A-Z0-9]{6,48}$/.test(p.tracking)&&typeof p.carrier==='string'&&
@@ -149,12 +155,14 @@ function openImport(){
  switchPage('Orders');
  if(!importDialog.open)importDialog.showModal()
 }
+let previewSequence=0;
 function pddReset(){
+ previewSequence++;
  pddTask=null;pddTranslations.clear();$('pddAi').checked=true;
  pddItems=[];pddVisible=[];pddMatches=[];pddNames=new Set(recipientNames);incomingFilters.clear();
  importGallery.clear();$('pddIntro').hidden=false;
  $('pddSummary').hidden=$('pddCommit').hidden=true;
- importStatus.textContent='Для 1688 и Taobao выбери заказы в открытом списке или загрузи файл через панель расширения.'
+ importStatus.textContent='Pinduoduo, Taobao, 1688 и Dewu · Выбери заказы в расширении или загрузи JSON.'
 }
 function pddDifference(item,key){
  const line=el('div','pdd-diff');
@@ -269,17 +277,27 @@ function showImportGroup(group,page=0){
 for(const [group,[id]] of Object.entries(importGroups))$(id).onclick=()=>showImportGroup(group);
 $('pddPrev').onclick=()=>showImportGroup(pddGroup,pddPage-1);
 $('pddNext').onclick=()=>showImportGroup(pddGroup,pddPage+1);
-function previewPdd(text){
+async function previewPdd(text){
  if(importBusy)return;
  openImport();pddReset();
  let packet;
  try{packet=JSON.parse(text)}catch{}
- const parsed=decodePddExport(packet);
- if(!parsed||!parsed.rows.every(r=>validPdd(r)&&!!r.market===(packet?.format==='cargoxxl/market-1'))){
+ const dewu=packet?.format==='cargo-xxl/dewu-review';
+ const seq=previewSequence;
+ let parsed;
+ try{
+  if(dewu)importStatus.textContent='Проверяю заказы Dewu…';
+  parsed=dewu?await decodeDewu(packet):decodePddExport(packet)
+ }catch(error){
+  if(seq===previewSequence)importStatus.textContent=dewu&&!globalThis.crypto?.subtle?error.message:'Не удалось разобрать заказы. Проверь файл и повтори импорт.';
+  return
+ }
+ if(seq!==previewSequence)return;
+ if(!parsed||!parsed.rows.every(r=>validPdd(r)&&!!r.market===(dewu||packet?.format==='cargoxxl/market-1'))){
   importStatus.textContent='Не удалось прочитать данные. Проверь формат JSON и поля покупок.';return
  }
  const {rows,source,skipped:ignored,prices,multiple}=parsed;
- const warnings=[ignored?'Пропущено '+ignored:'',prices?'Разные суммы '+prices:'',multiple?'Составные или пустые заказы '+multiple:''].filter(Boolean);
+ const warnings=[...(parsed.warnings||[]),ignored?'Пропущено '+ignored:'',prices?'Разные суммы '+prices:'',multiple?'Составные или пустые заказы '+multiple:''].filter(Boolean);
  if(!rows.length){
   importStatus.textContent=[source,'Нет подходящих оплаченных заказов',...warnings].join(' · ');return
  }
@@ -312,7 +330,7 @@ $('pddFile').onchange=async()=>{
  const file=$('pddFile').files[0];$('pddFile').value='';
  if(!file)return;
  if(file.size>pddLimitBytes){importStatus.textContent='Размер JSON превышает 32 МБ.';return}
- try{previewPdd(await file.text())}catch{importStatus.textContent='Не удалось прочитать файл.'}
+ try{const seq=++previewSequence,text=await file.text();if(seq===previewSequence)await previewPdd(text)}catch{importStatus.textContent='Не удалось прочитать файл.'}
 };
 function revealImportItem(item){
  incomingFilters.clear();
@@ -421,7 +439,7 @@ $('pddSave').onclick=async()=>{
 $('pddInbox').oninput=()=>{
  const text=$('pddInbox').value;$('pddInbox').value='';
  if(text.length>pddLimitBytes){importStatus.textContent='Слишком большой объём данных. Выбери более короткий период.';return}
- if(text)previewPdd(text)
+ if(text)return previewPdd(text)
 };
 if(typeof location!=='undefined'){
  const success=location.hash.match(/^#orders-(\d+)-(\d+)$/);

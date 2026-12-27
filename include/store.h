@@ -15,7 +15,7 @@ int update_person(sqlite3 *db,json_t *input,json_t **out);
 int remove_record(sqlite3 *db,json_t *input,json_t **out);
 int allocate_refund(sqlite3 *db,json_t *input,json_t **out);
 bool market_id(const char *id);
-bool market_photo(const char *path);
+bool market_photo(const char *market,const char *path);
 int market_batch(sqlite3 *db,json_t *rows,json_t *batch);
 int market_link(sqlite3 *db,json_t *row);
 int market_details(sqlite3 *db,json_t *items);

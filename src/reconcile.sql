@@ -7,7 +7,7 @@ CREATE TEMP TABLE candidates AS
  FROM orders o LEFT JOIN bank_links l ON l.order_id=o.id
  LEFT JOIN market_allocations a ON a.order_id=o.id LEFT JOIN market_lines m ON m.id=a.line
  WHERE o.cny>0 AND o.id NOT GLOB 'mp-*'
- AND (m.id IS NOT NULL OR (o.id NOT GLOB 'tb-*' AND o.id NOT GLOB 'a8-*'));
+ AND (m.id IS NOT NULL OR (o.id NOT GLOB 'tb-*' AND o.id NOT GLOB 'a8-*' AND o.id NOT GLOB 'dw-*'));
 CREATE INDEX candidates_key ON candidates(market,day,amount);
 CREATE INDEX candidates_local ON candidates(market,bank_day,amount);
 CREATE INDEX candidates_group ON candidates(market,account,ordered_at,tracking);

@@ -12,7 +12,8 @@ function setProductLink(link,goodsId,market,product){
   (link.querySelector('span')||link).textContent='Открыть товар';
   return true
  }
- const available=typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
+ // Dewu exports an SPU identifier but no verified public product URL.
+ const available=market!=='dewu'&&typeof goodsId==='string'&&/^[1-9]\d{0,31}$/.test(goodsId);
  link.hidden=!available;
  if(available){
   const name=marketplaceName(market);
