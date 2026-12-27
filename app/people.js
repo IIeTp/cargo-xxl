@@ -81,10 +81,13 @@ function pendingLabel(a){
  return 'Предварительно · '+[a.missingPrice?'нет цены в BYN у '+a.missingPrice:'',
   a.missingDelivery?'доставка пока не учтена · '+a.missingDelivery:'',a.review?'проверить списания у '+a.review:''].filter(Boolean).join(' · ')
 }
-function balanceLabel(a,due=a.due){
- if(due>0)return 'К доплате '+byn(due);
- if(due<0)return (a.partial||!a.items.length?'Аванс ':'Переплата ')+byn(-due);
+function balanceTitle(a,due){
+ if(due>0)return 'К доплате';
+ if(due<0)return a.partial||!a.items.length?'Аванс':'Переплата';
  return a.partial?'Сумма уточняется':a.items.length?'Всё оплачено':'Нет задолженности'
+}
+function balanceLabel(a,due=a.due){
+ return balanceTitle(a,due)+(due?' '+byn(Math.abs(due)):'')
 }
 const peopleScope=loadSwitcher('people',renderPeople);
 const peopleFilters=listFilters('people',renderPeople,{
@@ -166,11 +169,11 @@ function renderPeople(){
   name.onclick=()=>openAccount('rename',a.name);
   const change=el('span','edit-mark');change.setAttribute('aria-hidden','true');name.append(change);
   const display=personalName(a.name);
+  profile.append(recipientAvatar(a.name),name);
   if(display!==a.name){
-   name.append(el('small','account-display','На странице · '+display));
+   profile.append(el('small','account-display','На странице · '+display));
    name.setAttribute('aria-label','Изменить пользователя · '+a.name+' · На странице · '+display)
   }
-  profile.append(recipientAvatar(a.name),name);
   if(a.items.length){
    const list=el('button','account-orders','Покупки · '+a.items.length);
    list.setAttribute('aria-label',list.textContent+' · '+a.name);
@@ -182,12 +185,15 @@ function renderPeople(){
   for(const [kind,title,amount,n] of [['goods','Товары',a.goods,a.missingPrice],['shipping','Доставка',a.shipping,a.missingDelivery],['paid','Внесено всего',a.paid,0]]){
    const cell=el('div','account-number account-'+kind);
    cell.append(el('small','account-caption',title),el('span','',n&&n===a.charged?'—':byn(amount)));
-   if(n)cell.append(el('small','',kind==='goods'?'Без цены · '+n:'Без расчёта · '+n));
+   if(n&&n<a.charged)cell.append(el('small','',kind==='goods'?'Без цены · '+n:'Без расчёта · '+n));
+   if(kind==='goods'&&n&&n===a.charged)cell.append(el('small','','Нет цены в BYN'));
    if(kind==='shipping'&&a.charged)cell.append(el('small','',measuredSummary(a.items.filter(billable))));
    row.append(cell)
   }
   const balance=el('div','account-due');
-  balance.append(el('small','account-caption','За всё время'),el('strong',a.due>0?'outstanding':'',balanceLabel(a.account)));
+  const title=balanceTitle(a.account,a.due);
+  balance.append(el('small',a.due?'balance-kind':'account-caption',a.due?title+' ':'За всё время'),
+   el('strong',a.due>0?'outstanding':'',a.due?byn(Math.abs(a.due)):title));
   if(a.account.partial)balance.append(el('small','',a.account.review?'Проверить списания':'Предварительно'));
   if(a.account.partial&&a.due===0)balance.classList.add('incomplete');
   const btn=el('button','link','Платежи');

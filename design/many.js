@@ -1,3 +1,8 @@
+// Exercise the narrow directory with a long public name and a five-digit advance.
+if(scene==='people'&&new URLSearchParams(location.search).has('long')){
+ demoData.profiles={'Анна':'Анна Александровна Ковалевская'};
+ demoData.payments.push({name:'Анна',amount:1234567,day:'2026-11-18',note:'Аванс'})
+}
 // Populate the long-list example with synthetic copies of the four sample products.
 if(scene==='many'){
  const products=demoData.orders.slice(0,4);

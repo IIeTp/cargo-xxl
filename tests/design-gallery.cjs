@@ -35,6 +35,9 @@ async function peopleLayout(page,image){
     await page.locator('#orderOptions [data-value=due]').click();
     assert.equal(await page.locator('#peopleBalance').inputValue(),'due');
     await page.locator('#peopleResetFilters').click()
+   }else if(width===320){
+    await page.keyboard.press('Escape');
+    assert.ok(await toggle.evaluate(el=>document.activeElement===el))
    }else await page.locator('#peopleTitle').click();
    await page.locator('#peopleMore').waitFor({state:'hidden'});
    assert.deepEqual(await placement(),before,'Closing filters moved the directory at '+width)
@@ -62,6 +65,17 @@ async function peopleLayout(page,image){
   await image('people-preview-'+width);
   await close.click();
   assert.deepEqual(await placement(),list,'Lost position in the directory at '+width)
+ }
+ await page.goto(origin+'/live.html?screen=people&long');
+ await page.locator('.account-display').first().waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ for(const width of [320,390,861,1024,1440]){
+  await page.setViewportSize({width,height:width>600?900:844});
+  const first=page.locator('.account-row').first();
+  assert.match(await first.locator('.account-due strong').innerText(),/\d{5},\d{2} BYN/);
+  assert.ok(await first.evaluate(row=>[row,...row.querySelectorAll('.account-name,.account-number,.account-due')].every(e=>e.scrollWidth<=e.clientWidth+1)),'Directory overflow at '+width);
+  assert.ok(await first.locator('.account-due strong').evaluate(s=>s.clientHeight<=Math.ceil(parseFloat(getComputedStyle(s).lineHeight))),'Split balance at '+width);
+  if(width===320||width===861)await image('people-long-'+width)
  }
 }
 async function run(engine,out){
