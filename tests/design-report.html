@@ -21,6 +21,7 @@ summary{cursor:pointer;min-height:34px;padding-block:6px}li{overflow-wrap:anywhe
 @media(max-width:600px){body{padding:14px}nav{gap:7px}select,button{padding-inline:8px}}
 </style>
 <h1>Cargo XXL · Проверка дизайна</h1>
+<p id="versions"></p>
 <p id="summary"></p><p id="failure"></p>
 <nav aria-label="Пример">
  <label>Экран<select id="screen"></select></label>
@@ -30,18 +31,19 @@ summary{cursor:pointer;min-height:34px;padding-block:6px}li{overflow-wrap:anywhe
 </nav>
 <div id="result" aria-live="polite"></div>
 <h2>Типографика</h2>
-<p>Размер в пикселях · насыщенность · высота строки · интервал между буквами</p>
+<p>Шрифт · размер в пикселях · насыщенность · высота строки · интервал между буквами · начертание цифр</p>
 <div class="scroll"><table><thead><tr><th>Текст</th><th>Базовая версия</th><th>Проверяемая версия</th></tr></thead><tbody></tbody></table></div>
 <details><summary id="notes"></summary><ul id="findings"></ul></details>
 <div class="pick"><button id="base">Базовая версия</button><button id="pr">Проверяемая версия</button><span id="hint"></span></div>
 <div class="scroll" id="shot"><img alt="Снимок выбранного экрана в исходном размере"></div>
 <p><a href="audit.json">Все измерения</a> · <a href="impeccable.json">Отчёт Impeccable</a></p>
 <script>
-const {samples,pictures,issues}=/*RESULTS*/;
+const {baseRef,revision,samples,pictures,issues}=/*RESULTS*/;
 const $=id=>document.getElementById(id);
 const roles={heading:'Заголовок',title:'Товар',variant:'Вариант',price:'Цена',field:'Поле',amount:'Сумма'};
 const findShot=row=>pictures.find(p=>p.id===[row.engine,row.width,row.key].join('-'));
 const changed=samples.filter(r=>r.typeChanged||findShot(r)?.changed||r.pr.overflow>r.base.overflow);
+$('versions').textContent='База · '+baseRef+'   →   Проверка · '+revision.slice(0,12);
 $('summary').textContent='Проверено '+samples.length+' сочетаний экрана, ширины и браузера. Изменились стили текста в '+samples.filter(r=>r.typeChanged).length+', снимки — в '+pictures.filter(p=>p.changed).length+' из '+pictures.length+'.';
 $('failure').textContent=issues.join('\n');
 function add(id,field,caption){
@@ -75,7 +77,7 @@ function render(){
  const pic=findShot(row);
  for(const id of ['base','pr'])$(id).hidden=!pic||!pic.changed;
  if(!pic){$('hint').textContent='Снимки доступны в Chromium для 390 и 1440 px.';return}
- $('hint').textContent=pic.changed?'Снимки различаются · 1∶1':'Снимки одинаковые · 1∶1';
+ $('hint').textContent=pic.changed?'Снимки различаются · 1∶1':'Снимки совпадают в пределах 2 уровней на канал · 1∶1';
  function present(view){
   for(const id of ['base','pr'])$(id).setAttribute('aria-pressed',String(view===id));
   shot.firstElementChild.src=pic.id+(view==='base'&&pic.changed?'-base':'')+'.png'

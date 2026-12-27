@@ -1,5 +1,6 @@
 // Compare the real UI on deterministic examples only. Never connect to a Cargo server.
 const {chromium,firefox}=require('playwright');
+const {PNG}=require('pngjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
@@ -19,6 +20,7 @@ const scenes=[
  ['recipient','Личная страница','#myPurchases','#myItems .my-item']
 ];
 const samples=[],issues=[],pictures=[];
+const baseRef=process.env.DESIGN_BASE||'v1.0.25',revision=process.env.GITHUB_SHA||'';
 const files=new Map();
 for(const [version,root] of [['base','design-base'],['pr','.']]){
  for(const name of ['live','recipient']){
@@ -26,15 +28,44 @@ for(const [version,root] of [['base','design-base'],['pr','.']]){
  }
 }
 
+// Browser compositing can round the same photo channel a couple of values apart.
+// Compare decoded pixels. A single larger change still warrants review.
+function pixelsChanged(before,after){
+ if(before.equals(after))return false;
+ const a=PNG.sync.read(before),b=PNG.sync.read(after);
+ if(a.width!==b.width||a.height!==b.height)return true;
+ return a.data.some((value,i)=>Math.abs(value-b.data[i])>2)
+}
+
 async function measure(scope){
  await document.fonts.ready;
  const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
  const first=selector=>[...scope.querySelectorAll(selector)].find(visible);
- await Promise.all([...scope.querySelectorAll('img')].filter(visible).slice(0,4).map(img=>img.decode()));
- await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+ const frame=()=>new Promise(done=>requestAnimationFrame(()=>done()));
+ const page=scope.closest('#pageScroll');
+ const reset=()=>{
+  window.scrollTo(0,0);
+  if(page)page.scrollTop=0;
+  scope.scrollTop=0
+ };
+ // Scroll anchoring and virtualisation can change the initial position as fonts load.
+ reset();await frame();await frame();
+ // Firefox cannot decode lazy images outside the viewport. Wait for the actual
+ // visible set, including any newly mounted cards, without forcing a lazy load.
+ const deadline=performance.now()+5000;
+ for(let ready=0;ready<2;){
+  reset();await frame();
+  const pending=[...scope.querySelectorAll('img')].filter(img=>{
+   if(!visible(img)||img.complete&&img.naturalWidth)return false;
+   const r=img.getBoundingClientRect();
+   return r.width&&r.height&&r.top<innerHeight&&r.bottom>0&&r.left<innerWidth&&r.right>0
+  });
+  if(pending.length&&performance.now()>deadline)throw Error('Не загружены видимые фото · '+pending.length);
+  ready=pending.length?0:ready+1
+ }
  const roles={
-  heading:'h1,h2',title:'.card-name',variant:'.card-meta',
-  price:'.cardcost strong,.recipient-price strong',amount:'#detailPrice strong,.refund-summary strong',
+  heading:'h1,h2',title:'.card-name',variant:'.card-meta,#detailVariant',
+  price:'.cardcost strong,.recipient-price strong,.ledger-item .ledger-amount b,.load-cost b',amount:'#detailPrice strong,.refund-summary strong',
   field:'input:not([type=checkbox],[type=radio],[type=hidden])'
  };
  const type={};
@@ -51,10 +82,14 @@ async function measure(scope){
   const size=parseFloat(getComputedStyle(node).fontSize);
   if(size<13)compactText.add(size+'px '+(node.id?'#'+node.id:node.className||node.localName))
  }
+ // Gallery rows intentionally extend into the margins of their section.
+ // Measure the document and its scroll containers, not the inner section.
+ const containers=[document.documentElement,page,scope].filter(el=>el&&el.clientWidth&&
+  (el===document.documentElement||getComputedStyle(el).overflowX!=='visible'));
  return {
   type,compactText:[...compactText].sort(),
   fontLoaded:[...document.fonts].some(f=>f.family.includes('Adwaita UI')&&f.status==='loaded'),
-  overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth,scope.scrollWidth-scope.clientWidth)
+  overflow:Math.max(0,...containers.map(el=>el.scrollWidth-el.clientWidth))
  }
 }
 
@@ -97,7 +132,7 @@ async function inspect(engine){
       if(!capture)continue;
       const shot=await page.screenshot({animations:'disabled',caret:'hide'});
       if(version==='base'){before=shot;continue}
-      const changed=!before.equals(shot);
+      const changed=pixelsChanged(before,shot);
       fs.writeFileSync(out+'/'+id+'.png',shot);
       if(changed)fs.writeFileSync(out+'/'+id+'-base.png',before);
       pictures.push({name,width,id,changed});
@@ -137,7 +172,7 @@ async function main(){
 }
 main().catch(e=>{console.error(e);issues.push(e.message);process.exitCode=1}).finally(()=>{
  fs.mkdirSync(out,{recursive:true});
- const data=JSON.stringify({samples,issues,pictures});
+ const data=JSON.stringify({baseRef,revision,samples,issues,pictures});
  fs.writeFileSync(out+'/audit.json',data);
  const template=fs.readFileSync('tests/design-report.html','utf8');
  fs.writeFileSync(out+'/index.html',template.replace('/*RESULTS*/',()=>data.replaceAll('<','\\u003c')))

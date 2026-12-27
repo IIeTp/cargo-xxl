@@ -2,6 +2,12 @@ name: Design audit
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'С чем сравнить выбранную ветку (тег, ветка или SHA)'
+        type: string
+        default: 'v1.0.25'
+        required: true
 permissions:
   contents: read
 jobs:
@@ -15,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha || 'v1.0.25' }}
+          ref: ${{ inputs.base_ref || 'v1.0.25' }}
           path: design-base
           persist-credentials: false
       - name: Build both versions with offline examples
@@ -40,9 +46,11 @@ jobs:
           python3 -m json.tool build/audit/impeccable.json > /dev/null
       - name: Compare screens and type in Chromium and Firefox
         if: ${{ !cancelled() && steps.examples.outcome == 'success' }}
+        env:
+          DESIGN_BASE: ${{ inputs.base_ref || 'v1.0.25' }}
         run: |
           export HOME=$(mktemp -d)
-          npm install --ignore-scripts --no-save playwright@1.62.1 axe-core@4.10.2
+          npm install --ignore-scripts --no-save playwright@1.62.1 axe-core@4.10.2 pngjs@7.0.0
           npx playwright install --with-deps chromium firefox
           node tests/design-audit.cjs
       - uses: actions/upload-artifact@v4
