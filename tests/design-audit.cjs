@@ -148,6 +148,21 @@ async function tryScreens(page,engine){
  await page.click('#peopleScope [data-scope=all]');
  await page.waitForSelector('#peopleScope [data-scope=all][aria-pressed=true]');
  smoke.checks.push('People details and scope');
+ const links=page.locator('#accountRows .account-orders');
+ await links.first().waitFor();
+ for(const width of [861,1024,1160,1161,1440]){
+  await page.setViewportSize({width,height:900});
+  const misplaced=await links.evaluateAll(buttons=>buttons.filter(button=>{
+   const name=button.parentElement.querySelector('.account-edit');
+   const label=document.createRange();
+   label.selectNodeContents(button);
+   return Math.abs(button.getBoundingClientRect().left-name.getBoundingClientRect().left)>1 ||
+    label.getClientRects().length!==1
+  }).length);
+  assert.equal(misplaced,0,'Purchase links under recipient names at '+width+'px')
+ }
+ await page.setViewportSize({width:390,height:844});
+ smoke.checks.push('Desktop purchase links line up with recipient names');
  await visit('recipient','#myItems .my-item');
  const debt=await page.textContent('#myBalance summary strong');
  await page.click('#myBalance summary');

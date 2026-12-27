@@ -20,7 +20,7 @@
 .account-edit,.account-orders{display:block;border:0;min-height:38px;text-align:left;padding:4px 0;background:none;max-width:100%;overflow-wrap:anywhere}
 .account-edit{font-size:18px;font-weight:650}
 .account-edit .account-display{margin-top:3px;font-weight:400;color:var(--muted)}
-.account-orders{font-size:14px;font-weight:550;color:var(--accent)}
+.account-orders{grid-column:2;font-size:14px;font-weight:550;color:var(--accent)}
 .account-edit:hover,.account-orders:hover{text-decoration:underline}
 .edit-mark{display:inline-block;vertical-align:middle;width:14px;height:5px;border:1.4px solid var(--muted);border-radius:0 1px 1px 0;transform:rotate(-45deg);margin:0 4px 4px 10px;position:relative}
 .edit-mark::before{content:"";position:absolute;left:-5px;top:-1px;border-right:3px solid var(--muted);border-block:2.5px solid transparent}
