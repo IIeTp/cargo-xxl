@@ -36,8 +36,6 @@ button.brand:enabled:hover{color:var(--accent)}
 #aiPrompt{margin-bottom:8px}
 #loginForm button,#aiForm button.main{margin-top:12px}
 #gateError:not(:empty),#settingsNote:not(:empty){margin:12px 0 0}
-#myPurchases{width:100%;align-self:start;min-width:0}
-#myItems{margin-top:18px}
 #myName,#myPurchases strong,#translationItem{overflow-wrap:anywhere}
 #settingsDialog small{display:block}
 #settingsDialog,#translateDialog{padding:var(--card);width:min(560px,96vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}

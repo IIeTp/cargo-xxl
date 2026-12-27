@@ -76,7 +76,7 @@ function reportGallery(host,list,cards,kind){
  let visible=[],mixed=false;
  const gallery=createGallery(list,(_,index)=>recipientCard(visible,index,kind,mixed));
  function draw(){
-  const {query,status,cost,weight,sort}=filters.read();
+  const {query,status,cost,weight,sort,filtered}=filters.read();
   mixed=cards.some(item=>item.load?.id!==cards[0].load?.id);
   visible=cards.filter(item=>{
    if(status!=='all'&&item.status!==status)return false;
@@ -87,7 +87,16 @@ function reportGallery(host,list,cards,kind){
   });
   sortByAmount(visible,sort,item=>item.total??item.cost);
   const heading=list.querySelector('h2');
-  if(heading)heading.textContent='Покупки · '+visible.length+(visible.length===cards.length?'':' из '+cards.length);
+  if(heading){
+   heading.textContent='Покупки · '+visible.length+(visible.length===cards.length?'':' из '+cards.length);
+   heading.setAttribute('aria-live','polite')
+  }
+  if(kind==='my-item'){
+   // Keep the search and its reset reachable when a filter leaves just one result.
+   host.hidden=!cards.length||(cards.length===1&&!query&&!filtered&&sort==='default');
+   list.classList.toggle('one-purchase',cards.length===1);
+   if(heading)heading.hidden=cards.length<2
+  }
   empty.hidden=!!visible.length;
   gallery.clear();gallery.set(visible)
  }
@@ -111,25 +120,35 @@ function reportBalance(panel,period,items,all,paid){
  const totals=el('div','account-totals'),part=reportTotals(items);
  const title=el('div','scope-caption',period);
  title.id='myPeriod';title.setAttribute('aria-live','polite');
- const amount=(label,n)=>{
-  const block=el('div');block.append(el('small','',label),el('strong','',byn(n)));return block
+ const amount=(label,n,pending)=>{
+  const block=el('div');
+  block.append(el('small','',label),n===null&&pending?el('span','awaiting',pending):el('strong','',byn(n)));
+  return block
  };
- totals.append(amount('Товары',part.goods),amount('Доставка',part.shipping));
+ const needsWeight=items.some(item=>item.charged&&!item.grams);
+ totals.append(amount('Товары',part.goods,'Уточняются'),amount('Доставка',part.shipping,needsWeight?'После взвешивания':'Тариф уточняется'));
  const line=el('div','selection-total');
  const sum=part.goods===null&&part.shipping===null?null:part.total;
- line.append(title,el('strong','',(part.partial?'Учтено · ':'')+byn(sum)));
+ line.append(title);
+ // A missing component is not a zero. Avoid repeating a single known amount as a total.
+ if(part.goods!==null&&part.shipping!==null&&items.length)
+  line.append(el('strong','',(part.partial?'Учтено · ':'')+byn(sum)));
  panel.replaceChildren(line,totals);
- if(part.partial)panel.append(el('p','dim',['Предварительный баланс.',part.missing?'Часть цен уточняется.':'',
-  part.unweighed?'Доставка учитывается после взвешивания и расчёта тарифа.':''].filter(Boolean).join(' ')));
+ totals.hidden=!items.length;
+ const notes=[];
+ if(part.missing&&part.goods!==null)notes.push('Учтены только известные цены.');
+ if(part.unweighed&&part.shipping!==null)notes.push('Доставка рассчитана не для всех товаров.');
+ if(notes.length)panel.append(el('p','dim',notes.join(' ')));
  const due=all.total-paid,details=el('details','report-account'),summary=el('summary');
  const heading=el('span','debt-label',due<0?'Аванс':due>0?'К доплате':all.partial?'Учтено':'Всё оплачено');
  const balance=el('strong',due>0?'outstanding':'',byn(Math.abs(due)));
+ if(balance.textContent.length>11)balance.classList.add('large-sum');
  heading.append(el('small','',all.partial?'За всё время · предварительно':'За всё время'));
  summary.append(heading,balance);
  const values=el('div','report-payments');
  values.append(amount('Начислено',all.total),amount('Внесено',paid));
  details.append(summary,values);
- if(all.partial)details.append(el('p','dim','Общий баланс предварительный. В нём учтены только известные суммы.'));
+ if(all.partial)details.append(el('p','dim','Предварительный баланс учитывает только известные суммы.'));
  details.open=!!expanded;
  panel.prepend(details)
 }
@@ -163,7 +182,11 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
  purchaseGallery?.clear();
  const panel=$('myBalance'),list=$('myItems'),filters=$('myFilters');
  panel.replaceChildren();list.replaceChildren(el('h2'));
- $('myName').textContent=result.name+' · Мои покупки';
+ $('myName').textContent='Мои покупки';
+ $('myRecipient').textContent=result.name;
+ $('myRecipient').parentElement.hidden=!result.name;
+ // Size the page by the whole report. Switching loads and searching should not move the controls.
+ $('myPurchases').dataset.size=result.items.length<=1?'single':result.items.length<=2?'pair':'many';
  const loads=result.loads||{};
  const cards=result.items.map(o=>recipientItem({...o,load:loads[o.load]}));
  const totals=reportTotals(cards),picker=loadSwitcher('my',show);
@@ -179,7 +202,6 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
   empty.remove();
   if(purchaseGallery)purchaseGallery.show(items);
   else purchaseGallery=reportGallery(filters,list,items,'my-item');
-  filters.hidden=!items.length;
   if(!items.length){
    empty.textContent=cards.length?'В этом грузе нет ваших покупок. Выберите другой груз или откройте «Все грузы».':'Покупки появятся здесь после назначения.';
    list.append(empty)
@@ -239,6 +261,7 @@ function recipientCard(items,index,kind,mixed){
  }
  body.append(prices);
  if(item.charged&&item.grams)body.append(el('span','recipient-charge',recipientDelivery(item.shipping)));
+ if(kind==='my-item')body.append(el('span','recipient-more','Подробнее'));
  return card
 }
 let recipientViewer;

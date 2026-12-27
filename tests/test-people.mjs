@@ -57,7 +57,8 @@ const submit=()=>$('personForm').onsubmit({preventDefault(){}});
 assert.equal($('peoplePage').hidden,false);
 await row().querySelector('.account-page').onclick();
 assert.equal($('reportDialog').open,true);
-assert.equal($('myName').textContent,'Аня · Мои покупки');
+assert.equal($('myName').textContent,'Мои покупки');
+assert.equal($('myRecipient').textContent,'Аня');
 assert.match($('myItems').textContent,/Лампа/);
 const [lamp,cup,scarf]=$('myItems').querySelectorAll('.my-item');
 assert.match(lamp.textContent,/Фактический вес · 420 г/);
@@ -89,7 +90,7 @@ assert.match($('myBalance').querySelector('summary').textContent,/К допла�
 assert.equal($('openPreview').href,'http://127.0.0.1:8777/#recipient-a');
 $('closePreview').onclick();
 await document.querySelectorAll('.account-page')[1].onclick();
-assert.equal($('myName').textContent,'Ира · Мои покупки');
+assert.equal($('myRecipient').textContent,'Ира');
 assert.equal($('myItems').querySelectorAll('.my-item').length,0);
 assert.equal($('myBalance').querySelectorAll('.account-totals').length,1);
 $('closePreview').onclick();
