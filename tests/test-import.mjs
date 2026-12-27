@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {webcrypto,createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const {parseHTML}=await import(process.argv[2]?pathToFileURL(resolve(process.argv[2])).href:'linkedom');
@@ -30,7 +31,7 @@ let posted,redirect;
 const location=new URL('http://127.0.0.1:8777/#pdd-import-12345678-0000-0000-0000-000000000000');
 location.replace=x=>{redirect=x};location.reload=()=>{};
 window.scrollTo=()=>{};
-const sandbox=vm.createContext({document,window,location,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+const sandbox=vm.createContext({crypto:webcrypto,document,window,location,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
  setTimeout,clearTimeout,fetch:async(url,options)=>{
   if(url==='/api/state')return {ok:true,json:async()=>state};
   assert.equal(url,'/api/orders');
@@ -110,6 +111,38 @@ assert.deepEqual(posted.rows.map(r=>[r.id,r.action,r.who]),[[row(0).id,'add','Ю
  assert.deepEqual(posted.rows[0].parcels,parts);
  assert.equal(posted.rows[1].tracking,'YT123456');
  assert.deepEqual(posted.rows.map(r=>r.market),['1688','taobao'])
+}
+{
+ const orderId='9000000000000000001',subOrderId='9000000000000000002';
+ const item={subOrderId,original:'鞋',sku:'蓝',qty:1,goodsId:'9876543',skuId:'9000000000000000007',
+  listedUnitCny100:2400,photo:'https://cdn.poizon.com/demo/shoe.jpeg'};
+ const one={orderId,createdChina:'2026-03-09 16:04:23',status:'交易成功',paidCny100:1799,
+  items:[item],shipments:[{subOrderId,carrier:'SF',tracking:'sf-556677',receivedInChina:true}]};
+ const order={...one,orderId:'9100000000000000001',paidCny100:1001,items:[{...item,subOrderId:'A',qty:2},
+  {...item,subOrderId:'B',photo:'https://cdn.poizon.com.example.com/a'}],
+  shipments:[{subOrderId:'B',tracking:'ZT555555',trackingConflict:true},{subOrderId:'A',tracking:'SF123456'}]};
+ const file=orders=>({format:'cargo-xxl/dewu-review',version:1,market:'dewu',timeZone:'Asia/Shanghai',orders});
+ const preview=data=>{sandbox.packet=JSON.stringify(data);return vm.runInContext('previewPdd(packet)',sandbox)};
+ const before=posted;
+ await preview(file([one,order,{...order,items:order.items.slice().reverse()},
+   {...one,status:'待付款'},{...one,createdChina:'2026-02-31 16:04:23'},{...one,paidCny100:0},
+   {...order,items:[item,item]}]));
+ assert.equal(posted,before);
+ assert.match($('pddStatus').textContent,/Dewu.*Пропущено заказов.*4/);
+ assert.equal($('pddAdd').textContent,'Новые · 3');
+ assert.match($('pddRows').textContent,/Dewu · 9000000000000000001/);
+ await $('pddSave').onclick();
+ const [first,second,third]=posted.rows;
+ assert.equal(first.id,'dw-'+createHash('sha256').update('dewu/main/'+orderId+'/'+subOrderId).digest('hex').slice(0,32));
+ assert.deepEqual([first.market,first.cny,first.skuId,first.stage,first.tracking,first.path,first.who],
+  ['dewu',1799,item.skuId,'signed','SF556677',item.photo,'']);
+ assert.deepEqual([second.cny,third.cny,second.tracking,third.tracking,third.path],[667,334,'SF123456','','']);
+ assert.equal(first.listedUnitCny100,undefined);
+ await preview({...file([one]),demo:true});assert.match($('pddStatus').textContent,/Проверь формат/);
+ await preview(file([{...order,items:[item,{...item,listedUnitCny100:null}]}]));
+ assert.match($('pddStatus').textContent,/Нет подходящих/);
+ const earlier=preview(file([one]));await preview({format:'cargoxxl/pdd-1',rows:[row(7)]});await earlier;
+ assert.doesNotMatch($('pddRows').textContent,/Dewu/);
 }
 await send([row(3)]);
 assert.ok($('pddSave').disabled);

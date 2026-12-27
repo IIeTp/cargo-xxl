@@ -13,7 +13,7 @@ static bool token(const char *s,size_t limit){
     return s&&*s&&strlen(s)<=limit&&strspn(s,chars)==strlen(s);
 }
 bool market_id(const char *s){
-    if(!s||(strncmp(s,"tb-",3)&&strncmp(s,"a8-",3)))return false;
+    if(!s||(strncmp(s,"tb-",3)&&strncmp(s,"a8-",3)&&strncmp(s,"dw-",3)))return false;
     s+=3;
     if(strspn(s,"0123456789abcdef")!=32)return false;
     s+=32;
@@ -22,22 +22,31 @@ bool market_id(const char *s){
 static bool identity(json_t *row){
     const char *shop=str(row,"market"),*alias=str(row,"account"),*order=str(row,"orderId"),*line=str(row,"lineId");
     const char *id=str(row,"id");
-    if(!shop||(strcmp(shop,"taobao")&&strcmp(shop,"1688"))||!token(alias,24)||
+    if(!shop)return false;
+    const char *prefix=!strcmp(shop,"taobao")?"tb-":!strcmp(shop,"1688")?"a8-":!strcmp(shop,"dewu")?"dw-":NULL;
+    if(!prefix||!token(alias,24)||
        !token(order,36)||!token(line,36)||!market_id(id)||strlen(id)!=35)return false;
     char data[128],expected[36];
     snprintf(data,sizeof data,"%s/%s/%s/%s",shop,alias,order,line);
     unsigned char hash[crypto_hash_sha256_BYTES];
     crypto_hash_sha256(hash,(const unsigned char *)data,strlen(data));
-    memcpy(expected,!strcmp(shop,"taobao")?"tb-":"a8-",3);
+    memcpy(expected,prefix,3);
     sodium_bin2hex(expected+3,33,hash,16);
     return !strcmp(id,expected);
 }
-bool market_photo(const char *url){
+static bool subdomain(const char *host,const char *end,const char *suffix){
+    size_t n=strlen(suffix);
+    return (size_t)(end-host)>n&&!memcmp(end-n,suffix,n);
+}
+bool market_photo(const char *market,const char *url){
     if(!url||strlen(url)>512)return false;
     if(!*url)return true;
     if(strncmp(url,"https://",8)||strstr(url,".."))return false;
     const char *host=url+8,*path=strchr(host,'/');
-    if(!path||!path[1]||path-host<=11||strncmp(path-11,".alicdn.com",11))return false;
+    if(!path||!path[1]||!market)return false;
+    if(!strcmp(market,"dewu")){
+        if(!subdomain(host,path,".poizon.com")&&!subdomain(host,path,".dewu.com"))return false;
+    }else if(!subdomain(host,path,".alicdn.com"))return false;
     return strspn(host,"abcdefghijklmnopqrstuvwxyz0123456789.-")==(size_t)(path-host)&&
         strspn(path,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.~%+/@,=-")==strlen(path);
 }

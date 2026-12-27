@@ -23,7 +23,7 @@ def serve(path):
             c.request('GET',route,headers={'Origin':origin})
             r=c.getresponse()
             assert r.status==expected,(route,r.status)
-            if expected==200: assert json.loads(r.read())=={'service':'cargo-xxl','protocol':1}
+            if expected==200: assert json.loads(r.read())=={'service':'cargo-xxl','protocol':1,'imports':['dewu']}
             c.close()
         auth={'X-Cargo':'8777','Content-Type':'application/json'}
         for mode in ('login','setup'):
@@ -574,7 +574,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def purchase(market,alias,line,**kw):
         order=kw.get('orderId','10000001')
         raw=f'{market}/{alias}/{order}/{line}'
-        prefix='a8' if market=='1688' else 'tb'
+        prefix={'1688':'a8','taobao':'tb','dewu':'dw'}[market]
         row=dict(market=market,account=alias,orderId='10000001',lineId=line,
                  id=prefix+'-'+hashlib.sha256(raw.encode()).hexdigest()[:32],
                  date='2026-03-09 16:04:23',original='衬衣',title='Рубашка',sku='蓝',who='Тест',
@@ -655,6 +655,54 @@ with tempfile.TemporaryDirectory() as tmp:
         del short['parcels']
         assert send(short)['updated']==1
         assert next(r for r in api()['orders'] if r[1]==shipment)[7]==334
+    # Recreate the v3 constraint, keeping a partial order with one omitted box.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP VIEW market_parcels;
+            CREATE TABLE legacy_lines(
+              id TEXT PRIMARY KEY,market TEXT NOT NULL CHECK(market IN ('1688','taobao')),
+              account TEXT NOT NULL,external_id TEXT NOT NULL,line_id TEXT NOT NULL,
+              UNIQUE(market,account,external_id,line_id)) STRICT;
+            INSERT INTO legacy_lines SELECT * FROM market_lines;
+            DROP TABLE market_lines;
+            ALTER TABLE legacy_lines RENAME TO market_lines;
+            PRAGMA user_version=3;
+        """)
+        before={t:old.execute('SELECT * FROM '+t+' ORDER BY 1,2').fetchall()
+                for t in ('market_lines','market_allocations','market_omissions','orders','order_localization','bank_operations')}
+        assert before['market_omissions']
+    with serve(path) as api:
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(4,)
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+            for table,values in before.items():
+                assert upgraded.execute('SELECT * FROM '+table+' ORDER BY 1,2').fetchall()==values
+        order='9000000000000000001'
+        def dew(line,**changes):
+            return purchase('dewu','main',line,orderId=order,
+                            **{'path':'https://cdn.poizon.com/demo/img.jpeg','tracking':'DW1234567',**changes})
+        shoe=dew('9000000000000000002',who='Тест',cny=1234,skuId='9000000000000000008')
+        bag=dew('9000000000000000003',cny=766)
+        assert send(shoe,bag)['added']==2
+        data=api()
+        assert data['pdd'][shoe['id']]['market']=='dewu'
+        assert data['pdd'][shoe['id']]['orderId']==order
+        assert data['pdd'][shoe['id']]['skuId']==shoe['skuId']
+        assert sum(o[7] for o in data['orders'] if o[9]=='DW1234567')==2000
+        assert send(shoe,bag)['skipped']==2 and api()==data
+        for bad in (dict(shoe,market='taobao'),dew('d4',path='https://cdn.poizon.com.example.org/a'),
+                    dew('d4',path='https://img.alicdn.com/a'),dew('d4',tracking='ZT000001'),
+                    dict(other,path=shoe['path']),dict(shoe,id='dw-'+'0'*32)):
+            send(dew('new-item'),bad,status=422)
+            assert api()==data
+        assert send(dict(shoe,who='',tracking='',path='',stage='signed',action='update'))['updated']==1
+        assert api()['saved'][shoe['id']]['who']=='Тест'
+        assert next(o for o in api()['orders'] if o[1]==shoe['id'])[9:11]==['DW1234567',shoe['path']]
+        assert api(dict(tracking='DW1234567',action='arrive'),200,'/api/arrivals')['kind']=='new'
+        data=api()
+    with serve(path) as api:
+        assert api()==data
+    print('PASS: Dewu import, v3 migration, retained boxes and omitted parts, tracking and restarts.')
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
 
     def clean(name):

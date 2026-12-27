@@ -228,7 +228,7 @@ static void route(struct evhttp_request *r,void *arg){
         fail(r,403);return;
     }
     if(health){
-        send_response(r,200,"application/json","{\"service\":\"cargo-xxl\",\"protocol\":1}");
+        send_response(r,200,"application/json","{\"service\":\"cargo-xxl\",\"protocol\":1,\"imports\":[\"dewu\"]}");
         return;
     }
     if(method==EVHTTP_REQ_GET && !strcmp(path,"/")){

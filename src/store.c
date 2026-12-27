@@ -111,6 +111,9 @@ static const unsigned char store_schema[]={
 static const unsigned char workspace_schema[]={
 #embed "workspace.sql" suffix(,)
 0};
+static const char market_views[]={
+#embed "market-views.sql" suffix(,)
+0};
 static const char bank_import[]={
 #embed "import-bank.sql" suffix(,)
 0};
@@ -139,7 +142,34 @@ static bool init_workspace(sqlite3 *db){
     if(old_flags&&sqlite3_exec(db,
         "DROP TRIGGER IF EXISTS localize_new_order;"
         "ALTER TABLE order_localization DROP COLUMN type_ru;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    sqlite3_stmt *schema=prepare(db,"PRAGMA user_version");
+    int version=schema&&sqlite3_step(schema)==SQLITE_ROW?sqlite3_column_int(schema,0):-1;
+    sqlite3_finalize(schema);
+    if(version<0)goto fail;
+
+    // SQLite cannot extend the market CHECK in place. Move the parent and
+    // both children together, with FKs enabled, inside the workspace transaction.
+    bool migrate=version<4&&has_column(db,"market_lines","market");
+    bool omissions=migrate&&has_column(db,"market_omissions","line");
+    if(migrate&&sqlite3_exec(db,
+        "DROP VIEW IF EXISTS market_parcels; DROP TRIGGER IF EXISTS inherit_market_line;"
+        "ALTER TABLE market_allocations RENAME TO old_allocations;"
+        "ALTER TABLE market_lines RENAME TO old_lines;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    if(omissions&&sqlite3_exec(db,"ALTER TABLE market_omissions RENAME TO old_omissions;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     if(sqlite3_exec(db,(const char *)workspace_schema,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    if(migrate){
+        if(sqlite3_exec(db,
+            "INSERT INTO market_lines SELECT id,market,account,external_id,line_id FROM old_lines;"
+            "INSERT INTO market_allocations SELECT order_id,line,part FROM old_allocations;"
+            "DROP TABLE old_allocations;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+        if(omissions&&sqlite3_exec(db,
+            "INSERT INTO market_omissions SELECT line,part,qty FROM old_omissions;"
+            "DROP TABLE old_omissions;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+        if(sqlite3_exec(db,"DROP TABLE old_lines;",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
+    }
+    // Install the inheritance trigger only AFTER copying the allocations.
+    // An existing part may already have its own edited title and recipient.
+    if(sqlite3_exec(db,market_views,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     // Before per-field flags, a saved type identified an accepted translation,
     // including Latin brand names identical to the original. Leave old text intact.
     if(legacy&&sqlite3_exec(db,"UPDATE order_localization SET title_ru=1,"
@@ -153,18 +183,14 @@ static bool init_workspace(sqlite3 *db){
             if(sqlite3_exec(db,"ALTER TABLE pdd_details DROP COLUMN product_type",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
         }else if(rc!=SQLITE_ROW)goto fail;
     }
-    sqlite3_stmt *schema=prepare(db,"PRAGMA user_version");
-    int version=schema&&sqlite3_step(schema)==SQLITE_ROW?sqlite3_column_int(schema,0):-1;
-    sqlite3_finalize(schema);
-    if(version<0)goto fail;
     if(version<3){
         // Existing workspaces can already have both halves of a checkout.
         // bank_match only fills unpriced, unlinked orders. Its final UPDATE
         // tells us if open tabs need to refresh their revision.
         if(sqlite3_exec(db,bank_match,NULL,NULL,NULL)!=SQLITE_OK)goto fail;
         if(sqlite3_changes(db)&&sqlite3_exec(db,"UPDATE shipment SET version=version+1 WHERE id=1",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
-        if(sqlite3_exec(db,"PRAGMA user_version=3",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     }
+    if(version<4&&sqlite3_exec(db,"PRAGMA user_version=4",NULL,NULL,NULL)!=SQLITE_OK)goto fail;
     if(sqlite3_exec(db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK)return true;
 fail:
     sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);return false;
@@ -625,7 +651,7 @@ static bool valid_import(json_t *row,const char **v){
     int64_t qty=number(row,"qty"),price=number(row,"cny");
     return order_time(v[0])&&valid_order_source(v[1],v[3],v[4])&&field(v[2],1,512)&&
         field(v[5],0,96)&&field(v[6],0,48)&&(!*v[6]||strlen(v[6])>=6)&&strspn(v[6],alnum)==strlen(v[6])&&
-        (market_id(v[1])?market_photo(v[7]):field(v[7],3,512)&&*v[7]!='/'&&!strstr(v[7],"..")&&!strstr(v[7],"//")&&
+        (market_id(v[1])?market_photo(json_string_value(json_object_get(row,"market")),v[7]):field(v[7],3,512)&&*v[7]!='/'&&!strstr(v[7],"..")&&!strstr(v[7],"//")&&
         strspn(v[7],"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_./-")==strlen(v[7]))&&
         valid_name(v[8])&&qty>0&&qty<=9999&&price>0&&bounded(price)&&
         json_is_true(json_object_get(row,"paid"));
