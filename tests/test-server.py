@@ -673,7 +673,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert before['market_omissions']
     with serve(path) as api:
         with sqlite3.connect(path) as upgraded:
-            assert upgraded.execute('PRAGMA user_version').fetchone()==(4,)
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(5,)
             assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
             for table,values in before.items():
                 assert upgraded.execute('SELECT * FROM '+table+' ORDER BY 1,2').fetchall()==values
@@ -717,6 +717,43 @@ with tempfile.TemporaryDirectory() as tmp:
     c=purchase('1688','main','20000003',cny=6333,date='2026-03-09 02:38:05')
     def slip(shop,amount,price,day='09',unit='CNY',fee='0.00'):
         return f'{day}.03.2026 00:00:00 Retail XX City {shop} -{amount} {unit} 11.03.2026 {fee} -{price}'
+    # A v4 statement stored Dewu as unknown. Even an identical turnover
+    # from another shop must retain its own id and a separate matching pool.
+    dw_path=clean('dewu-bank.sqlite3')
+    with serve(dw_path) as api:
+        send(shoe,dict(a,cny=1271))
+    with sqlite3.connect(dw_path) as db:
+        db.executescript("""PRAGMA user_version=4;
+            DROP VIEW bank_channels;
+            CREATE VIEW bank_channels(source,market,unit) AS VALUES (0,'','CNY'),(5,'','CNY');""")
+        db.executemany("INSERT INTO bank_operations VALUES(?,'2026-03-09','2026-03-11',-1271,-585,0,1,?,?)",
+                       [(61,5,1),(62,5,2),(63,0,1)])
+    identical=statement_pdf(*(slip(s,'12.71','5.85') for s in ('Other','ALP*Taobao','ALP*Dewu')),inline=True)
+    with serve(dw_path) as api:
+        old=api()
+        assert not old['bankLinks'] and len(old['ledger'])==3
+        assert api(identical,200,'/api/bank',old['version'])=={'added':0}
+        priced=api()
+        assert [r.get('market') for r in priced['ledger']]==[None,'dewu','taobao']
+        assert priced['bankLinks'][shoe['id']]['payment']==62 and priced['bankLinks'][a['id']]['payment']==63
+        assert priced['saved'][shoe['id']]['cost']==585
+        assert priced['ledger'][1]['baseCny']==1234 and priced['ledger'][1]['cny']==-1271
+        assert api(identical,200,'/api/bank',priced['version'])=={'added':0}
+        assert api()==priced
+    with serve(dw_path) as api:
+        assert api()==priced
+    with serve(clean('dewu-first.sqlite3')) as api:
+        # A newly imported unknown merchant is never a legacy slot for Dewu.
+        for shop in ('Other','ALP*Dewu'):
+            pdf=statement_pdf(slip(shop,'20.60','9.14'),inline=True)
+            assert api(pdf,200,'/api/bank',api()['version'])=={'added':1}
+        send(shoe,bag)
+        priced=api()
+        assert len(priced['ledger'])==2 and priced['ledger'][1]['baseCny']==2000
+        assert len(priced['bankLinks'])==2 and sum(x['share'] for x in priced['bankLinks'].values())==914
+        assert all(x['payment']==2 and x['kind']=='split' for x in priced['bankLinks'].values())
+        assert api(pdf,200,'/api/bank',priced['version'])=={'added':0} and api()==priced
+    print('PASS: Dewu merchant replay, isolated equal payments, surcharge, shared debit and late orders.')
     tb=[slip('WEIXIN*Taobao platform','24.55','10.57'),slip('WEIXIN*Taobao platform','11.99','5.24')]
     usd=slip('1688.com','9.70','31.23','08','USD')
     mixed=statement_pdf(*tb,usd,slip('Other','9.70','31.23','08','USD'),inline=True)

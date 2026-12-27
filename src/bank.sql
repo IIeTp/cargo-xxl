@@ -1,8 +1,11 @@
 -- Channel 0 is an old CNY row with no surviving merchant information.
 -- Channel 1 keeps the original Pinduoduo key. Amounts are always in the
 -- original currency, while byn holds the actual signed account turnover.
+-- Channel 5 predates Dewu recognition. Keep new unknowns separate (7) so
+-- another statement cannot turn an unrelated payment into a Dewu order.
 CREATE VIEW IF NOT EXISTS bank_channels(source,market,unit) AS VALUES
- (0,'','CNY'),(1,'pdd','CNY'),(2,'taobao','CNY'),(3,'1688','CNY'),(4,'1688','USD'),(5,'','CNY');
+ (0,'','CNY'),(1,'pdd','CNY'),(2,'taobao','CNY'),(3,'1688','CNY'),(4,'1688','USD'),
+ (5,'','CNY'),(6,'dewu','CNY'),(7,'','CNY');
 CREATE TABLE IF NOT EXISTS bank_operations(
  id INTEGER PRIMARY KEY,
  day TEXT NOT NULL, posted TEXT NOT NULL,
