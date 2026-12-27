@@ -13,7 +13,9 @@
 .remove-actions button{min-width:0;min-height:46px;padding:8px}
 #confirmRemoval{background:var(--alert);color:var(--surface);border-color:transparent}
 #confirmRemoval:enabled:hover{filter:brightness(.92)}
-#orderRemoval{grid-column:1/-1;flex:none;display:flex;flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line);margin:14px var(--edge,0px) 0}
+.delete-options{grid-column:1/-1;margin:10px var(--edge,0px) 0;border-top:1px solid var(--line);flex:none}
+.delete-options summary{min-height:44px;width:100%;padding:12px 0;color:var(--muted);font-size:15px}
+#orderRemoval{display:flex;flex-wrap:wrap;gap:0 14px}
 button.remove-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;background:transparent;color:var(--alert);border-color:transparent;padding:6px;font-size:14px}
 button.remove-entry:enabled:hover{background:var(--alert-soft);border-color:transparent;color:var(--alert)}
 button.remove-entry svg{width:18px;height:18px;flex:none}

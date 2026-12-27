@@ -231,7 +231,7 @@ async function check(engine){
   await el('ledgerPersonButton').click();
   await p.locator('#orderOptions [data-value="Тест А"]').click();
   assert.equal(await rows.count(),2,'keep both shares even when only one recipient matches');
-  assert.equal(await el('filterMatch').innerText(),'Сопоставлены · 1');
+  assert.equal(await el('filterMatch').textContent(),'Сопоставлены 1');
   await el('ledgerChinaButton').click();
   await p.locator('#orderOptions [data-value="pending"]').click();
   assert.equal(await rows.count(),0);
@@ -568,4 +568,3 @@ async function check(engine){
  }finally{await browser.close()}
 }
 (async()=>{for(const engine of [chromium,firefox])await check(engine)})().catch(err=>{console.error(err);process.exitCode=1});
-

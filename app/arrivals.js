@@ -107,7 +107,7 @@ function setScanMode(flow){
  $('weighPanel').hidden=flow;$('flowPanel').hidden=!flow;$('arrivalSummary').hidden=!flow;
  $('scanEvent').hidden=true;$('scanHint').textContent=helpText;
  $('track').value='';$('enterTrack').textContent=flow?'Отметить':'Найти';
- $('liveText').textContent=flow?'Начать сканирование':'Сканировать камерой';
+ $('liveText').textContent=flow?'Начать сканирование':'Сканировать штрихкод';
  initial();if(flow)renderArrivals();
  if(typeof history!=='undefined'&&!document.querySelector('main').hasAttribute('inert')){
   history.replaceState(null,'',flow?'/#arrivals':'/')

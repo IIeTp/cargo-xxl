@@ -114,21 +114,24 @@ function reportBalance(panel,period,items,all,paid){
  const amount=(label,n)=>{
   const block=el('div');block.append(el('small','',label),el('strong','',byn(n)));return block
  };
- totals.append(amount('Товары',part.goods),amount('Доставка',part.shipping),
-  amount(part.partial?'Учтено':'Итого',part.goods===null&&part.shipping===null?null:part.total));
- panel.replaceChildren(title,totals);
+ totals.append(amount('Товары',part.goods),amount('Доставка',part.shipping));
+ const line=el('div','selection-total');
+ const sum=part.goods===null&&part.shipping===null?null:part.total;
+ line.append(title,el('strong','',(part.partial?'Учтено · ':'')+byn(sum)));
+ panel.replaceChildren(line,totals);
  if(part.partial)panel.append(el('p','dim',['Предварительный баланс.',part.missing?'Часть цен уточняется.':'',
   part.unweighed?'Доставка учитывается после взвешивания и расчёта тарифа.':''].filter(Boolean).join(' ')));
  const due=all.total-paid,details=el('details','report-account'),summary=el('summary');
- const balance=amount(due<0?'Аванс':'К доплате',Math.abs(due));
- balance.className=due>0?'outstanding':'';
- summary.append(el('span','','За всё время'),balance);
+ const heading=el('span','debt-label',due<0?'Аванс':due>0?'К доплате':all.partial?'Учтено':'Всё оплачено');
+ const balance=el('strong',due>0?'outstanding':'',byn(Math.abs(due)));
+ heading.append(el('small','',all.partial?'За всё время · предварительно':'За всё время'));
+ summary.append(heading,balance);
  const values=el('div','report-payments');
  values.append(amount('Начислено',all.total),amount('Внесено',paid));
  details.append(summary,values);
  if(all.partial)details.append(el('p','dim','Общий баланс предварительный. В нём учтены только известные суммы.'));
  details.open=!!expanded;
- panel.append(details)
+ panel.prepend(details)
 }
 function reportOptions(cards,loads,initial){
  const options=[];

@@ -115,6 +115,7 @@ function removeOrder(o){
 }
 function orderRemovalActions(o){
  const actions=$('orderRemoval'),debit=debitOf(o),credit=refunds.get(debit?.id);
+ actions.parentElement.open=false;
  actions.replaceChildren(removeButton('Удалить посылку',()=>removeOrder(o)));
  if(debit)actions.append(bankRemoveButton(debit));
  if(credit)actions.append(bankRemoveButton(credit))

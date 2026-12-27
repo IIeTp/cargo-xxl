@@ -159,9 +159,11 @@ function loadRow(item){
  const boxes=parcels(done?group:group.filter(billable));
  const arrived=boxes.filter(g=>receiptOf(g[0])).length;
  const title=done?'Посылок · '+boxes.length:'Прибыло '+arrived+' из '+boxes.length;
- count.append(el('b','',title),el('small','','Позиций · '+group.length+' · '+grams(weighed(group))));
+ const knownWeight=weighed(group);
+ count.append(el('b','',title),el('small','','Позиций · '+group.length+(knownWeight?' · '+grams(knownWeight):'')));
  cost.append(el('b','',configured(item)?byn(item.charge):item.waybill?billUSD(item.waybill.total):'—'),
    el('small','',item.waybill?(configured(item)?billUSD(item.waybill.total):'По накладной'):'Доставка'));
+ if(!configured(item)&&!item.waybill){cost.classList.add('not-rated');cost.firstChild.textContent='Уточняется'}
  if(boxes.length&&!done){
   const bar=el('progress','load-progress');bar.max=boxes.length;bar.value=arrived;
   bar.setAttribute('aria-hidden','true');count.append(bar)
@@ -200,9 +202,9 @@ function renderLoads(){
  if(filters.sort==='count')all.sort((a,b)=>members(b.id).length-members(a.id).length);
  const current=all.filter(x=>x.status!=='delivered');
  $('loadSummary').textContent='Собираются · '+current.filter(x=>x.status==='open').length+'   /   Закрыты · '+current.filter(x=>x.status==='closed').length;
- $('currentLoads').querySelector('span').textContent='· '+current.length;
- $('archivedLoads').querySelector('span').textContent='· '+(all.length-current.length);
- $('unassignedOrders').querySelector('span').textContent='· '+parcels(members(0)).length;
+ $('currentLoads').querySelector('span').textContent=String(current.length);
+ $('archivedLoads').querySelector('span').textContent=String(all.length-current.length);
+ $('unassignedOrders').querySelector('span').textContent=String(parcels(members(0)).length);
  for(const [id,gallery] of Object.entries(loadLists)){
   const panel=$(id),items=id==='currentList'?current:all.filter(item=>item.status==='delivered');
   gallery.clear();panel.replaceChildren();

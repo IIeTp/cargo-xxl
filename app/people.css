@@ -1,41 +1,33 @@
-.account-panel{padding-bottom:0;overflow:clip}
-.account-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:16px;margin-bottom:var(--card)}
-.account-totals>div:not(:first-child){border-left:1px solid var(--line);padding-left:var(--card)}
-.account-totals strong,.account-panel small{display:block}
-.account-totals strong{font-size:22px;margin-top:3px;overflow-wrap:anywhere}
-#accountHint{margin-bottom:16px}
-#peopleFilters{margin-bottom:16px}
-#accountDebt,.outstanding{color:var(--accent)}
+#peoplePage #newPerson{width:auto;gap:7px;min-height:44px;display:inline-flex;font-size:15px}
+#peopleFilters{margin:14px 0}
 #personError,#removePerson{color:var(--alert)}
-#accountPaid,.account-due{color:var(--ok)}
+.account-due{color:var(--ok)}
+.account-due .outstanding{color:var(--accent)}
 .account-due.incomplete{color:var(--warning)}
-.account-list{margin-inline:calc(-1 * var(--card))}
-.account-grid{display:grid;grid-template-columns:minmax(120px,1.5fr) repeat(3,minmax(90px,1fr)) minmax(128px,1.45fr) auto;gap:16px;align-items:center;padding:16px var(--card);overflow-wrap:anywhere}
-.account-head{background:var(--soft);font-size:12px;font-weight:600;color:var(--muted);padding-block:12px}
+.account-panel small{display:block;font-size:14px}
+.account-list{background:var(--surface);overflow:clip;border:1px solid var(--line);border-radius:var(--summary-radius)}
+.account-grid{display:grid;grid-template-columns:minmax(170px,1.8fr) repeat(3,minmax(100px,1fr)) minmax(150px,1.35fr) auto;gap:16px;align-items:center;padding:16px var(--card);overflow-wrap:anywhere}
+.account-head{background:var(--soft);font-size:14px;font-weight:600;color:var(--muted);padding-block:12px;border-bottom:1px solid var(--line)}
 .account-head>span:last-child,.account-actions{width:268px}
 .account-actions{display:grid;grid-template-columns:92px 1fr;gap:8px}
-.account-actions button{font-size:14px;padding-inline:8px;min-height:44px}
+.account-actions button{font-size:15px;padding-inline:8px;min-height:44px}
 .account-page{color:var(--accent-strong)}
-@media(max-width:1020px){
- .account-head>span:last-child,.account-actions{width:168px}
- .account-actions{grid-template-columns:1fr}
-}
-.account-row{border-top:1px solid var(--line)}
+.account-row+.account-row{border-top:1px solid var(--line)}
 .account-list .empty{border-radius:0}
 .account-name{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:0 12px}
-.account-name .avatar{width:36px;height:36px;grid-row:1/3;font-size:15px}
-.account-name>small{grid-column:2}
-.account-edit,.account-orders{display:block;border:0;min-height:32px;text-align:left;padding:4px 0;background:none;max-width:100%;overflow-wrap:anywhere}
-.account-edit{font-size:16px;font-weight:650}
-.account-edit .account-display{margin-top:3px;font-size:13px;font-weight:400;color:var(--muted)}
-.account-orders{font-size:13px;font-weight:550;color:var(--accent)}
+.account-name .avatar{width:36px;height:36px;font-size:15px;grid-row:1}
+.account-name>small{grid-column:2;line-height:1.32}
+.account-edit,.account-orders{display:block;border:0;min-height:38px;text-align:left;padding:4px 0;background:none;max-width:100%;overflow-wrap:anywhere}
+.account-edit{font-size:18px;font-weight:650}
+.account-edit .account-display{margin-top:3px;font-weight:400;color:var(--muted)}
+.account-orders{font-size:14px;font-weight:550;color:var(--accent)}
 .account-edit:hover,.account-orders:hover{text-decoration:underline}
 .edit-mark{display:inline-block;vertical-align:middle;width:14px;height:5px;border:1.4px solid var(--muted);border-radius:0 1px 1px 0;transform:rotate(-45deg);margin:0 4px 4px 10px;position:relative}
 .edit-mark::before{content:"";position:absolute;left:-5px;top:-1px;border-right:3px solid var(--muted);border-block:2.5px solid transparent}
+.account-number,.account-due strong{font-size:16px;line-height:1.3}
 .account-number{font-weight:550;font-variant-numeric:tabular-nums}
-.account-number small{font-weight:400}
-.account-number .account-caption{display:none}
-.account-due strong{font-size:15px}
+.account-number small{font-weight:400;line-height:1.35}
+.account-row .account-caption{display:none}
 #reportDialog{width:96%;max-height:94svh;background:var(--paper);overscroll-behavior:contain}
 .report-tools{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
 .report-tools button,.report-tools a{font-size:14px;min-height:44px}
@@ -73,35 +65,61 @@
 .payment-line+.payment-line{border-top:1px solid var(--line)}
 .payment-line b{white-space:nowrap}
 .payment-line small{display:block}
-@media(max-width:900px){
- .account-grid{gap:10px}
- .account-totals strong{font-size:19px}
+@media(min-width:861px){
+ .people-balance{display:grid;grid-template-columns:minmax(325px,.95fr) minmax(0,2fr)}
+ .people-balance .report-account{grid-column:1;grid-row:1/3}
+ .people-balance .selection-total{justify-content:flex-start;align-items:center;padding:11px 22px;gap:12px 24px}
+ .people-balance .selection-total:has(+ #accountHint:not([hidden])){padding-bottom:3px}
+ .people-balance #accountHint{padding-inline:22px}
+ .account-number,.account-due{align-self:start;margin-top:8px}
+ .account-number:nth-child(4),.account-head>span:nth-child(4){border-left:1px solid var(--line);padding-left:12px}
+}
+@media(min-width:861px) and (max-width:1160px){
+ .account-grid{grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)) minmax(0,1.4fr) 168px;gap:10px;padding-inline:14px}
+ .account-actions{width:168px;grid-template-columns:1fr}
+ .account-head>span:last-child{width:auto}
+ .account-number{font-size:15px}
 }
 @media(max-width:860px){
+ #peoplePage .topline{gap:4px;padding-block:13px}
  .account-head{display:none}
- .account-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px}
- .account-name{grid-column:1/-1}
- .account-edit,.account-orders{padding:2px 0;min-height:26px}
- .account-number .account-caption{display:block}
- .account-actions{grid-column:1/-1;width:100%;grid-template-columns:minmax(82px,1fr) minmax(151px,1.4fr)}
- .account-due{grid-column:1/-1;display:flex;gap:4px 8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
- .account-name{gap:0 8px}
- .account-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
- .account-totals>div:nth-child(3){border:0;padding:0}
+ .account-row{grid-template-columns:minmax(0,1fr);gap:6px;padding:12px var(--summary-inset) 16px}
+ .account-name{grid-template-columns:36px minmax(0,1fr) auto;gap:0 10px;margin-bottom:7px}
+ .account-name>small{grid-column:2/-1}
+ .account-edit,.account-orders{padding:2px 0;min-height:44px}
+ .account-orders{grid-area:1/3;text-align:right;font-size:15px}
+ .account-number{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:baseline;gap:2px 6px}
+ .account-number:nth-child(4){border-top:1px solid var(--line);margin-top:5px;padding-top:10px}
+ .account-number span{text-align:right;font-weight:595}
+ .account-row .account-caption{display:block;font-size:15px;line-height:1.35}
+ .account-number small:not(.account-caption){grid-column:1/-1}
+ .account-actions{width:100%;grid-template-columns:minmax(80px,1fr) minmax(145px,1.4fr);margin-top:8px}
+ .account-actions button{min-height:46px}
+ .account-due{display:flex;gap:2px 4px;align-items:center;justify-content:space-between;flex-wrap:wrap;line-height:1.35}
+ .account-due strong{font-size:17px}
+}
+@media(max-width:600px){
+ #peopleTitle{font-size:24px}
+ #peoplePage #newPerson{padding-inline:11px}
+ .people-balance .selection-total{font-weight:550;font-size:16px}
+ .people-balance .selection-total strong{font-size:18px}
 }
 @media(max-width:550px){
- .account-totals strong{font-size:17px}
- .account-totals small,.account-row small{font-size:12px}
- .account-totals>div{display:grid;grid-template-rows:1fr auto}
- .account-number{font-size:13px}
  #personDialog{padding:16px}
  .payment-fields{gap:8px;grid-template-columns:1fr 1.15fr}
  #personForm input{padding:8px}
 }
 @media(max-width:365px){
  .payment-fields{grid-template-columns:1fr}
- .account-number{font-size:12px}
- .account-actions button,.report-tools button{font-size:13px;padding-inline:5px}
+ #peopleTitle{font-size:22px}
+ #peoplePage #newPerson{font-size:14px;padding-inline:8px}
+ #peoplePage #newPerson svg{display:none}
+ .people-balance .selection-total{font-size:15px}
+ .people-balance .selection-total strong{font-size:16px}
+ .account-row .account-caption{font-size:14px}
+ .account-due strong{font-size:15px}
+ .account-actions button{font-size:14px;padding-inline:5px}
+ .report-tools button{font-size:13px;padding-inline:5px}
  .report-tools a{font-size:13px}
 }
 

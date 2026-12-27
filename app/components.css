@@ -27,7 +27,7 @@ h2:has(.section-icon){display:flex;align-items:center;gap:9px}
 .recipient-entry button.link{min-height:38px;padding:6px 10px}
 
 
-.amount strong,.account-totals strong,.ledger-stats strong{font-weight:650;letter-spacing:-.015em;line-height:1.3}
+.amount strong{font-weight:650;letter-spacing:-.015em;line-height:1.3}
 img.thumbnail{flex:none;object-fit:contain;display:block;background:var(--soft);border-radius:var(--radius-field)}
 @media(max-width:620px){
  .topline.heading-tools>.group,.topline.heading-tools>button{width:100%}
@@ -50,3 +50,61 @@ img.thumbnail{flex:none;object-fit:contain;display:block;background:var(--soft);
 }
 
 .row-arrow{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font-size:21px;color:var(--arrow-ink,var(--ink));background:var(--arrow-fill,var(--soft))}
+
+/* One expandable summary for a statement or an all-time balance. */
+.report-account{margin:0;min-width:0;font-variant-numeric:tabular-nums}
+.report-account summary{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+ padding:13px var(--summary-inset);min-height:64px;color:var(--ink);font-size:16px;
+ list-style:none;overflow-wrap:anywhere;line-height:1.32
+}
+.report-account summary::-webkit-details-marker{display:none}
+.report-account summary:focus-visible{outline-offset:-4px}
+.report-account summary::after{
+ content:'';width:8px;height:8px;border:solid currentColor;border-width:0 1.8px 1.8px 0;
+ transform:translateY(-2px) rotate(45deg);color:var(--muted);flex:none;margin-right:3px
+}
+.report-account[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.report-account .debt-label{font-size:17px;font-weight:625;line-height:1.26;min-width:0}
+.report-account .debt-label small{
+ display:block;color:var(--muted);font-size:var(--summary-note);margin-top:3px;line-height:1.35;font-weight:465
+}
+.report-account summary strong{
+ margin-left:auto;text-align:right;min-width:0;font-weight:680;line-height:1.22;
+ letter-spacing:-.012em;font-size:var(--summary-money);color:var(--accent-strong)
+}
+.report-payments,.account-totals{
+ padding:0 var(--summary-inset) 13px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
+}
+:is(.report-payments,.account-totals)>div:last-child{text-align:right}
+:is(.report-payments,.account-totals) :is(small,strong){display:block;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+:is(.report-payments,.account-totals) strong{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+:is(#myBalance,.people-balance,.ledger-overview).box{
+ padding:0;overflow:clip;box-shadow:none;background:var(--surface);
+ border:1px solid var(--line);border-radius:var(--summary-radius)
+}
+:is(#myBalance,.people-balance) .report-account{background:var(--tint);border-bottom:1px solid var(--summary-line)}
+@media(hover:hover){
+ :is(#myBalance,.people-balance) .report-account summary:hover{background:var(--tint-hover)}
+ .ledger-overview summary:hover{background:var(--soft)}
+}
+.selection-total{
+ display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;
+ font-size:17px;font-weight:620;line-height:1.3;padding:13px var(--summary-inset);overflow-wrap:anywhere
+}
+.selection-total strong{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+#myBalance .dim,#accountHint{margin:0;padding:0 var(--summary-inset) 13px;font-size:var(--summary-note);line-height:1.32;color:var(--warning)}
+@media(min-width:861px){
+ :is(#myBalance,.people-balance) .report-account{border-bottom:0;border-right:1px solid var(--summary-line)}
+}
+@media(max-width:860px){:root{--summary-inset:16px}}
+@media(max-width:600px){:root{--summary-money:23px}}
+@media(max-width:370px){:root{--summary-inset:12px;--summary-money:20px}}
+
+/* Show filter counts separately from the label, including three-digit counts. */
+:is(.ledger-tabs,.load-tools) button .tab-count{
+ display:inline-flex;align-items:center;justify-content:center;min-height:21px;min-width:24px;
+ font-size:14px;font-weight:595;line-height:1.3;padding:1px 5px;
+ background:var(--counter);border-radius:6px;font-variant-numeric:tabular-nums
+}
+:is(.ledger-tabs,.load-tools) button[aria-pressed=true] .tab-count{background:var(--counter-active)}

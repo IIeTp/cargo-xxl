@@ -55,7 +55,7 @@ function stop(){
   $('live').after($('scanEvent'))
  }
  if(feed)feed.getTracks().forEach(t=>t.stop());
- feed=null;frame=null;$('video').srcObject=null;$('lens').hidden=true;$('liveText').textContent=flowMode?'Начать сканирование':'Сканировать камерой';
+ feed=null;frame=null;$('video').srcObject=null;$('lens').hidden=true;$('liveText').textContent=flowMode?'Начать сканирование':'Сканировать штрихкод';
  flushScanLists()
 }
 function switchPage(page){

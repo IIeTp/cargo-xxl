@@ -20,8 +20,10 @@ function showStatement(){
  refreshStatement()
 }
 function drawStatementSummary(){
+ // The statement dates have no time zone. Keep the calendar day in every locale.
  const dates=ledger.map(r=>r.date).sort();
- $('pdfPeriod').textContent=pdfDate(dates[0])+' — '+pdfDate(dates.at(-1))+' · Операций · '+ledger.length;
+ const period=new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'});
+ $('pdfPeriod').textContent=period.formatRange(new Date(dates[0]),new Date(dates.at(-1))).replace(/\s+г\.$/,'');
  const stats=$('statementStats');stats.replaceChildren();
  function metric(label,rows,sign){
   const block=el('div');
@@ -31,7 +33,7 @@ function drawStatementSummary(){
  const spent=ledger.filter(r=>r.byn<0),credits=ledger.filter(r=>r.byn>0);
  metric('Списания · '+spent.length,spent,-1);
  metric('Зачисления · '+credits.length,credits,1);
- metric('Чистый расход',ledger,-1)
+ $('netSpent').textContent=byn(-ledgerSum(ledger))
 }
 const paymentLabels={exact:'Сумма и дата',repeat:'Равные списания',split:'Доля платежа',previous:'Дата по Минску'};
 const ledgerItems=r=>transactions.get(r.refundOf)?.items||r.items;
@@ -186,7 +188,7 @@ function filterStatement(){
  for(const [id,title] of Object.entries(pdfTabs)){
   const btn=$('filter'+id);
   btn.setAttribute('aria-pressed',String(pdfFilter===id));
-  btn.textContent=title+' · '+(counts[id]||0)
+  btn.replaceChildren(el('span','',title),' ',el('span','tab-count',String(counts[id]||0)))
  }
  const matches=pdfFilter==='All'?found:found.filter(({r})=>pdfFilter==='Credit'?r.free>0:r.group===pdfFilter);
  if(sort==='old'||sort==='new')matches.sort((a,b)=>(sort==='new'?-1:1)*a.r.date.localeCompare(b.r.date));
@@ -201,13 +203,19 @@ function filterStatement(){
  }));
  // In “Все” both sides of a refund lead to the same purchase.
  visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
- const notes={Match:'Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length+' · '+byn(-ledgerSum(rows)),
+ const status=$('ledgerStatus');
+ if(rows.length&&pdfFilter==='Match'){
+  status.replaceChildren(el('span','','Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length),
+   el('strong','',byn(-ledgerSum(rows))));
+  return
+ }
+ const notes={
   Other:rows.some(r=>r.partial)?'Можно привязать остаток платежа к новой посылке.':
    'Когда появятся новые заказы, приложение повторит сверку автоматически.',
   Refund:'В чистом расходе учтена разница между списанием и возвратом в BYN.',
   Credit:'Свободно для привязки к покупкам · '+byn(rows.reduce((sum,r)=>sum+(r.free||0),0)),
   All:'Все сохранённые операции по счёту в BYN.'};
- $('ledgerStatus').textContent=rows.length?((query||filtered)&&pdfFilter!=='Match'?'Найдено операций · '+rows.length:notes[pdfFilter]):
+ status.textContent=rows.length?((query||filtered)?'Найдено операций · '+rows.length:notes[pdfFilter]):
   query||filtered?'По этому запросу операций нет.':'Нет операций в этой группе.'
 }
 function refreshStatement(){
@@ -228,7 +236,6 @@ $('showManual').onclick=()=>{
 };
 $('returnStatement').onclick=showStatement;
 $('ledgerAdd').onclick=()=>{showManualPayment();drawChoices();$('statementFile').click()};
-$('viewPrices').onclick=()=>switchPage('Orders');
 $('statementFile').onchange=async()=>{
  const file=$('statementFile').files[0];if(!file)return;
  $('statementFile').value='';

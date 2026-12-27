@@ -164,7 +164,9 @@ async function run(engine,out){
   assert.equal(await cards.count(),4);
   assert.equal(await cards.locator('.parcel-owner').count(),4);
   assert.match(page.url(),/#recipient-example\?load=all$/);
-  await page.locator('.report-account summary').click();
+  assert.equal(await page.locator('#myBalance summary strong').textContent(),'9,95 BYN');
+  await page.locator('#myBalance summary').click();
+  assert.equal(await page.locator('#myBalance .report-payments').isVisible(),true);
   await image('all-loads');
   await page.locator('#myScope [data-scope="current"]').click();
   assert.equal(await cards.count(),2);
