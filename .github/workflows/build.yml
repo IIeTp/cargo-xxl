@@ -30,11 +30,21 @@ jobs:
           node-version: 24
       - run: npm install --ignore-scripts --no-save linkedom@0.18.12
       - name: C23, WebAssembly, SQLite, PDF and browser tests
+        shell: bash
         run: |
           export PATH="/usr/lib/llvm-19/bin:$PATH"
-          make CC=clang test
-          python3 tests/test-http2.py
-          for test in tests/test-*.mjs; do node "$test"; done
+          export PYTHONUNBUFFERED=1
+          # Include the failing assertion in the GitHub check summary.
+          check() {
+            "$@" 2>&1 | tee "$RUNNER_TEMP/check.log" || {
+              local status=$?
+              tail -12 "$RUNNER_TEMP/check.log" | cut -c1-240 | sed 's/^/::error::/'
+              return "$status"
+            }
+          }
+          check make CC=clang test
+          check python3 tests/test-http2.py
+          for test in tests/test-*.mjs; do check node "$test"; done
       - name: Fetch comparison source for browser profiles
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4

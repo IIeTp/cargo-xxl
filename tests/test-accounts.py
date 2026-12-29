@@ -170,6 +170,9 @@ with tempfile.TemporaryDirectory() as work:
         # A credit can span recipients. A personal link only discloses its own share.
         with sqlite3.connect(db) as cx:
             cx.execute("INSERT INTO bank_operations VALUES(88,'2026-03-19','2026-03-20',1950,900,0,0,2,1)")
+        # A connection context only ends the transaction. Don't let a test
+        # connection keep the WAL open across the migration restarts below.
+        cx.close()
         admin.update('refund',credit=88,items=[dict(id=first,share=120,full=False),dict(id=other['id'],share=630,full=True)])
         limited=anon.send('report',dict(token=link))
         assert limited['paid']==230 and limited['items']==[dict(data['items'][0],refund=120)]
@@ -213,11 +216,13 @@ with tempfile.TemporaryDirectory() as work:
                 VALUES('tmp-report','2026-03-01','extra','','','',1,500,'','TMP12345','','Unknown')""")
             cx.execute("INSERT INTO load_items VALUES('tmp-report',1)")
             cx.execute("UPDATE loads SET charge=5,local_charge=0 WHERE id=1")
+        cx.close()
         for action,expected in [('',2),("INSERT INTO parcel_statuses VALUES('TMP12345','cancelled')",1),
                                 ("UPDATE parcel_statuses SET status='transit' WHERE tracking='TMP12345'",2),
                                 ("INSERT INTO pdd_refunds VALUES('tmp-report')",1)]:
             with sqlite3.connect(db) as cx:
                 if action:cx.execute(action)
+            cx.close()
             limited=anon.send('report',dict(token=link))
             assert len(limited['items'])==1 and limited['items'][0]['delivery']==admin.send('state')['delivery'][first]==expected
         with sqlite3.connect(db) as cx:
@@ -226,6 +231,7 @@ with tempfile.TemporaryDirectory() as work:
             cx.execute("DELETE FROM parcel_statuses WHERE tracking='TMP12345'")
             cx.execute("UPDATE orders SET grams=NULL WHERE id=?",(other['id'],))
             cx.execute("UPDATE loads SET charge=65236,local_charge=235 WHERE id=1")
+        cx.close()
         assert packing(None)['delivery'] is None
         assert packing(5000)['delivery']==16309
         assert weigh()['delivery'] is None
