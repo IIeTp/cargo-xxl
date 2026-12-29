@@ -9,46 +9,69 @@ CREATE TRIGGER IF NOT EXISTS new_profile AFTER INSERT ON recipients BEGIN
 END;
 CREATE TABLE IF NOT EXISTS pdd_details(
  order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
- stage TEXT NOT NULL DEFAULT '' CHECK(stage IN ('','waiting','transit','signed','completed')),
+ -- SQLite builds a temporary index for a long IN list in a row CHECK.
+ stage TEXT NOT NULL DEFAULT '' CHECK(stage='transit' OR stage='signed' OR stage='' OR stage='waiting' OR stage='completed'),
  goods_id TEXT NOT NULL DEFAULT '', sku_id TEXT NOT NULL DEFAULT ''
-) STRICT;
--- Localized display fields are independent of future marketplace snapshots.
-CREATE TABLE IF NOT EXISTS order_localization(
- order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
- title_ru INTEGER NOT NULL CHECK(title_ru IN(0,1)),
- variant_ru INTEGER NOT NULL CHECK(variant_ru IN(0,1))
-) STRICT;
-INSERT OR IGNORE INTO order_localization(order_id,title_ru,variant_ru)
- SELECT o.id,o.title GLOB '*[А-Яа-яЁё]*',o.variant GLOB '*[А-Яа-яЁё]*'
- FROM orders o
- WHERE NOT EXISTS (SELECT 1 FROM order_localization l WHERE l.order_id=o.id);
-CREATE TRIGGER IF NOT EXISTS localize_new_order AFTER INSERT ON orders BEGIN
+) STRICT, WITHOUT ROWID;
+-- Cover the predicate as well as the ordered IDs. With WITHOUT ROWID an
+-- ID-only index can still cause one primary-key lookup per finished order.
+CREATE INDEX IF NOT EXISTS pdd_finished ON pdd_details(order_id,stage) WHERE stage IN ('signed','completed');
+CREATE TRIGGER IF NOT EXISTS localize_new_order AFTER INSERT ON orders
+ WHEN new.title GLOB '*[А-Яа-яЁё]*' OR new.variant GLOB '*[А-Яа-яЁё]*' BEGIN
  INSERT INTO order_localization(order_id,title_ru,variant_ru)
  VALUES(new.id,new.title GLOB '*[А-Яа-яЁё]*',new.variant GLOB '*[А-Яа-яЁё]*');
 END;
 CREATE TRIGGER IF NOT EXISTS localize_imported_text AFTER UPDATE OF title,variant ON orders
  WHEN (new.title<>old.title AND new.title GLOB '*[А-Яа-яЁё]*') OR
       (new.variant<>old.variant AND new.variant GLOB '*[А-Яа-яЁё]*') BEGIN
- UPDATE order_localization SET title_ru=title_ru OR new.title GLOB '*[А-Яа-яЁё]*',
-   variant_ru=variant_ru OR new.variant GLOB '*[А-Яа-яЁё]*' WHERE order_id=new.id;
+ INSERT INTO order_localization(order_id,title_ru,variant_ru)
+ VALUES(new.id,new.title GLOB '*[А-Яа-яЁё]*',new.variant GLOB '*[А-Яа-яЁё]*')
+ ON CONFLICT(order_id) DO UPDATE SET title_ru=title_ru OR excluded.title_ru,
+   variant_ru=variant_ru OR excluded.variant_ru;
 END;
-CREATE VIEW IF NOT EXISTS pdd_sync AS
- SELECT o.id,substr(o.ordered_at,1,10) AS day,coalesce(d.stage,'') AS stage,
+-- Share the parcel decision between the full catalog and the extension.
+CREATE VIEW IF NOT EXISTS parcel_sync AS
+ SELECT o.*,
+        CASE WHEN NOT EXISTS(SELECT 1 FROM parcel_statuses) AND NOT EXISTS(SELECT 1 FROM parcel_arrivals) THEN 1
+             -- Normalize the tracking number once. A receipt suffices even
+             -- when the parcel status is missing or still in transit.
+             ELSE (SELECT CASE WHEN parcel_key IN (SELECT tracking FROM parcel_arrivals) THEN 0
+                               ELSE NOT EXISTS(SELECT 1 FROM parcel_statuses s WHERE s.tracking=parcel_key
+                                   AND s.status IN ('arrived','delivered','returned','lost','cancelled')) END
+                   FROM (SELECT o.parcel AS parcel_key))
+        END AS pending
+ FROM order_parcels o;
+-- The UI also needs the metadata and the load ID from these joins.
+CREATE VIEW IF NOT EXISTS order_sync AS
+ SELECT o.*,i.load_id,coalesce(d.stage,'') AS stage,
         coalesce(d.goods_id,'') AS goods_id,coalesce(d.sku_id,'') AS sku_id,
-        (o.cny IS NOT NULL AND coalesce(s.status,'') NOT IN ('arrived','delivered','returned','lost','cancelled')
-         AND coalesce(l.status,'')<>'delivered' AND a.id IS NULL
-         AND coalesce(d.stage,'') NOT IN ('signed','completed')) AS refresh
- FROM orders o LEFT JOIN pdd_details d ON d.order_id=o.id
- LEFT JOIN parcel_keys k ON k.order_id=o.id LEFT JOIN parcel_statuses s ON s.tracking=k.parcel
- LEFT JOIN parcel_arrivals a ON a.tracking=k.parcel
+        CASE WHEN o.cny IS NULL OR l.status='delivered' OR d.stage IN ('signed','completed') THEN 0
+             ELSE o.pending END AS refresh
+ FROM parcel_sync o LEFT JOIN pdd_details d ON d.order_id=o.id
  LEFT JOIN load_items i ON i.order_id=o.id LEFT JOIN loads l ON l.id=i.load_id;
+CREATE VIEW IF NOT EXISTS pdd_sync AS
+ SELECT id,substr(ordered_at,1,10) AS day,stage,goods_id,sku_id,refresh FROM order_sync;
+
+-- The extension does not need the metadata or the load itself. Collect
+-- terminal IDs once instead of looking up both records for every box.
+CREATE VIEW IF NOT EXISTS extension_sync AS
+ SELECT o.position,o.id,substr(o.ordered_at,1,10) AS day,
+       CASE WHEN o.cny IS NULL OR f.order_id IS NOT NULL
+              OR o.id IN (SELECT order_id FROM pdd_details WHERE stage IN ('signed','completed'))
+              OR o.id IN (SELECT i.order_id FROM loads l CROSS JOIN load_items i ON i.load_id=l.id
+                          WHERE l.status='delivered')
+            THEN 0 ELSE o.pending END AS refresh,
+       f.order_id IS NOT NULL AS refunded
+ FROM parcel_sync o LEFT JOIN pdd_refunds f ON f.order_id=o.id
+ WHERE o.id NOT IN (SELECT order_id FROM manual_items);
 
 -- Commercial identity stays stable when an item is shipped in several boxes.
 -- orders is the existing cost/weight ledger. Each allocation points to one
 -- ledger row and therefore participates in the same scan, load and debt logic.
+CREATE INDEX IF NOT EXISTS orders_without_cny ON orders(id) WHERE cny IS NULL;
 CREATE TABLE IF NOT EXISTS market_lines(
  id TEXT PRIMARY KEY,
- market TEXT NOT NULL CHECK(market IN ('1688','taobao','dewu')),
+ market TEXT NOT NULL CHECK(market='1688' OR market='taobao' OR market='dewu'),
  account TEXT NOT NULL,
  external_id TEXT NOT NULL,
  line_id TEXT NOT NULL,

@@ -5,13 +5,21 @@ const parcelLabels={
 };
 const parcelShort={waiting:'Ожидает',delivered:'Доставлена',archived:'В архиве'};
 const parcelLabel=state=>parcelShort[state]||parcelLabels[state];
-const parcelStatuses=new Map(Object.entries(initialState.parcelStatuses||{}));
-const parcelKey=o=>normal(o.tracking)||'@'+(o.manual?.batch||o.id);
-const parcelState=o=>cancelledImport(o)?'cancelled':refunded(o)?'returned':parcelStatuses.get(parcelKey(o))||
- (delivered(o)?'archived':receiptOf(o)?'arrived':o.stage==='waiting'?'waiting':'transit');
+let parcelStatuses=parcelTable(initialState.parcelStatuses,initialState.hasParcelStatuses);
+const parcelKey=o=>o.trackKey||'@'+(o.manual?.batch||o.id);
+// Scans, manual status changes and load updates invalidate affected orders.
+// Marketplace stages and refund edits already reload the whole workspace.
+function parcelState(o){
+ return o.parcelStatus??=cancelledImport(o)?'cancelled':refunded(o)?'returned':parcelStatuses?.[parcelKey(o)]||
+  (delivered(o)?'archived':receiptOf(o)?'arrived':o.stage==='waiting'?'waiting':'transit')
+}
 const exempt=state=>['cancelled','returned','lost'].includes(state);
 const billable=o=>!exempt(parcelState(o));
-const activeParcel=o=>!delivered(o)&&billable(o)&&parcelState(o)!=='delivered';
+function activeParcel(o){
+ if(delivered(o))return false;
+ const state=parcelState(o);
+ return !exempt(state)&&state!=='delivered'
+}
 const parcelDialog=$('parcelDialog'),parcelForm=$('parcelForm');
 let editingParcel=null,parcelBusy=false;
 
@@ -97,16 +105,19 @@ parcelForm.onsubmit=async e=>{
   const data=await r.json();
   version=data.version;
   const key=parcelKey(o);
-  parcelStatuses.set(key,data.status);
-  if(data.receipt)arrivals.set(key,data.receipt);else arrivals.delete(key);
-  for(const item of items)item.selected=false;
+  (parcelStatuses??=Object.create(null))[key]=data.status;
+  setReceipt(key,data.receipt);
+  for(const item of items){
+   item.parcelStatus=null;
+   item.selected=false
+  }
   if($('orderSort').value==='arrival')$('orderSort').onchange();
   refreshLogistics();
   if(orderView.open)refreshDetailStatus(o);
   if(detailList)refreshStatement();
   parcelDialog.close();
   status('ok','Сохранено на сервере');
-  if(!orderView.open)notify(parcelLabels[next]+(!shownSet.has(o)?' · Открой «Все покупки» для просмотра':''))
+  if(!orderView.open)notify(parcelLabels[next]+(!shownOrders.includes(o)?' · Открой «Все покупки» для просмотра':''))
  }catch{
   error.textContent='Сервер не подтвердил смену статуса. Проверь подключение и обнови страницу.'
  }finally{parcelBusy=parcelForm.inert=false}

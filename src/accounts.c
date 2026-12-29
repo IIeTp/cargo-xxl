@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "accounts.h"
+#include "timing.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +28,17 @@ static void random_hex(char *to,size_t bytes){
     randombytes_buf(r,bytes);sodium_bin2hex(to,bytes*2+1,r,bytes);
     sodium_memzero(r,sizeof r);
 }
+static int init_secondary(sqlite3 *db,sqlite3_stmt *s){
+    Account a={0};
+    snprintf(a.space,sizeof a.space,"%s",col(s,0));
+    sqlite3 *w;
+    PROFILE_PHASE(workspace,w=workspace(db,&a,false));
+    if(!w)return 500;
+    int status;
+    PROFILE_DB_PHASE(init_store,w,status=init_store(w));
+    PROFILE_PHASE(close_workspace,sqlite3_close(w));
+    return status;
+}
 int accounts_init(sqlite3 *db){
     if(sodium_init()<0||sqlite3_exec(db,(const char *)schema,NULL,NULL,NULL)!=SQLITE_OK)return 500;
     if(sqlite3_table_column_metadata(db,"main","ai_settings","reasoning",NULL,NULL,NULL,NULL,NULL)!=SQLITE_OK&&
@@ -36,13 +48,16 @@ int accounts_init(sqlite3 *db){
     if(!s)return 500;
     int rc;
     while((rc=sqlite3_step(s))==SQLITE_ROW){
-        Account a={0};
-        snprintf(a.space,sizeof a.space,"%s",col(s,0));
-        sqlite3 *w=workspace(db,&a,false);
-        int status=w?init_store(w):500;
-        sqlite3_close(w);
-        if(status!=200){sqlite3_finalize(s);return status;}
+#ifdef CARGO_SERVER_TIMING
+        profile_workspace++;
+#endif
+        int status;
+        PROFILE_PHASE(init_secondary,status=init_secondary(db,s));
+        if(status!=200)break;
     }
+#ifdef CARGO_SERVER_TIMING
+    profile_workspace=0;
+#endif
     sqlite3_finalize(s);return rc==SQLITE_DONE?200:500;
 }
 bool setup_needed(sqlite3 *db){
@@ -85,20 +100,23 @@ sqlite3 *workspace(sqlite3 *db,const Account *a,bool create){
     if(!file)return NULL;
     sqlite3 *w=NULL;
     int flags=SQLITE_OPEN_READWRITE|SQLITE_OPEN_NOFOLLOW|(create?SQLITE_OPEN_CREATE:0);
+    // A worker's secondary connection has the same owner as its primary.
+    if(!sqlite3_db_mutex(db))flags|=SQLITE_OPEN_NOMUTEX;
     if(create&&access(file,F_OK)==0){sqlite3_free(file);return NULL;}
-    int rc=sqlite3_open_v2(file,&w,flags,NULL);
+    int rc;
+    PROFILE_PHASE(open_workspace,rc=sqlite3_open_v2(file,&w,flags,NULL));
     sqlite3_free(file);
     if(rc==SQLITE_OK){
         sqlite3_busy_timeout(w,1200);
-        rc=sqlite3_exec(w,"PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON",NULL,NULL,NULL);
+        const char *sql="PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON";
+        PROFILE_DB_PHASE(configure_workspace,w,rc=sqlite3_exec(w,sql,NULL,NULL,NULL));
     }
     if(rc==SQLITE_OK&&create)rc=sqlite3_exec(w,base_schema,NULL,NULL,NULL);
     if(rc==SQLITE_OK&&create)rc=sqlite3_exec(w,"INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1,0,0,'')",NULL,NULL,NULL);
     if(rc!=SQLITE_OK||(create&&init_store(w)!=200)){sqlite3_close(w);return NULL;}
     return w;
 }
-static bool cookie_hash(struct evhttp_request *r,unsigned char hash[32]){
-    const char *c=evhttp_find_header(evhttp_request_get_input_headers(r),"Cookie");
+static bool cookie_hash(const char *c,unsigned char hash[32]){
     while(c&&*c){
         c+=strspn(c," ;\t");
         if(!strncmp(c,"cargo_session=",14)){
@@ -110,28 +128,88 @@ static bool cookie_hash(struct evhttp_request *r,unsigned char hash[32]){
     }
     return false;
 }
-bool session_account(sqlite3 *db,struct evhttp_request *r,Account *a){
+static uint64_t routing_tag(const unsigned char *key,const void *data,size_t bytes){
+    uint64_t tag;
+    static_assert(sizeof tag==crypto_shorthash_BYTES);
+    crypto_shorthash((unsigned char *)&tag,data,bytes,key);
+    return tag;
+}
+uint64_t account_tag(const unsigned char *key,sqlite3_int64 id){
+    return routing_tag(key,&id,sizeof id);
+}
+uint64_t session_tag(const unsigned char *key,const char *cookie){
     unsigned char hash[32];
-    if(!cookie_hash(r,hash))return false;
-    sqlite3_stmt *s=query(db,"SELECT id,login,space,super,allowed FROM accounts JOIN sessions ON id=account "
-        "JOIN ai_access ON account_id=id WHERE digest=? AND expires>unixepoch()");
-    if(!s)return false;
-    sqlite3_bind_blob(s,1,hash,32,SQLITE_STATIC);
-    bool ok=sqlite3_step(s)==SQLITE_ROW;
-    if(ok){
-        a->id=sqlite3_column_int64(s,0);
-        snprintf(a->login,sizeof a->login,"%s",col(s,1));
-        snprintf(a->space,sizeof a->space,"%s",col(s,2));
-        a->root=sqlite3_column_int(s,3)!=0;a->granted=sqlite3_column_int(s,4)!=0;
+    if(!cookie_hash(cookie,hash))return 0;
+    uint64_t tag=routing_tag(key,hash,sizeof hash);
+    sodium_memzero(hash,sizeof hash);
+    return tag;
+}
+
+// Bound the scan even when old sessions have expired. Keep the oldest
+// hint first for FIFO eviction. Only the two keyed tags leave this file.
+size_t restore_routes(sqlite3 *db,const unsigned char *key,ReaderRoute *routes,int limit){
+    sqlite3_stmt *s=query(db,"SELECT account,digest FROM (SELECT rowid AS created,account,digest,expires "
+        "FROM sessions ORDER BY rowid DESC LIMIT ?) WHERE expires>unixepoch() ORDER BY created");
+    if(!s)return 0;
+    size_t count=0;
+    PROFILE_CURSOR(cursor,db,select_routes,tag_routes);
+    if(sqlite3_bind_int(s,1,limit)==SQLITE_OK)while(PROFILE_NEXT(cursor,s)==SQLITE_ROW){
+        const void *hash=sqlite3_column_blob(s,1);
+        if(!hash||sqlite3_column_bytes(s,1)!=32)continue;
+        routes[count++]=(ReaderRoute){routing_tag(key,hash,32),account_tag(key,sqlite3_column_int64(s,0))};
     }
-    sqlite3_finalize(s);return ok;
+    PROFILE_CURSOR_END(cursor,db);
+    sqlite3_finalize(s);
+    return count;
+}
+
+static void read_account(sqlite3_stmt *s,Account *a){
+    a->id=sqlite3_column_int64(s,0);
+    snprintf(a->login,sizeof a->login,"%s",col(s,1));
+    snprintf(a->space,sizeof a->space,"%s",col(s,2));
+    a->root=sqlite3_column_int(s,3)!=0;a->granted=sqlite3_column_int(s,4)!=0;
+}
+
+// Only decide whether to prepare the owner's page at startup. No digest
+// is read here. Every request still goes through session_account.
+bool active_owner(sqlite3 *db,Account *a){
+    sqlite3_stmt *s=query(db,"SELECT id,login,space,super,allowed FROM accounts JOIN ai_access ON account_id=id "
+        "WHERE super=1 AND EXISTS(SELECT 1 FROM sessions WHERE account=id AND expires>unixepoch())");
+    bool active=s&&sqlite3_step(s)==SQLITE_ROW;
+    if(active)read_account(s,a);
+    return sqlite3_finalize(s)==SQLITE_OK&&active;
+}
+
+int session_account(sqlite3 *db,sqlite3_stmt **lookup,const Session *session,Account *a){
+    unsigned char hash[32];
+    if(!cookie_hash(session->cookie,hash))return 401;
+    // Reuse only the SQL program on this worker's master connection.
+    // Check expiry, permissions and workspace afresh on every request.
+    static const char sql[]="SELECT id,login,space,super,allowed FROM accounts JOIN sessions ON id=account "
+        "JOIN ai_access ON account_id=id WHERE digest=? AND expires>unixepoch()";
+    if(!*lookup)PROFILE_DB_PHASE(prepare_session,db,*lookup=query(db,sql));
+    sqlite3_stmt *s=*lookup;
+    int rc=s?sqlite3_bind_blob(s,1,hash,32,SQLITE_STATIC):sqlite3_errcode(db);
+    if(rc==SQLITE_OK)PROFILE_SQL_STEP(select_session,db,s,rc);
+    if(rc==SQLITE_ROW)read_account(s,a);
+    if(s){
+        sqlite3_reset(s);
+        sqlite3_clear_bindings(s);
+    }
+    sodium_memzero(hash,sizeof hash);
+    if(rc==SQLITE_ROW)return 200;
+    if(rc==SQLITE_DONE)return 401;
+    sqlite3_finalize(s);
+    *lookup=NULL;
+    // Failure to read an existing session must not open the login screen.
+    return rc==SQLITE_BUSY||rc==SQLITE_LOCKED?503:500;
 }
 json_t *account_info(const Account *a){
     return json_pack("{s:s,s:s,s:b,s:b}","login",a->login,"space",a->space,"super",a->root,"granted",a->granted);
 }
-static int end_session(sqlite3 *db,struct evhttp_request *r){
+static int end_session(sqlite3 *db,const Session *session){
     unsigned char hash[32];
-    if(cookie_hash(r,hash)){
+    if(cookie_hash(session->cookie,hash)){
         sqlite3_stmt *s=query(db,"DELETE FROM sessions WHERE digest=?");
         if(!s)return 500;
         sqlite3_bind_blob(s,1,hash,32,SQLITE_STATIC);
@@ -140,21 +218,21 @@ static int end_session(sqlite3 *db,struct evhttp_request *r){
     }
     return 200;
 }
-static int issue(sqlite3 *db,struct evhttp_request *r,sqlite3_int64 id){
-    char token[65],cookie[180];unsigned char hash[32];
+static int issue(sqlite3 *db,Session *session,sqlite3_int64 id){
+    char token[65];unsigned char hash[32];
     random_hex(token,32);
     if(crypto_generichash(hash,32,(const unsigned char *)token,64,NULL,0))return 500;
-    if(end_session(db,r)!=200)return 500;
+    if(end_session(db,session)!=200)return 500;
     sqlite3_exec(db,"DELETE FROM sessions WHERE expires<=unixepoch()",NULL,NULL,NULL);
     sqlite3_stmt *s=query(db,"INSERT INTO sessions VALUES(?,?,unixepoch()+86400)");
     if(!s)return 500;
     sqlite3_bind_blob(s,1,hash,32,SQLITE_STATIC);sqlite3_bind_int64(s,2,id);
     int rc=sqlite3_step(s);sqlite3_finalize(s);
     if(rc!=SQLITE_DONE)return 500;
-    snprintf(cookie,sizeof cookie,"cargo_session=%s; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=86400%s",token,
+    session->issued_for=id;
+    snprintf(session->set_cookie,sizeof session->set_cookie,"cargo_session=%s; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=86400%s",token,
              getenv("CARGO_ORIGIN")&&!strncmp(getenv("CARGO_ORIGIN"),"https://",8)?"; Secure":"");
-    evhttp_add_header(evhttp_request_get_output_headers(r),"Set-Cookie",cookie);
-    sodium_memzero(cookie,sizeof cookie);sodium_memzero(token,sizeof token);return 200;
+    sodium_memzero(token,sizeof token);return 200;
 }
 static int signup(sqlite3 *db,const char *login,const char *pass,bool root,sqlite3_int64 *id){
     size_t chars=0;
@@ -185,10 +263,10 @@ static int signup(sqlite3 *db,const char *login,const char *pass,bool root,sqlit
 done:
     sqlite3_exec(db,"ROLLBACK",NULL,NULL,NULL);return status;
 }
-int account_access(sqlite3 *db,struct evhttp_request *r,const char *op,json_t *in,json_t **out){
+int account_access(sqlite3 *db,Session *session,const char *op,json_t *in,json_t **out){
     if(!strcmp(op,"logout")){
-        int status=end_session(db,r);
-        evhttp_add_header(evhttp_request_get_output_headers(r),"Set-Cookie","cargo_session=; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=0");
+        int status=end_session(db,session);
+        strcpy(session->set_cookie,"cargo_session=; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=0");
         *out=json_object();return status;
     }
     const char *login=str(in,"login"),*pass=str(in,"password");
@@ -218,7 +296,7 @@ int account_access(sqlite3 *db,struct evhttp_request *r,const char *op,json_t *i
         if(status!=200)return status;
     }
     *out=json_object();
-    return issue(db,r,id);
+    return issue(db,session,id);
 }
 
 int personal_link(sqlite3 *db,const Account *a,json_t *in,json_t **out){
@@ -237,74 +315,6 @@ int personal_link(sqlite3 *db,const Account *a,json_t *in,json_t **out){
     }
     sqlite3_finalize(s);
     return rc!=SQLITE_DONE?500:*out?200:404;
-}
-static json_t *property(json_t *obj,const char *key){return json_object_get(obj,key);}
-static json_t *value(json_t *obj,const char *key){json_t *v=property(obj,key);return v?v:json_null();}
-// Build a strict allowlist on the server. No user-supplied recipient name or
-// order IDs ever participate in the lookup, including in an admin browser.
-static json_t *report_rows(json_t *state,const char *name,const char *display){
-    json_t *items=json_array(),*loads=json_object(),*row;size_t i;json_int_t paid=0;
-    json_array_foreach(property(state,"payments"),i,row){
-        if(!strcmp(str(row,"name"),name))paid+=json_integer_value(property(row,"amount"));
-    }
-    json_array_foreach(property(state,"orders"),i,row){
-        const char *id=json_string_value(json_array_get(row,1)),*track=json_string_value(json_array_get(row,9));
-        json_t *saved=property(property(state,"saved"),id);
-        if(!saved||!str(saved,"who")||strcmp(str(saved,"who"),name))continue;
-        char key[80];size_t n=0;
-        json_t *manual=property(property(state,"manual"),id);
-        if(!*track)snprintf(key,sizeof key,"@%s",manual?str(manual,"batch"):id);
-        else{
-            for(;*track&&n<sizeof key-1;track++){
-                char c=*track;
-                if(c!='-'&&c!=' ')key[n++]=(char)(c>='a'&&c<='z'?c-32:c);
-            }
-            key[n]=0;
-        }
-        const char *status=str(property(state,"parcelStatuses"),key);
-        json_t *pdd=property(property(state,"pdd"),id);
-        json_t *membership=property(property(state,"membership"),id);
-        char load_id[32];
-        snprintf(load_id,sizeof load_id,"%lld",(long long)json_integer_value(membership));
-        json_t *load=property(property(state,"loads"),load_id);
-        if(str(pdd,"stage")&&!strcmp(str(pdd,"stage"),"refunded"))status="returned";
-        if(!status){
-            if(str(load,"status")&&!strcmp(str(load,"status"),"delivered"))status="delivered";
-            else if(property(property(state,"arrivals"),key))status="arrived";
-            else status=str(pdd,"stage")&&*str(pdd,"stage")?str(pdd,"stage"):"transit";
-        }
-        json_t *price=str(saved,"currency")&&!strcmp(str(saved,"currency"),"BYN")?value(saved,"cost"):json_null();
-        // The load allocation includes estimates. Only measured items can be billed.
-        json_t *grams=value(saved,"grams");
-        json_t *delivery=json_integer_value(grams)>0?value(property(state,"delivery"),id):json_null();
-        json_t *item=json_pack("{s:O,s:O,s:O,s:O,s:O,s:O,s:O,s:s,s:O,s:O}",
-            "title",json_array_get(row,2),"variant",json_array_get(row,3),"qty",json_array_get(row,6),
-            "cny",json_array_get(row,7),"photo",json_array_get(row,10),"cost",price,
-            "delivery",delivery,"status",status,"grams",grams,"goodsId",value(pdd,"goodsId"));
-        // Expose only this item's refund, never another recipient's share,
-        // the transaction id, the bank date or the free amount.
-        json_int_t refund=0;
-        size_t j;json_t *part;
-        json_array_foreach(property(property(state,"creditLinks"),id),j,part){
-            refund+=json_integer_value(property(part,"share"));
-            if(json_is_true(property(part,"full"))){
-                json_object_set_new(item,"status",json_string("returned"));
-                json_object_set_new(item,"fullRefund",json_true());
-            }
-        }
-        if(refund)json_object_set_new(item,"refund",json_integer(refund));
-        if(property(pdd,"market"))json_object_set(item,"market",property(pdd,"market"));
-        // Only the recipient's own loads. Never expose the waybill, tariff,
-        // other recipients or the contents of the complete load.
-        if(load){
-            json_object_set(item,"load",membership);
-            if(!property(loads,load_id))json_object_set_new(loads,load_id,json_pack("{s:O,s:O,s:O,s:O}",
-                "id",membership,"name",value(load,"name"),"status",value(load,"status"),"closed",value(load,"closed")));
-        }
-        if(manual&&*str(manual,"product"))json_object_set(item,"product",property(manual,"product"));
-        json_array_append_new(items,item);
-    }
-    return json_pack("{s:s,s:I,s:o,s:o}","name",display,"paid",paid,"items",items,"loads",loads);
 }
 int personal_report(sqlite3 *master,json_t *in,json_t **out){
     const char *token=str(in,"token");
@@ -325,12 +335,9 @@ int personal_report(sqlite3 *master,json_t *in,json_t **out){
     if(!s)status=500;
     else{
         sqlite3_bind_text(s,1,token+24,64,SQLITE_STATIC);
-        if(sqlite3_step(s)==SQLITE_ROW){
-            json_t *state=NULL;
-            status=read_state(db,&state);
-            if(status==200)*out=report_rows(state,col(s,0),col(s,1));
-            json_decref(state);
-        }
+        // Only the stored link resolves the recipient, including for admins.
+        if(sqlite3_step(s)==SQLITE_ROW)
+            PROFILE_DB_PHASE(read_recipient_report,db,status=read_recipient_report(db,col(s,0),col(s,1),out));
         sqlite3_finalize(s);
     }
     if(db!=master)sqlite3_close(db);

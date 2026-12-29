@@ -425,6 +425,7 @@ async function check(engine){
   await el('keepDraft').tap();await el('itemEditor').waitFor({state:'hidden'});
   await title('Новый кубик');
   assert.match(await el('detailVariant').innerText(),/Синий/);
+  assert.match(await el('orderCount').textContent(),/· 0 из /,'editing invalidates the previously matched search text');
   assert.deepEqual(edits,[{version:1,id:'240131-10000000000000',manual:true,title:'Новый кубик',variant:'Синий'}]);
   await el('editOrder').tap();assert.equal(await el('sourceTitle').innerText(),'PDD');
   await el('cancelDraft').tap();

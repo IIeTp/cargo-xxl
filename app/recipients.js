@@ -6,7 +6,10 @@ function recipientAvatar(name,avatar=el('span','avatar')){
 }
 // The extension hands off the order list to this page. Only Cargo XXL sees names.
 const recipientNames=new Set(initialState.recipients||[]);
-for(const entry of Object.values(saved))if(entry.who?.trim())recipientNames.add(entry.who.trim());
+for(const o of orders){
+ const who=info(o).who?.trim();
+ if(who)recipientNames.add(who)
+}
 const newRecipient='\u0001'; // Control characters are not valid recipient names.
 function recipientName(value,names){
  const text=value.trim().replace(/\s+/gu,' ');
@@ -179,7 +182,7 @@ const openRecipients=(()=>{
   option(newRecipient,'Новый получатель');
   const photos=$('ownerPhotos');photos.replaceChildren();
   for(const o of all.slice(0,3))photos.append(parcelImage(o));
-  const hidden=single?0:all.filter(o=>!shownSet.has(o)).length,locked=all.length-batch.length;
+  const hidden=single?0:all.length-shownOrders.filter(o=>o.selected).length,locked=all.length-batch.length;
   $('ownerCount').textContent=single?order.title:'Выбрано · '+all.length;
   $('ownerPrices').textContent=selectedAmount(all);
   $('ownerLimit').textContent=[hidden?'Скрыто фильтром · '+hidden+'.':'',locked?'Без изменений · '+locked+'. В доставленных грузах и у заказов без суммы получатель недоступен.':''].filter(Boolean).join(' ');
@@ -208,11 +211,7 @@ const openRecipients=(()=>{
   try{
    const result=await putStateChanges(changes);
    rememberRecipient(who,recipientNames);
-   for(const o of items){
-    info(o).who=who;
-    confirmed[o.id]=changes[o.id]
-   }
-   recalculate();
+   for(const o of items)info(o).who=who;
    if(!single)clearOrderSelection();
    refreshSavedState(result);
    closePanel(dialog);

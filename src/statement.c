@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "statement.h"
+#include "timing.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -89,11 +90,6 @@ static const char *merchant(const char *s){
     if(!strcasecmp(s,"ALP*Dewu")||!strcasecmp(s,"WEIXIN*Dewu"))return "dewu";
     return NULL;
 }
-static void mark_shop(json_t *row,const char *shop){
-    if(!shop)return;
-    if(!strcmp(shop,"pdd"))json_object_set_new(row,"pdd",json_true());
-    else json_object_set_new(row,"market",json_string(shop));
-}
 static const char *next_merchant(const char *p){
     if(!p)return NULL;
     p+=strspn(p," \t\r\n\f");
@@ -171,11 +167,14 @@ int cny_parse(char *text,json_t **result){
             ++skipped;continue;
         }
         if(json_array_size(rows)>=10000){rc=413;goto reject;}
+        bool pdd=shop&&!strcmp(shop,"pdd");
         json_t *row=json_pack("{s:s,s:s,s:I,s:I,s:I,s:b,s:b}",
                "date",date,"posted",posted,usd?"usd":"cny",(json_int_t)amount,
                "byn",(json_int_t)byn_amount,"fee",(json_int_t)fee,
-               "retail",!strcmp(words[operation],"Retail"),"pdd",false);
-        mark_shop(row,shop);
+               "retail",!strcmp(words[operation],"Retail"),"pdd",pdd);
+        if(row&&shop&&!pdd&&json_object_set_new(row,"market",json_string(shop))){
+            json_decref(row);rc=500;goto reject;
+        }
         if(!row||json_array_append_new(rows,row)){rc=500;goto reject;}
     }
     if(!byn||want_account)goto reject;
@@ -206,7 +205,17 @@ static int extract(int input,int output){
         _exit(127);
     }
     int status=0;
+#if defined(CARGO_SERVER_TIMING) && defined(__linux__)
+    // wait4 attributes resource use to this child, even during concurrent
+    // reads. Keep the CPU counters separate from elapsed parent wait time.
+    struct rusage usage;
+    double start=profile_milliseconds();
+    while(wait4(pid,&status,0,&usage)<0)if(errno!=EINTR)return 500;
+    int code=WIFEXITED(status)?WEXITSTATUS(status):-WTERMSIG(status);
+    profile_process("pdftotext",start,__FILE__,__LINE__,__func__,pid,code,&usage);
+#else
     while(waitpid(pid,&status,0)<0)if(errno!=EINTR)return 500;
+#endif
     if(WIFEXITED(status)&&WEXITSTATUS(status)==127)return 503;
     return WIFEXITED(status)&&WEXITSTATUS(status)==0?200:422;
 }
@@ -217,14 +226,17 @@ int cny_preview(const void *pdf,size_t n,json_t **result){
     int in=memfd_create("input",MFD_CLOEXEC),out=memfd_create("text",MFD_CLOEXEC);
     int status=500;
     if(in<0||out<0||write(in,pdf,n)!=(ssize_t)n||lseek(in,0,SEEK_SET)<0)goto finish;
-    status=extract(in,out);
+    PROFILE_PHASE(extract,status=extract(in,out));
     if(status!=200)goto finish;
     off_t size=lseek(out,0,SEEK_END);
     if(size<1||size>=4*1024*1024){status=422;goto finish;}
     char *text=malloc((size_t)size+1);
     if(!text){status=500;goto finish;}
     if(pread(out,text,(size_t)size,0)!=size)status=500;
-    else{text[size]=0;status=cny_parse(text,result);}
+    else{
+        text[size]=0;
+        PROFILE_PHASE(cny_parse,status=cny_parse(text,result));
+    }
     free(text);
 finish:
     if(in>=0)close(in);

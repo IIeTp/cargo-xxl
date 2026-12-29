@@ -89,9 +89,18 @@ function loginPage({setup,closed=false}){
 }
 // Personal links render before the admin workspace is loaded. Share the same
 // measured weights and delivery labels with the downloadable reports.
-const currencyText=(n,c)=>(n/100).toFixed(2).replace('.',',')+' '+c;
+function currencyText(n,c){
+ // Prices and statement amounts are stored as integer minor units.
+ if(Number.isInteger(n)&&n>=0&&n<=0x7fffffff){
+  const cents=n%100;
+  return Math.floor(n/100)+','+(cents<10?'0':'')+cents+' '+c
+ }
+ return (n/100).toFixed(2).replace('.',',')+' '+c
+}
 const byn=n=>n==null?'—':currencyText(n,'BYN');
-const grams=v=>Number(v).toLocaleString('ru-RU')+' г';
+// Prepare the locale while the initial state is being fetched.
+const gramFormat=new Intl.NumberFormat('ru-RU');
+function grams(v){return gramFormat.format(Number(v))+' г'}
 const recipientWeight=weight=>weight?'Фактический вес · '+grams(weight):'Ещё не взвешено';
 const measuredCharge=(weight,charge)=>weight>0?charge??null:null;
 const recipientDelivery=charge=>charge===null?'Доставка уточняется':'Доставка '+byn(charge);
@@ -107,9 +116,12 @@ async function myPage(fragment){
  }catch(err){$('myName').textContent=err.message==='404'?'Ссылка недействительна или заменена.':'Не удалось загрузить покупки. Обнови страницу.'}
 }
 const connectFilters=setupOrderFilters();
-const personalPrefix='#recipient-';
 if(typeof location!=='undefined'){
- const personalView=location.hash.startsWith(personalPrefix);
+ // Only the static HTML can be reused. A frozen document may still contain
+ // orders from a session that was closed or changed in another tab.
+ window.addEventListener('pagehide',e=>{if(e.persisted)document.documentElement.hidden=true});
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+ if(personalView!==location.hash.startsWith(personalPrefix))return location.reload();
  window.addEventListener('hashchange',()=>{if(personalView||location.hash.startsWith(personalPrefix))location.reload()});
  if(personalView)return myPage(location.hash.slice(personalPrefix.length))
 }

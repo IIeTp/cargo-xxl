@@ -1,11 +1,12 @@
 services:
   server:
-    image: cargo-xxl:${CARGO_VERSION:-1.0.26}
+    image: cargo-xxl:${CARGO_VERSION:-1.0.31}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8777:8777"
     environment:
       CARGO_ORIGIN: ${CARGO_ORIGIN:-http://127.0.0.1:8777}
+      CARGO_SQLITE_JOURNAL: ${CARGO_SQLITE_JOURNAL:-wal}
     volumes:
       - cargo-data:/data
 volumes:

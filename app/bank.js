@@ -1,6 +1,7 @@
 const chosen=new Set();
-const paymentOrders=orders.filter(o=>o.amount>0&&!(o.manual&&initialState.bankLinks?.[o.id]));
-const pickRows=[];
+const linkFor=o=>o.bankLink;
+const paymentOrders=orders.filter(o=>o.amount>0&&!(o.manual&&linkFor(o)));
+let pickRows=[],statementEntries=[],visiblePayments;
 let pickFilter='pickAll',statementPayment=null;
 function cents(s){
  const cleaned=s.replace(/[\u00a0\u202f ]/g,'').trim();
@@ -55,14 +56,17 @@ function preview(){
  $('commit').textContent=linking?'Привязать платёж':editing.length?'Заменить списание':'Сохранить списание'
 }
 const manualFilters=listFilters('manual',filterChoices,{fields:[personField,chinaField,loadField],sort:productSort});
+const paymentSearch=({o})=>orderSearchText(o)+' '+(info(o).who||'').toLowerCase();
+prepareSearch($('pickSearch'),()=>pickRows,paymentSearch);
 function filterChoices(){
  const filters=manualFilters.read(),{query}=filters;
  const amount=cents(query.replace(/^[¥￥]|[¥￥]$/gu,''));
  const counts={pickAll:0,pickMissing:0,pickPaid:0};
  for(const entry of pickRows){
-  const {search,status,cny}=entry;
-  const found=(!statementPayment||(entry.o.market||'pdd')===bankShop(statementPayment))&&
-   matchesOrder(entry.o,filters)&&(amount===cny||statementPayment?.cny!=null&&amount===withPaymentFee(cny)||search.includes(query));
+  const {status,cny,o}=entry;
+  const found=(!statementPayment||(o.market||'pdd')===bankShop(statementPayment))&&
+   matchesOrder(o,filters)&&(!query||amount===cny||statementPayment?.cny!=null&&amount===withPaymentFee(cny)||
+    (entry.search??=paymentSearch(entry)).includes(query));
   if(found){counts.pickAll++;counts[status]++}
   entry.visible=found&&(pickFilter==='pickAll'||pickFilter===status)
  }
@@ -94,10 +98,9 @@ const paymentGallery=createGallery($('picks'),({o})=>{
  return card
 });
 function drawChoices(){
- pickRows.length=0;
+ pickRows=[];
  for(const o of paymentOrders){
-  const cost=valueOfOrder(o),who=info(o).who||'';
-  pickRows.push({o,cny:o.amount,search:orderSearchText(o)+' '+who.toLocaleLowerCase('ru'),status:cost===null?'pickMissing':'pickPaid'})
+  pickRows.push({o,cny:o.amount,search:null,status:valueOfOrder(o)===null?'pickMissing':'pickPaid'})
  }
  $('pickSearch').disabled=!pickRows.length;
  filterChoices()
@@ -154,8 +157,8 @@ $('commit').onclick=async()=>{
   }finally{page.inert=false;pending=false}
   return
  }
- batch.forEach((o,i)=>Object.assign(info(o),{cost:parts[i],currency:'BYN'}));
+ batch.forEach((o,i)=>Object.assign(editInfo(o),{cost:parts[i],currency:'BYN'}));
  chosen.clear();statementPayment=null;$('charged').value='';$('paymentSource').textContent='';$('pickSearch').value='';
  if(batch.length===1&&batch[0].tracking){switchPage('Scan');lookup(batch[0].tracking)}else switchPage('Orders');
- refreshLogistics(false);savedNotice('Сохранено · '+byn(total))
+ refreshPrices(batch);savedNotice('Сохранено · '+byn(total))
 };

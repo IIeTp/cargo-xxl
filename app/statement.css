@@ -1,7 +1,7 @@
 .bank-upload{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:22px}
 .bank-upload .dim{margin:8px 0 12px}
 #returnStatement{margin-top:8px}
-#pdfStatus:not(:empty){margin-top:12px}
+#pdfStatus:not(:empty){margin-bottom:12px}
 
 /* One overview and a short route to the exceptions. */
 #bankPage:has(#statement[hidden]) .bank-actions,

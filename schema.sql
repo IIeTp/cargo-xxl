@@ -20,5 +20,3 @@ CREATE TABLE orders (
  currency TEXT,
  CHECK((currency IS NULL AND cost IS NULL) OR (cost IS NOT NULL AND currency IS NOT NULL AND length(currency)=3))
 ) STRICT;
-CREATE INDEX orders_tracking ON orders(tracking);
-CREATE INDEX orders_recipient ON orders(who,position);

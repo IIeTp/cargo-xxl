@@ -2,6 +2,7 @@
 // An entry is one shop order. Multiple entries may share one physical parcel.
 #include "accounts.h"
 #include "cargo.h"
+#include "timing.h"
 #include <curl/curl.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,7 +15,8 @@ static const char *col(sqlite3_stmt *st,int n){return (const char *)sqlite3_colu
 static void bind_text(sqlite3_stmt *st,int n,const char *s){sqlite3_bind_text(st,n,s,-1,SQLITE_TRANSIENT);}
 static int execute(sqlite3_stmt *st){
     int rc=sqlite3_step(st);
-    sqlite3_finalize(st);
+    sqlite3_reset(st);
+    sqlite3_clear_bindings(st);
     return rc==SQLITE_DONE?200:rc==SQLITE_CONSTRAINT?422:500;
 }
 static int run(sqlite3 *db,const char *sql,const char *first,const char *second){
@@ -22,7 +24,9 @@ static int run(sqlite3 *db,const char *sql,const char *first,const char *second)
     if(!st)return 500;
     bind_text(st,1,first);
     if(second)bind_text(st,2,second);
-    return execute(st);
+    int status=execute(st);
+    sqlite3_finalize(st);
+    return status;
 }
 static const char *string(json_t *item,const char *key,size_t max){
     const char *s=json_string_value(json_object_get(item,key));
@@ -87,7 +91,7 @@ static int previous(sqlite3 *db,Parcel *p,json_t *ids){
             status=422;break;
         }
         snprintf(p->old,sizeof p->old,"%s",col(st,1));
-        json_object_set(ids,col(st,0),json_true());
+        if(json_object_set(ids,col(st,0),json_true())){status=500;break;}
     }
     sqlite3_finalize(st);
     if(status!=200)return status;
@@ -98,13 +102,10 @@ static int previous(sqlite3 *db,Parcel *p,json_t *ids){
 // Only an explicit choice of an existing row may extend its parcel. Never
 // change that parcel's receipt, status, carrier or load from this form.
 static int check_parcel(sqlite3 *db,Parcel *p){
-    sqlite3_stmt *st=query(db,
-        "SELECT k.parcel,o.id,o.carrier,coalesce(i.load_id,0),l.status,f.order_id,s.status "
-        "FROM parcel_keys k JOIN orders o ON o.id=k.order_id "
-        "LEFT JOIN manual_items m ON m.order_id=o.id LEFT JOIN load_items i ON i.order_id=o.id "
-        "LEFT JOIN loads l ON l.id=i.load_id LEFT JOIN returned_orders f ON f.order_id=o.id "
-        "LEFT JOIN parcel_statuses s ON s.tracking=k.parcel "
-        "WHERE k.parcel IN (?1,?2) AND m.batch IS NOT ?3");
+    static const char sql[]={
+#embed "manual-parcel.sql" suffix(,)
+    0};
+    sqlite3_stmt *st=query(db,sql);
     if(!st)return 500;
     bind_text(st,1,p->key);bind_text(st,2,p->old);bind_text(st,3,p->batch);
     int rc,status=200;
@@ -170,7 +171,9 @@ static int plan_payment(sqlite3 *db,Parcel *p,json_t *input,json_t *items,int32_
     return cargo_allocate((int32_t)portion,weights,(int32_t)count,parts)?200:422;
 }
 
-static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids,int32_t share){
+typedef struct {sqlite3_stmt *insert,*update,*manual,*link,*member;} Writes;
+
+static int save_row(sqlite3 *db,const Parcel *p,Writes *writes,json_t *row,json_t *ids,int32_t share){
     const char *title=string(row,"title",200),*variant=string(row,"variant",160),*who=string(row,"who",64);
     const char *photo=string(row,"photo",2048),*product=string(row,"product",2048);
     const char *id=string(row,"id",35);
@@ -179,17 +182,23 @@ static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids,int32_t 
        !optional(row,"unit",0,999999999/qty)||!optional(row,"cost",1,99999999999LL)||
        !optional(row,"grams",1,999999999))return 422;
     char generated[36];
-    if(*id){
+    bool editing=*id!=0;
+    if(editing){
         if(json_object_del(ids,id))return 422;
     }else{
         new_id(generated);id=generated;
     }
-    sqlite3_stmt *st=query(db,
+    // An UPSERT's DO UPDATE forces ABORT inside recipient_on_change,
+    // overriding INSERT OR IGNORE when the new recipient already exists.
+    sqlite3_stmt **slot=editing?&writes->update:&writes->insert;
+    if(!*slot)*slot=query(db,editing?
+        "UPDATE orders SET ordered_at=?2,title=?3,original=?3,variant=?4,sku=?4,qty=?5,cny=?6,"
+        "tracking=?7,carrier=?8,image_path=?9,who=?10,grams=?11,cost=?12,currency=CASE WHEN ?12 IS NOT NULL THEN 'BYN' END "
+        "WHERE id=?1 AND EXISTS(SELECT 1 FROM manual_items WHERE order_id=?1 AND batch=?13)":
         "INSERT INTO orders(id,ordered_at,title,original,variant,sku,qty,cny,tracking,carrier,image_path,who,grams,cost,currency) "
         "VALUES(?1,?2,?3,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,CASE WHEN ?12 IS NOT NULL THEN 'BYN' END) "
-        "ON CONFLICT(id) DO UPDATE SET ordered_at=?2,title=?3,original=?3,variant=?4,sku=?4,qty=?5,cny=?6,"
-        "tracking=?7,carrier=?8,image_path=?9,who=?10,grams=?11,cost=?12,currency=excluded.currency "
-        "WHERE EXISTS(SELECT 1 FROM manual_items WHERE order_id=?1 AND batch=?13)");
+        "ON CONFLICT(id) DO NOTHING");
+    sqlite3_stmt *st=*slot;
     if(!st)return 500;
     bind_text(st,1,id);bind_text(st,2,p->date);bind_text(st,3,title);bind_text(st,4,variant);
     sqlite3_bind_int64(st,5,qty);
@@ -198,32 +207,53 @@ static int save_row(sqlite3 *db,const Parcel *p,json_t *row,json_t *ids,int32_t 
     if(integer(row,"grams")>0)sqlite3_bind_int64(st,11,integer(row,"grams"));
     json_int_t cost=p->payment?share:integer(row,"cost");
     if(cost>0)sqlite3_bind_int64(st,12,cost);
-    bind_text(st,13,p->batch);
+    if(editing)bind_text(st,13,p->batch);
     int status=execute(st);
     if(status!=200)return status;
     if(!sqlite3_changes(db))return 409;
-    st=query(db,"INSERT INTO manual_items(order_id,batch,shop,reference,product) VALUES(?1,?2,?3,?4,?5) "
-        "ON CONFLICT(order_id) DO UPDATE SET shop=?3,reference=?4,product=?5");
-    if(!st)return 500;
+    st=writes->manual;
     bind_text(st,1,id);bind_text(st,2,p->batch);bind_text(st,3,p->shop);bind_text(st,4,p->ref);bind_text(st,5,product);
     status=execute(st);
     if(status!=200)return status;
     if(p->payment){
         if(share<1)return 422;
-        st=query(db,"INSERT INTO bank_links(order_id,payment,kind,share) VALUES(?,?,?,?)");
-        if(!st)return 500;
+        st=writes->link;
         bind_text(st,1,id);sqlite3_bind_int64(st,2,p->payment);
         bind_text(st,3,p->split?"split":"exact");sqlite3_bind_int(st,4,share);
         status=execute(st);
         if(status!=200)return status;
     }
-    if(!p->load)return run(db,"DELETE FROM load_items WHERE order_id=?",id,NULL);
-    st=query(db,"INSERT INTO load_items(order_id,load_id) SELECT ?1,id FROM loads WHERE id=?2 AND status='open' "
-        "ON CONFLICT(order_id) DO UPDATE SET load_id=excluded.load_id");
-    if(!st)return 500;
-    bind_text(st,1,id);sqlite3_bind_int64(st,2,p->load);
+    st=writes->member;
+    bind_text(st,1,id);
+    if(p->load)sqlite3_bind_int64(st,2,p->load);
     status=execute(st);
-    return status==200&&!sqlite3_changes(db)?422:status;
+    return status==200&&p->load&&!sqlite3_changes(db)?422:status;
+}
+
+static int save_items(sqlite3 *db,const Parcel *p,json_t *items,json_t *ids,const int32_t *parts){
+    // Keep the compiled statements for this entry only. execute clears all
+    // bindings, including optional weight, currency amount and unit price.
+    Writes writes={0};
+    writes.manual=query(db,"INSERT INTO manual_items(order_id,batch,shop,reference,product) VALUES(?1,?2,?3,?4,?5) "
+        "ON CONFLICT(order_id) DO UPDATE SET shop=?3,reference=?4,product=?5");
+    if(p->payment)writes.link=query(db,"INSERT INTO bank_links(order_id,payment,kind,share) VALUES(?,?,?,?)");
+    writes.member=query(db,p->load?
+        "INSERT INTO load_items(order_id,load_id) SELECT ?1,id FROM loads WHERE id=?2 AND status='open' "
+        "ON CONFLICT(order_id) DO UPDATE SET load_id=excluded.load_id":
+        "DELETE FROM load_items WHERE order_id=?");
+    int status=500;
+    if(!writes.manual||(p->payment&&!writes.link)||!writes.member)goto done;
+    size_t i;
+    json_t *row;
+    json_array_foreach(items,i,row){
+        status=save_row(db,p,&writes,row,ids,parts[i]);
+        if(status!=200)goto done;
+    }
+    if(json_object_size(ids))status=422;
+done:
+    sqlite3_finalize(writes.insert);sqlite3_finalize(writes.update);sqlite3_finalize(writes.manual);
+    sqlite3_finalize(writes.link);sqlite3_finalize(writes.member);
+    return status;
 }
 
 int write_manual(sqlite3 *db,json_t *input,char batch[36]){
@@ -245,17 +275,14 @@ int write_manual(sqlite3 *db,json_t *input,char batch[36]){
     p.batch=batch;
     if(*p.tracking)snprintf(p.key,sizeof p.key,"%s",p.tracking);
     else snprintf(p.key,sizeof p.key,"@%s",batch);
-    json_t *ids=json_object(),*row;
-    int status=*prior?previous(db,&p,ids):200;
-    if(status==200)status=check_parcel(db,&p);
+    json_t *ids=json_object();
+    if(!ids)return 500;
+    int status=200;
+    if(*prior)PROFILE_DB_PHASE(previous,db,status=previous(db,&p,ids));
+    if(status==200)PROFILE_DB_PHASE(check_parcel,db,status=check_parcel(db,&p));
     int32_t parts[MAX_ITEMS]={0};
-    if(status==200)status=plan_payment(db,&p,input,items,parts);
-    size_t i;
-    json_array_foreach(items,i,row){
-        if(status!=200)break;
-        status=save_row(db,&p,row,ids,parts[i]);
-    }
-    if(status==200&&json_object_size(ids))status=422;
+    if(status==200)PROFILE_DB_PHASE(plan_payment,db,status=plan_payment(db,&p,input,items,parts));
+    if(status==200)PROFILE_DB_PHASE(save_items,db,status=save_items(db,&p,items,ids,parts));
     json_decref(ids);
     if(status!=200||p.shared)return status;
 

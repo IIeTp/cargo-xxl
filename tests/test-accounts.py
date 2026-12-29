@@ -112,6 +112,15 @@ with tempfile.TemporaryDirectory() as work:
         anon.send('setup',dict(login='third',password=password),409)
         user=Client();user.send('register',dict(login='user',password=password))
         u=user.send('state')['account'];assert not u['super'] and info['space']!=u['space']
+        tenant=sqlite3.connect(str(db)+'.'+u['space']+'.sqlite3')
+        try:
+            assert tenant.execute('PRAGMA journal_mode').fetchone()==('wal',)
+            tenant.execute('BEGIN EXCLUSIVE')
+            tenant.execute('UPDATE shipment SET version=version+1')
+            assert user.send('state')['version']==1
+        finally:
+            tenant.rollback()
+            tenant.close()
         user.send('ai/grant',dict(login='user',granted=True),403)
         defaults=user.send('ai/settings',{})
         assert 'admins' not in defaults and not defaults['shared'] and not defaults['aiReady']
@@ -195,6 +204,28 @@ with tempfile.TemporaryDirectory() as work:
             admin.send('state',dict(version=admin.send('state')['version'],changes={first:change}),verb='PUT')
             return anon.send('report',dict(token=link))['items'][0]
         assert weigh(grams=11450)['delivery']==16309
+        # A third purchase switches between estimated and fully measured
+        # billing. The link must always agree with the workspace, including
+        # ties and excluded (returned or cancelled) unweighed parcels.
+        with sqlite3.connect(db) as cx:
+            cx.execute("UPDATE orders SET grams=11450 WHERE id=?",(other['id'],))
+            cx.execute("""INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path,who)
+                VALUES('tmp-report','2026-03-01','extra','','','',1,500,'','TMP12345','','Unknown')""")
+            cx.execute("INSERT INTO load_items VALUES('tmp-report',1)")
+            cx.execute("UPDATE loads SET charge=5,local_charge=0 WHERE id=1")
+        for action,expected in [('',2),("INSERT INTO parcel_statuses VALUES('TMP12345','cancelled')",1),
+                                ("UPDATE parcel_statuses SET status='transit' WHERE tracking='TMP12345'",2),
+                                ("INSERT INTO pdd_refunds VALUES('tmp-report')",1)]:
+            with sqlite3.connect(db) as cx:
+                if action:cx.execute(action)
+            limited=anon.send('report',dict(token=link))
+            assert len(limited['items'])==1 and limited['items'][0]['delivery']==admin.send('state')['delivery'][first]==expected
+        with sqlite3.connect(db) as cx:
+            cx.execute("PRAGMA foreign_keys=ON")
+            cx.execute("DELETE FROM orders WHERE id='tmp-report'")
+            cx.execute("DELETE FROM parcel_statuses WHERE tracking='TMP12345'")
+            cx.execute("UPDATE orders SET grams=NULL WHERE id=?",(other['id'],))
+            cx.execute("UPDATE loads SET charge=65236,local_charge=235 WHERE id=1")
         assert packing(None)['delivery'] is None
         assert packing(5000)['delivery']==16309
         assert weigh()['delivery'] is None
@@ -323,7 +354,21 @@ with tempfile.TemporaryDirectory() as work:
         # calling the model, including when its settings belong to another account.
         assert pending['account']['aiBatchSize']==50
         assert later.send('ai/settings',{})['aiBatchSize']==50
-        for count in (51,90,95):
+        # A completed local result must be retrievable while the primary
+        # account waits for a SQLite lock, and consumed exactly once.
+        job=later.send('ai/preview',batch(all_rows[:51]))
+        stale=dict(version=admin.send('state')['version']+1,changes={})
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            with sqlite3.connect(db) as lock:
+                lock.execute('BEGIN IMMEDIATE')
+                blocked=pool.submit(admin.send,'state',stale,409,'PUT')
+                time.sleep(.025)
+                assert later.send('ai/result',job)==dict(error='size',maxItems=50)
+                assert not blocked.done(),'AI result waited for the pending write'
+            lock.close()
+            blocked.result()
+        later.send('ai/result',job,404)
+        for count in (90,95):
             assert later.job('ai/preview',batch(all_rows[:count]))==dict(error='size',maxItems=50)
         assert len(calls)==sent+4
         group=later.job('ai/preview',batch(all_rows[:50]))['items']
@@ -531,6 +576,7 @@ with tempfile.TemporaryDirectory() as work:
             assert 'type_ru' not in {r[1] for r in cx.execute('PRAGMA table_info(order_localization)')}
             cx.execute("ALTER TABLE pdd_details ADD COLUMN product_type TEXT NOT NULL DEFAULT ''")
             cx.execute("UPDATE pdd_details SET product_type='Свет' WHERE order_id=?",(first,))
+            cx.execute("PRAGMA user_version=11")
             cx.execute('ALTER TABLE ai_settings DROP COLUMN reasoning')
             cx.executescript('DROP TRIGGER localize_new_order; DROP TRIGGER localize_imported_text; DROP TABLE order_localization;')
         cx.close()

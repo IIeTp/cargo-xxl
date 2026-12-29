@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS bank_operations(
  UNIQUE(day,posted,amount,byn,fee,retail,source,copy)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS bank_day_amount ON bank_operations(day,amount);
+-- The rowid is the operation id, the second statement sort key.
+CREATE INDEX IF NOT EXISTS bank_statement ON bank_operations(day);
+CREATE INDEX IF NOT EXISTS bank_1688_debits ON bank_operations(day) WHERE source IN (3,4) AND amount<0;
+CREATE INDEX IF NOT EXISTS bank_legacy ON bank_operations(day,posted,amount,byn,fee,retail,source,copy) WHERE source IN (0,5);
 CREATE TABLE IF NOT EXISTS bank_links(
  order_id TEXT PRIMARY KEY REFERENCES orders(id),
  payment INTEGER NOT NULL REFERENCES bank_operations(id),
@@ -21,6 +25,8 @@ CREATE TABLE IF NOT EXISTS bank_links(
  share INTEGER NOT NULL CHECK(share>0)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS bank_links_payment ON bank_links(payment);
+-- Check for pending purchases without scanning the full payment history.
+CREATE INDEX IF NOT EXISTS orders_unpriced ON orders(cny) WHERE cny>0 AND cost IS NULL;
 
 -- Original purchase total at matching time. The bank's CNY, BYN and explicit
 -- fee columns stay untouched, even when the merchant included a surcharge.
@@ -40,12 +46,19 @@ CREATE TABLE IF NOT EXISTS pdd_refunds(
 CREATE INDEX IF NOT EXISTS bank_amount_day ON bank_operations(amount,day) WHERE source=1;
 CREATE VIEW IF NOT EXISTS bank_refunds AS
  SELECT d.id AS payment,c.id AS credit
- FROM pdd_refunds r JOIN orders o ON o.id=r.order_id
- JOIN bank_links l ON l.order_id=r.order_id AND l.kind<>'split'
+ -- A full statement iterates the marketplace refund keys. When checking
+ -- a single debit, probe those same keys for just its linked purchases.
+ FROM bank_links l JOIN orders o ON o.id=l.order_id
  JOIN bank_operations d ON d.id=l.payment
  LEFT JOIN bank_markups m ON m.payment=d.id
- JOIN bank_operations c ON c.amount=-d.amount AND c.day>=d.day
- WHERE o.cny=coalesce(m.base_cny,-d.amount) AND d.source=1 AND d.retail=1 AND d.byn<0 AND d.fee=0
+ -- At most one credit can qualify. The final NOT EXISTS still rejects
+ -- every tie, even if a competing credit has a fee or another BYN value.
+ JOIN bank_operations c ON c.id=(
+   SELECT x.id FROM bank_operations x
+   WHERE x.source=1 AND x.amount=-d.amount AND x.day>=d.day
+   ORDER BY x.day LIMIT 1)
+ WHERE l.order_id IN (SELECT order_id FROM pdd_refunds) AND l.kind<>'split'
+ AND o.cny=coalesce(m.base_cny,-d.amount) AND d.source=1 AND d.retail=1 AND d.byn<0 AND d.fee=0
  AND c.source=1 AND c.byn>0 AND c.fee=0
  AND d.day IN (date(o.ordered_at),date(o.ordered_at,'-5 hours'))
  AND NOT EXISTS(SELECT 1 FROM bank_operations x WHERE x.source=1 AND x.amount=d.amount AND x.day<=c.day AND x.id<>d.id)
@@ -72,5 +85,7 @@ CREATE VIEW IF NOT EXISTS returned_orders AS
 -- adds the marketplace evidence that would otherwise infer the same link.
 CREATE VIEW IF NOT EXISTS automatic_bank_refunds AS
  SELECT f.payment,f.credit FROM bank_refunds f
- WHERE NOT EXISTS(SELECT 1 FROM bank_credit_links r WHERE r.credit=f.credit)
- AND NOT EXISTS(SELECT 1 FROM bank_links b JOIN bank_credit_links r USING(order_id) WHERE b.payment=f.payment);
+ WHERE NOT EXISTS(SELECT 1 FROM bank_credit_links) OR (
+   NOT EXISTS(SELECT 1 FROM bank_credit_links r WHERE r.credit=f.credit)
+   AND NOT EXISTS(SELECT 1 FROM bank_links b JOIN bank_credit_links r USING(order_id) WHERE b.payment=f.payment)
+ );

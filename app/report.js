@@ -4,19 +4,27 @@ const recipientStatuses={waiting:'Ждёт отправки',transit:'В пут�
   delivered:'Доставлена',arrived:'Прибыла',returned:'Возврат',lost:'Утеряна',cancelled:'Отменена'};
 // "Current" is per recipient. Closing the load ends this period even if
 // delivery is still pending. Never use another person's most recent load.
-function recipientPeriod(items,loadOf,choice){
- if(choice!=='current')return {key:choice};
+function recipientPeriod(items,loadOf,choice,matches){
+ if(choice!=='current')return {key:choice,items:choice==='all'?items:items.filter(o=>matches(o,choice))};
  let last=null;
- const open=new Map();
+ const open=new Map(),selected=[];
+ // Keep the winning group in input order. The first open load
+ // supersedes all closed loads, even if their items arrive later.
  for(const item of items){
   const load=loadOf(item);
   if(!load)continue;
-  if(load.status==='open')open.set(load.id,load);
-  else if(!last||load.closed>last.closed||load.closed===last.closed&&load.id>last.id)last=load
+  if(load.status==='open'){
+   if(!open.size)selected.length=0;
+   open.set(load.id,load)
+  }else if(open.size)continue;
+  else if(!last||load.closed>last.closed||load.closed===last.closed&&load.id>last.id){
+   last=load;selected.length=0
+  }else if(load.id!==last.id)continue;
+  selected.push(item)
  }
- if(open.size)return {key:'open',label:open.size===1?open.values().next().value.name:'Открытые грузы · '+open.size};
- if(last)return {key:String(last.id),label:'Последний приход · '+last.name};
- return {key:'all',label:items.length?'Без груза':''}
+ if(open.size)return {key:'open',items:selected,label:open.size===1?open.values().next().value.name:'Открытые грузы · '+open.size};
+ if(last)return {key:String(last.id),items:selected,label:'Последний приход · '+last.name};
+ return {key:'all',items,label:items.length?'Без груза':''}
 }
 function linkWithLoad(token,scope){
  // Keep the entire private link in the fragment, including the initial view.
@@ -193,9 +201,8 @@ function renderPurchases(result,initial='current',linkChanged=()=>{}){
  const empty=el('p','dim');
  purchaseGallery=null;
  function show(key){
-  const period=recipientPeriod(cards,o=>o.load,key);
-  const items=cards.filter(o=>reportMatches(o,period.key));
-  reportBalance(panel,period.label||picker.title,items,totals,result.paid);
+  const {items,label}=recipientPeriod(cards,o=>o.load,key,reportMatches);
+  reportBalance(panel,label||picker.title,items,totals,result.paid);
   // An empty-state node must not become the virtual gallery's scroll origin.
   empty.remove();
   if(purchaseGallery)purchaseGallery.show(items);

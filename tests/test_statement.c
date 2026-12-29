@@ -1,7 +1,34 @@
 #include "statement.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+static size_t remaining;
+static void *fail_once(size_t n){
+    return remaining&&!--remaining?NULL:malloc(n);
+}
+static void check_memory(void){
+    static const char source[]="Валюта счета: BYN\n"
+        "29.02.2024 09:00:00 Retail CHN ALP*Taobao -12.00 CNY 01.03.2024 0.00 -6.00\n"
+        "29.02.2024 09:00:00 Retail CHN 1688.com -10.00 USD 01.03.2024 0.00 -30.00\n"
+        "29.02.2024 09:00:00 Retail CHN WEIXIN*Panduo -10.00 CNY 01.03.2024 0.00 -5.00\n";
+    char input[sizeof source];
+    json_t *expected=NULL;
+    assert(cny_parse(memcpy(input,source,sizeof source),&expected)==200);
+    assert(json_array_size(json_object_get(expected,"rows"))==3);
+    size_t i=0;
+    do{
+        json_t *out=NULL;
+        remaining=++i;
+        json_set_alloc_funcs(fail_once,free);
+        int rc=cny_parse(memcpy(input,source,sizeof source),&out);
+        json_set_alloc_funcs(malloc,free);
+        assert((rc==500&&!out)||(rc==200&&json_equal(expected,out)));
+        json_decref(out);
+    }while(!remaining);
+    json_decref(expected);
+}
 
 static json_t *row(json_t *data,size_t i){
     return json_array_get(json_object_get(data,"rows"),i);
@@ -93,5 +120,6 @@ int main(void){
     assert(cny_parse(foreign,&data)==422&&!data);
     assert(cny_parse(no_account,&data)==422&&!data);
     assert(cny_preview("wrong",5,&data)==422&&!data);
+    check_memory();
     puts("CNY parsing, dates, currency, fee fields, signs and duplicate preservation passed");
 }

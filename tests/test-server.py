@@ -34,9 +34,10 @@ def serve(path):
                 auth['Cookie']=r.getheader('Set-Cookie').split(';')[0]
                 break
         assert 'Cookie' in auth
-        def request(data=None,status=200,path='/api/state',version=None):
+        def request(data=None,status=200,path='/api/state',version=None,rows=False):
             conn=http.client.HTTPConnection('127.0.0.1',port,timeout=4)
             headers=auth.copy()
+            if rows:headers['X-Cargo-State']='rows-v1'
             if data is not None:headers['Origin']='http://127.0.0.1:'+str(port)
             if version is not None:headers['X-Cargo-Version']=str(version)
             if isinstance(data,bytes):
@@ -46,6 +47,8 @@ def serve(path):
                 conn.request('POST' if path in ('/api/orders','/api/people','/api/loads','/api/arrivals','/api/parcels','/api/manual','/api/remove','/api/refund') and data is not None else 'PUT' if data is not None else 'GET',path,None if data is None else json.dumps(data),headers)
             res=conn.getresponse()
             assert res.status==status,(res.status,status)
+            request.unchanged=res.getheader('X-Cargo-Unchanged')
+            if status!=200:assert request.unchanged is None
             result=res.read()
             conn.close()
             return result if path=='/' else json.loads(result)
@@ -53,6 +56,347 @@ def serve(path):
         yield request
     finally:
         proc.terminate();assert proc.wait(timeout=5)==0
+
+def check_rows(api,state):
+    # Compare every column with the public response, including amounts
+    # that must remain absent for unavailable purchases.
+    compact=api(rows=True)
+    assert compact.pop('rowFormat',None)==1
+    for table,hint in [('arrivals','hasArrivals'),('parcelStatuses','hasParcelStatuses')]:
+        assert hint not in state
+        if state[table]:assert compact.pop(hint,None) is True
+        else:assert hint not in compact
+    orders=compact.pop('orders')
+    assert 'membership' not in compact
+    assert {row[1]:row[24] for row in orders if row[24] is not None}==state['membership']
+    markets={}
+    for line,market,account,external,label,boxes in compact.pop('marketDetails',[]):
+        assert boxes
+        for part,key in enumerate(boxes,1):
+            assert key!=line
+            if key is None:key=line
+            assert key not in markets
+            markets[key]=[market,account,external,label,line,part,len(boxes)]
+    channels=compact.pop('bankChannels')
+    assert channels['4']==['1688','USD'] and channels['1']==['pdd','CNY']
+    ledger=compact.pop('ledger')
+    assert len(ledger)==len(state['ledger'])
+    for row,entry in zip(ledger,state['ledger']):
+        ident,date,posted,source,amount,byn,fee,retail,payment,base=row
+        market,unit=channels[str(source)]
+        assert [ident,date,posted,byn,fee,retail,payment,base]==[
+            entry.get(k) for k in ('id','date','posted','byn','fee','retail','refundOf','baseCny')]
+        assert amount==entry[unit.lower()] and (market or None)==entry.get('market')
+        assert (market=='pdd')==entry['pdd']
+    assert set(markets)=={key for key,info in state['pdd'].items() if 'market' in info}
+    assert len(orders)==len(state['orders'])
+    assert compact=={k:v for k,v in state.items() if k not in ('orders','pdd','saved','bankLinks','ledger','membership')}
+    for row,original in zip(orders,state['orders']):
+        assert row[:11]==original
+        key=row[1]
+        saved=state['saved'].get(key,{})
+        link=state['bankLinks'].get(key,{})
+        assert row[11:15]==[saved.get(k) for k in ('who','grams','cost','currency')]
+        assert row[15:18]==[link.get(k) for k in ('payment','kind','share')]
+        if key in state['manual']:continue
+        info=state['pdd'][key]
+        if key in markets:
+            assert markets[key]==[info[k] for k in ('market','account','orderId','lineId','line','part','parts')]
+        assert info['day']==row[0][:10]
+        assert row[18:24]==[info['stage'],info['goodsId'],info['skuId'],int(info['refresh']),
+                          int(info['titleRu']),int(info['variantRu'])]
+    assert api()==state
+
+for encoding in ('UTF-16le','UTF-16be'):
+    # Aggregates are returned to the network in UTF-8 even for a database
+    # whose native text representation is different.
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)/'unicode.sqlite3'
+        title='商品 "Ёж" 📦'
+        with sqlite3.connect(path) as db:
+            db.execute(f"PRAGMA encoding='{encoding}'")
+            db.executescript((root/'schema.sql').read_text())
+            db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+            db.execute("""INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path)
+                VALUES('item','2026-03-01',?,'蓝色','商品','',1,500,'','','demo.png')""",(title,))
+            assert db.execute('PRAGMA encoding').fetchone()==(encoding,)
+        with serve(path) as api:
+            state=api()
+            assert state['orders'][0][2]==title and state['ledger']==[]
+            check_rows(api,state)
+print('PASS compact and full JSON aggregates from both UTF-16 byte orders')
+
+with tempfile.TemporaryDirectory() as tmp:
+    # The statement and its order links are part of the JSON document even
+    # when empty. Exercise all channels, optional fields and escaped keys.
+    path=Path(tmp)/'statement.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.executescript((root/'schema.sql').read_text())
+        db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+    with serve(path) as api:
+        initial=api()
+        assert initial['ledger']==[] and initial['bankLinks']=={}
+        check_rows(api,initial)
+        markets=['','pdd','taobao','1688','1688','','dewu','']
+        expected=[];links={}
+        with sqlite3.connect(path) as db:
+            for i,market in enumerate(markets):
+                oid=f'商品"\\\n{i}'
+                day=f'2026-03-0{2-i%2}'
+                posted='2026-03-04'
+                db.execute("""INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path)
+                    VALUES(?,?,'Test','','','',1,1000,'','','demo.png')""",(oid,day))
+                db.execute("INSERT INTO bank_operations VALUES(?,?,?,-1030,-420,?,?,?,1)",
+                           (i+1,day,posted,i,i%2,i))
+                db.execute("INSERT INTO bank_links VALUES(?,?,'exact',420)",(oid,i+1))
+                item=dict(id=i+1,date=day,posted=posted,byn=-420,fee=i,retail=bool(i%2),pdd=i==1)
+                item['usd' if i==4 else 'cny']=-1030
+                if market:item['market']=market
+                if i%3==0:
+                    db.execute("INSERT INTO bank_markups VALUES(?,1000)",(i+1,))
+                    item['baseCny']=1000
+                expected.append(item)
+                links[oid]=dict(payment=i+1,share=420,kind='exact')
+        state=api()
+        assert state['ledger']==sorted(expected,key=lambda row:(row['date'],row['id']))
+        assert all(type(row['pdd']) is bool and type(row['retail']) is bool for row in state['ledger'])
+        assert state['bankLinks']==links
+        check_rows(api,state)
+        plan=api(path='/api/pdd')
+        assert plan=={oid:dict(day=state['pdd'][oid]['day'],refresh=state['pdd'][oid]['refresh']) for oid in links}
+        assert all(type(item['refresh']) is bool for item in plan.values())
+
+# Boot validation must still load and validate the whole shipment before
+# accepting requests, including text and the gross weight constraint.
+with tempfile.TemporaryDirectory() as tmp:
+    for problem in ('missing','weight','text'):
+        path=Path(tmp)/(problem+'.sqlite3')
+        with sqlite3.connect(path) as db:
+            db.executescript((root/'schema.sql').read_text())
+            if problem!='missing':
+                db.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+                db.execute("""INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path,grams)
+                           VALUES('id','2026-03-31','Test','','Demo','',1,100,'','TRACK1','demo.png',?)""",
+                           (1001 if problem=='weight' else 100,))
+                if problem=='text':db.execute("UPDATE orders SET title=CAST(x'80' AS TEXT)")
+        db.close()
+        result=subprocess.run([root/'build/cargo',path,root/'public/index.html','18770'],
+                              cwd=tmp,timeout=5,capture_output=True)
+        assert result.returncode==1 and b'Cannot read shipment' in result.stderr,(problem,result)
+    print('PASS startup rejects a missing shipment, excess weight and invalid text')
+
+# A missing pair of localization flags means both fields follow the source.
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'untranslated.sqlite3'
+    with sqlite3.connect(path) as old:
+        old.executescript((root/'schema.sql').read_text())
+        old.execute("INSERT INTO shipment(id,gross,tare,charge,sample) VALUES(1,1000,0,500,'')")
+    old.close()
+    item=dict(id='260331-00000000000001',date='2026-03-31 13:15:12',title='灯',original='灯',sku='Blue',
+              carrier='ZTO',tracking='TRACK121234',path='demo.png',qty=1,cny=250,paid=True,who='')
+    def flags(expected):
+        state=api()
+        check_rows(api,state)
+        pdd=state['pdd'][item['id']]
+        assert [pdd['titleRu'],pdd['variantRu']]==[bool(mark) for mark in (expected or (0,0))]
+        assert checked.execute('SELECT title_ru,variant_ru FROM order_localization').fetchall()==([expected] if expected else [])
+        return state['orders'][0][2:4]
+    with serve(path) as api,sqlite3.connect(path) as checked:
+        api(dict(version=1,rows=[item]),path='/api/orders')
+        assert flags(None)==['灯','Blue']
+    checked.close()
+    with serve(path) as api,sqlite3.connect(path) as checked:
+        assert flags(None)==['灯','Blue']
+        for revision,name,sku,expected in [(2,'Lamp','Red',None),(3,'Лампа','Gold',(1,0)),(4,'Other','Green',(1,0))]:
+            api(dict(version=revision,rows=[dict(item,action='force',original=name,sku=sku)]),path='/api/orders')
+            assert flags(expected)==['Лампа' if expected else name,sku]
+    checked.close()
+    print('PASS absent flags, compact and full reads, refresh, automatic protection and restart')
+    # Version 12 populated a row unconditionally, then assumed it existed
+    # on updates. Preserve an explicit override even for Cyrillic text.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            UPDATE order_localization SET title_ru=0,variant_ru=0;
+            DROP TRIGGER localize_new_order;
+            DROP TRIGGER localize_imported_text;
+            CREATE TRIGGER localize_new_order AFTER INSERT ON orders BEGIN
+              INSERT INTO order_localization VALUES(new.id,0,0);
+            END;
+            CREATE TRIGGER localize_imported_text AFTER UPDATE OF variant ON orders BEGIN
+              UPDATE order_localization SET variant_ru=1 WHERE order_id=new.id;
+            END;
+            PRAGMA user_version=12;
+        """)
+    old.close()
+    extra=dict(item,id='260331-00000000000002')
+    with serve(path) as api,sqlite3.connect(path) as checked:
+        assert flags((0,0))==['Лампа','Green']
+        api(dict(version=5,rows=[extra]),path='/api/orders')
+        assert flags((0,0))==['Лампа','Green']
+        api(dict(version=6,rows=[dict(extra,action='force',sku='Синий')]),path='/api/orders')
+    checked.close()
+    with serve(path) as api,sqlite3.connect(path) as checked:
+        state=api()
+        check_rows(api,state)
+        assert state['version']==7
+        assert checked.execute('SELECT * FROM order_localization ORDER BY order_id').fetchall()==[
+            (item['id'],0,0),(extra['id'],0,1)]
+    checked.close()
+    print('PASS existing zero flags and new purchases after upgrading from version 12')
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP INDEX orders_recipient;
+            CREATE INDEX orders_recipient ON orders(who,position);
+            UPDATE orders SET who='Box' WHERE position=1;
+            PRAGMA user_version=13;
+        """)
+    old.close()
+    for _ in range(2):
+        with serve(path) as api,sqlite3.connect(path) as checked:
+            assert checked.execute("SELECT partial FROM pragma_index_list('orders') WHERE name='orders_recipient'").fetchone()==(1,)
+            assert checked.execute("SELECT name FROM pragma_index_info('orders_recipient')").fetchall()==[('who',)]
+            state=api()
+            check_rows(api,state)
+            assert state['version']==7 and state['saved'][item['id']]['who']=='Box'
+            assert checked.execute('SELECT id,who FROM orders ORDER BY position').fetchall()==[
+                (item['id'],'Box'),(extra['id'],'')]
+            assert checked.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+        checked.close()
+    print('PASS recipient index upgrade, assigned and unassigned orders and restart')
+
+# Migrate the stage constraint with live views, including partial metadata.
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'stages.sqlite3'
+    with sqlite3.connect(path) as old:
+        old.executescript((root/'schema.sql').read_text())
+        old.execute("INSERT INTO shipment(id,gross,tare,charge,sample,version) VALUES(1,1000,0,500,'',32)")
+        old.executemany("""INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path)
+                         VALUES(?,'2026-03-31','Brand','Red','Brand','Red',1,230,'','','b.png')""",
+                        [(str(i),) for i in range(5)])
+    old.close()
+    with serve(path) as api:assert api()['version']==32
+    details=[(str(i),stage,'' if i%2 else str(i),'00'+str(i))
+             for i,stage in enumerate(('', 'waiting','transit','signed','completed'))]
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP TABLE pdd_details;
+            CREATE TABLE pdd_details(
+              order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+              stage TEXT NOT NULL DEFAULT '' CHECK(stage IN ('','waiting','transit','signed','completed')),
+              goods_id TEXT NOT NULL DEFAULT '',sku_id TEXT NOT NULL DEFAULT ''
+            ) STRICT;
+            CREATE INDEX pdd_finished ON pdd_details(order_id) WHERE stage IN ('signed','completed');
+            PRAGMA user_version=11;
+        """)
+        old.executemany("INSERT INTO pdd_details VALUES(?,?,?,?)",details)
+        old.execute("INSERT INTO pdd_details(order_id) VALUES('missing')")
+    old.close()
+    failed=subprocess.run([root/'build/cargo',path,root/'public/index.html','18770'],
+                          cwd=tmp,timeout=5,capture_output=True)
+    assert failed.returncode==1 and b'Cannot initialize Cargo XXL tables' in failed.stderr,failed
+    with sqlite3.connect(path) as old:
+        assert old.execute('PRAGMA user_version').fetchone()==(11,)
+        assert old.execute('SELECT count(*) FROM pdd_details').fetchone()==(6,)
+        assert old.execute('SELECT count(*) FROM pdd_sync').fetchone()==(5,)
+        old.execute("DELETE FROM pdd_details WHERE order_id='missing'")
+    old.close()
+    for _ in range(2):
+        with serve(path) as api,sqlite3.connect(path) as upgraded:
+            data=api()
+            check_rows(api,data)
+            assert data['version']==32 and upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            assert upgraded.execute('SELECT * FROM pdd_details ORDER BY order_id').fetchall()==details
+            assert upgraded.execute("SELECT wr FROM pragma_table_list WHERE name='pdd_details'").fetchone()==(1,)
+            assert upgraded.execute('SELECT id FROM extension_sync WHERE refresh=0 ORDER BY id').fetchall()==[('3',),('4',)]
+            assert upgraded.execute("SELECT count(*) FROM sqlite_schema WHERE name='pdd_finished'").fetchone()==(1,)
+            assert [r[2] for r in upgraded.execute("PRAGMA index_info(pdd_finished)")]==['order_id','stage']
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+            for value in (None,'Waiting','returned','signed ','refunded'):
+                try:upgraded.execute("UPDATE pdd_details SET stage=? WHERE order_id='0'",(value,))
+                except sqlite3.IntegrityError:continue
+                raise AssertionError(value)
+        upgraded.close()
+    print('PASS stage validation, preserved details, sync views, rollback and restart')
+    # Version 15 used the same status checks but also stored a separate
+    # rowid and unique index. Rebuild that layout with nonsequential keys.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP TABLE pdd_details;
+            CREATE TABLE pdd_details(
+              order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+              stage TEXT NOT NULL DEFAULT '' CHECK(stage='transit' OR stage='signed' OR stage='' OR stage='waiting' OR stage='completed'),
+              goods_id TEXT NOT NULL DEFAULT '',sku_id TEXT NOT NULL DEFAULT ''
+            ) STRICT;
+            CREATE INDEX pdd_finished ON pdd_details(order_id) WHERE stage IN ('signed','completed');
+            PRAGMA user_version=15;
+        """)
+        old.executemany("INSERT INTO pdd_details(rowid,order_id,stage,goods_id,sku_id) VALUES(?,?,?,?,?)",
+                        [(99-i*35,*row) for i,row in enumerate(details)])
+    old.close()
+    with serve(path) as api,sqlite3.connect(path) as upgraded:
+        assert api()==data
+        assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+        assert upgraded.execute("SELECT wr FROM pragma_table_list WHERE name='pdd_details'").fetchone()==(1,)
+        assert [r[2] for r in upgraded.execute("PRAGMA index_info(pdd_finished)")]==['order_id','stage']
+        assert upgraded.execute('SELECT * FROM pdd_details ORDER BY order_id').fetchall()==details
+        assert upgraded.execute('SELECT id FROM extension_sync WHERE refresh=0 ORDER BY id').fetchall()==[('3',),('4',)]
+        upgraded.execute('PRAGMA foreign_keys=ON')
+        upgraded.execute("DELETE FROM orders WHERE id='3'")
+        assert not upgraded.execute("SELECT 1 FROM pdd_details WHERE order_id='3'").fetchall()
+        assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+    upgraded.close()
+    print('PASS v15 delivery details migration, sparse rowids, finished index and cascades')
+
+# Version 10 stored the same order ID in a table and a separate unique
+# index. Accepted translations are not necessarily Cyrillic. Restore the
+# flags exactly, deriving them only for a purchase missing both flags.
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/'flags.sqlite3'
+    with sqlite3.connect(path) as old:
+        old.executescript((root/'schema.sql').read_text())
+        old.executescript("""
+            INSERT INTO shipment(id,gross,tare,charge,sample,version) VALUES(1,1000,0,500,'',27);
+            INSERT INTO orders(id,ordered_at,title,variant,original,sku,qty,cny,carrier,tracking,image_path) VALUES
+              ('b','2026-03-31','Brand','Red','Brand','Red',1,230,'','','b.png'),
+              ('a','2026-03-31','Lamp','Small','Lamp','Small',1,260,'','','a.png'),
+              ('c','2026-03-31','Имя','Yellow','Name','Yellow',1,280,'','','c.png');
+            CREATE TABLE order_localization(
+              order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+              title_ru INTEGER NOT NULL CHECK(title_ru IN(0,1)),variant_ru INTEGER NOT NULL CHECK(variant_ru IN(0,1))
+            ) STRICT;
+            INSERT INTO order_localization VALUES('b',1,0),('a',0,1);
+            PRAGMA user_version=10;
+        """)
+    old.close()
+    # A legacy entry without an order must abort the copy atomically.
+    # Even the original table layout must still be present after rollback.
+    with sqlite3.connect(path) as old:
+        old.execute('PRAGMA foreign_keys=OFF')
+        old.execute("INSERT INTO order_localization VALUES('absent',1,1)")
+    old.close()
+    failed=subprocess.run([root/'build/cargo',path,root/'public/index.html','18770'],
+                          cwd=tmp,timeout=5,capture_output=True)
+    assert failed.returncode==1 and b'Cannot initialize Cargo XXL tables' in failed.stderr,failed
+    with sqlite3.connect(path) as old:
+        assert old.execute('PRAGMA user_version').fetchone()==(10,)
+        assert old.execute("SELECT wr FROM pragma_table_list WHERE name='order_localization'").fetchone()==(0,)
+        assert old.execute('SELECT * FROM order_localization ORDER BY order_id').fetchall()==[
+            ('a',0,1),('absent',1,1),('b',1,0)]
+        old.execute("DELETE FROM order_localization WHERE order_id='absent'")
+    old.close()
+    for _ in range(2):
+        with serve(path) as api:
+            data=api()
+            assert data['version']==27 and [r[1] for r in data['orders']]==['b','a','c']
+            check_rows(api,data)
+            with sqlite3.connect(path) as upgraded:
+                assert upgraded.execute('SELECT * FROM order_localization ORDER BY order_id').fetchall()==[
+                    ('a',0,1),('b',1,0),('c',1,0)]
+                assert upgraded.execute("SELECT wr FROM pragma_table_list WHERE name='order_localization'").fetchone()==(1,)
+                assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+                assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+            upgraded.close()
+    print('PASS compact localization keys, accepted flags, missing rows and restart')
 
 with tempfile.TemporaryDirectory() as tmp:
     path=Path(tmp)/'test.sqlite3'
@@ -68,6 +412,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b'ParcelCode.scan(' in api(path='/')
         state=api()
         assert len(state['orders'])==105 and len(state['saved'])==104
+        check_rows(api,state)
         assert len(state['delivery'])==104 and sum(state['delivery'].values())==65001
         assert set(state['delivery'].values())=={625,626} and '104' not in state['delivery']
         shipment=state['loads']['1']
@@ -216,16 +561,20 @@ with tempfile.TemporaryDirectory() as tmp:
         slip=statement_pdf('15.07.2026 00:00:00 Retail CHN Test WEIXIN*Panduo platform -15.97 CNY 16.07.2026 0.00 -7.20',
                            '15.07.2026 00:00:00 Retail CHN Test ALP*Other -15.50 CNY 16.07.2026 0.00 -7.00',inline=True)
         assert api(slip,200,'/api/bank',api()['version'])=={'added':2}
+        assert api.unchanged is None
         paid=api()
         assert paid['saved'][oid]['cost']==720 and paid['orders'][0][7]==1550
         assert paid['ledger'][0]['baseCny']==1550 and paid['ledger'][0]['cny']==-1597
         assert 'baseCny' not in paid['ledger'][1]
+        check_rows(api,paid)
         assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
+        assert api.unchanged=='1'
         assert api()==paid
     with sqlite3.connect(fee_path) as legacy:
         legacy.executescript('DELETE FROM bank_markups; DELETE FROM bank_links; UPDATE orders SET cost=NULL,currency=NULL;')
     with serve(fee_path) as api:
         assert api(slip,200,'/api/bank',paid['version'])=={'added':0}
+        assert api.unchanged is None,'replaying a PDF can still assign prices'
         assert api()==dict(paid,version=paid['version']+1)
     print('PASS: exact 3% inference, original BYN debit, other merchant exclusion and rechecking an older statement.')
     checkout_path=Path(tmp)/'checkout.sqlite3'
@@ -266,6 +615,7 @@ with tempfile.TemporaryDirectory() as tmp:
         matched=api()
         oid=refund['id']
         assert matched['pdd'][oid]['stage']=='refunded' and not matched['pdd'][oid]['refresh']
+        check_rows(api,matched)
         assert api(path='/api/pdd')[oid]==dict(day='2024-01-31',refresh=False,refunded=True)
         assert matched['saved'][oid]['cost']==550
         assert [(x['refundOf'],x['byn']) for x in matched['ledger'] if 'refundOf' in x]==[(matched['bankLinks'][oid]['payment'],530)]
@@ -276,8 +626,52 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(statement_pdf(*lines),200,'/api/bank',matched['version'])=={'added':0}
         api(dict(version=matched['version'],order=oid,status='transit',receiptId=0),422,'/api/parcels')
         assert api()==matched
+    # Older databases already have views under these names. Leaving even one
+    # in place would mask its replacement during CREATE VIEW IF NOT EXISTS.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP VIEW bank_refunds;
+            CREATE VIEW bank_refunds(payment,credit) AS SELECT NULL,NULL WHERE 0;
+            DROP VIEW pdd_sync;
+            CREATE VIEW pdd_sync(id,day,stage,goods_id,sku_id,refresh) AS SELECT '', '', '', '', '', 0 WHERE 0;
+            DROP VIEW parcel_keys;
+            CREATE VIEW parcel_keys(order_id,parcel) AS SELECT id,tracking FROM orders;
+            DROP VIEW IF EXISTS order_parcels;
+            PRAGMA user_version=5;
+        """)
     with serve(path) as api:
         assert api()==matched
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            assert upgraded.execute('SELECT parcel FROM parcel_keys WHERE order_id=?',(oid,)).fetchone()==('@'+oid,)
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+    # Version 9 already had the order and sync views. Refresh the refund
+    # views, keeping inferred credits and the workspace revision.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP VIEW automatic_bank_refunds;
+            CREATE VIEW automatic_bank_refunds(payment,credit) AS SELECT NULL,NULL WHERE 0;
+            DROP VIEW bank_refunds;
+            CREATE VIEW bank_refunds(payment,credit) AS SELECT NULL,NULL WHERE 0;
+            PRAGMA user_version=9;
+        """)
+    with serve(path) as api:
+        assert api()==matched
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+    # A previous compact reader had the order view but no load ID column.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP VIEW order_sync;
+            CREATE VIEW order_sync AS SELECT orders.*, '' AS stage, '' AS goods_id, '' AS sku_id, 0 AS refresh FROM orders;
+            PRAGMA user_version=6;
+        """)
+    with serve(path) as api:
+        check_rows(api,matched)
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
         assert add(dict(later,action='update',stage='refunded'))==updated
         assert api()['pdd'][later['id']]['stage']=='refunded'
         assert api()['bankLinks']==matched['bankLinks']
@@ -287,6 +681,35 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(statement_pdf(*lines,*lines[2:]),200,'/api/bank',api()['version'])=={'added':1}
         assert not any('refundOf' in x for x in api()['ledger'])
     print('PASS: confirmed PDD refund, bank credit, BYN difference, import order, replay, restart and ambiguous credit.')
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP INDEX parcel_tracking;
+            CREATE INDEX parcel_tracking ON orders(upper(replace(trim(tracking),'-',''))) WHERE cny IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS orders_tracking ON orders(tracking);
+            PRAGMA user_version=7;
+        """)
+        previous=old.execute('SELECT version FROM shipment').fetchone()
+    with serve(path) as api:
+        assert api()['version']==previous[0]
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            partial={r[1]:r[4] for r in upgraded.execute('PRAGMA index_list(orders)')}
+            assert partial['parcel_tracking']==0 and 'orders_tracking' not in partial
+            assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+    print('PASS upgrade of the partial tracking index with the original revision')
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            DROP TRIGGER parcel_rekey;
+            CREATE TRIGGER parcel_rekey AFTER UPDATE OF tracking ON orders BEGIN SELECT 1; END;
+            PRAGMA user_version=8;
+        """)
+    with serve(path) as api:
+        assert api()['version']==previous[0]
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+            trigger,=upgraded.execute("SELECT sql FROM sqlite_master WHERE name='parcel_rekey'").fetchone()
+            assert 'UPDATE parcel_statuses' in trigger and 'manual_items' in trigger
+    print('PASS tracking trigger upgrade with the original revision')
     with serve(path) as api:
         before=api()
         many=[dict(row,id='260311-'+str(10000000000000+i),original='题'*470,title='Товар '+str(i)) for i in range(1100)]
@@ -354,6 +777,9 @@ with tempfile.TemporaryDirectory() as tmp:
         first=load('create',name='Китай 01',orders=[a])
         one=first['loadId']
         assert first['membership']=={a:one,b:one} and not first['delivery']
+        assert change({a:dict(who='Ира',grams=100)},deliveryLoad=one)==dict(
+            version=first['version']+1,deliveryLoad=one,delivery={})
+        check_rows(api,api())
         load('create',409,version=old['version'],name='Повтор')
         load('create',422,name='Китай 01')
         load('create',422,name='Не создавать',orders=['x'])
@@ -365,10 +791,12 @@ with tempfile.TemporaryDirectory() as tmp:
         load('assign',id=two,orders=[c,d])
         load('assign',id=0,orders=[d])
         assert api()['membership']=={a:one,b:one,c:two}
+        check_rows(api,api())
         load('assign',id=one,orders=[c,d])
         unknown=dict(id=one,gross=50800,tare=None,cargoCharge=65001,localCharge=235)
         waiting=change({},shipment=unknown)
         assert waiting['delivery']=={} and waiting['estimatedGrams']=={}
+        check_rows(api,api())
         assert waiting['loads'][str(one)]['charge']==65236 and waiting['loads'][str(one)]['tare'] is None
         for invalid in [dict(unknown,tare=t) for t in [-1,0.5,'',False,50800]]+[dict(unknown,gross=399)]:
             change({},422,shipment=invalid)
@@ -385,6 +813,27 @@ with tempfile.TemporaryDirectory() as tmp:
         estimate=change({a:{'who':'А'},b:{'who':'Б'},c:{'who':'А','grams':18000},d:{'who':'Б'}},shipment=mixed)
         assert estimate['delivery']=={a:7500,b:7500,c:20000,d:15000}
         assert estimate['estimatedGrams']=={a:6750,b:6750,d:13500}
+        # A price acknowledgement is valid only for the existing recipients
+        # and weights, including a parcel with an estimated share.
+        original=api()
+        price_a=dict(who='А',cost=321,currency='BYN')
+        price_c=dict(price_a,grams=18000)
+        for invalid in [dict(price_c,grams=18001),dict(price_c,who='Б'),price_a,dict(price_c,cost=0)]:
+            change({a:price_a,c:invalid},422,pricesOnly=True)
+        change({a:price_a},422,pricesOnly=True,shipment=mixed)
+        change({a:price_a},422,pricesOnly=True,payment=1)
+        assert api()==original
+        ack=change({a:price_a,c:price_c},pricesOnly=True)
+        assert ack==dict(version=original['version']+1,deliveryUnchanged=True)
+        current=api()
+        assert current['saved'][a]==price_a and current['saved'][c]==price_c
+        for field in ('delivery','estimatedGrams','loads','membership'):
+            assert current[field]==original[field]
+        api(dict(version=original['version'],changes={a:price_a},pricesOnly=True),409)
+        assert api()==current
+        assert change({a:{'who':'А'},c:{'who':'А','grams':18000}},pricesOnly=True)==dict(
+            version=ack['version']+1,deliveryUnchanged=True)
+        assert change({})['delivery']==estimate['delivery']
         for status in ('cancelled','returned','lost'):
             api(dict(order=a,status=status,receiptId=0,version=api()['version']),200,'/api/parcels')
             assert api()['delivery']=={c:20000,d:30000} and api()['estimatedGrams']=={d:27000}
@@ -405,6 +854,34 @@ with tempfile.TemporaryDirectory() as tmp:
         change({},shipment=s1)
         change({},shipment=s2)
         assert api()['delivery']=={a:51,b:50,c:900}
+        # Two priced loads still round independently with a third unweighed
+        # load. Its membership is present in both response formats.
+        third=load('create',name='Китай 03',orders=[d])['loadId']
+        partial=api()
+        assert partial['membership']=={a:one,b:one,c:two,d:third}
+        assert partial['delivery']=={a:51,b:50,c:900}
+        check_rows(api,partial)
+        load('assign',id=0,orders=[d])
+        load('remove',id=third)
+        # A scoped update must still recompute the rounding of the other
+        # items in that load, without removing charges in unrelated loads.
+        original=api()
+        lighter=dict(who='Ира',grams=90)
+        change({a:lighter,b:lighter,c:lighter},422,deliveryLoad=one)
+        change({a:lighter},422,deliveryLoad=two)
+        change({a:lighter},422,deliveryLoad=0)
+        change({a:lighter},422,deliveryLoad=False)
+        change({a:lighter},422,deliveryLoad=one,shipment=s1)
+        change({a:lighter},422,deliveryLoad=one,pricesOnly=True)
+        change({a:dict(who='Ира',grams=101)},422,deliveryLoad=one)
+        assert api()==original
+        scoped=change({a:lighter},deliveryLoad=one)
+        assert scoped==dict(version=original['version']+1,deliveryLoad=one,delivery={a:45,b:51}),scoped
+        assert api()['delivery']=={a:45,b:51,c:900}
+        assert change({a:dict(who='Ира',grams=100)},deliveryLoad=one)['delivery']=={a:51,b:50}
+        assert change({d:lighter},deliveryLoad=0)['deliveryUnchanged']
+        assert change({d:dict(who='Ира',grams=100)},deliveryLoad=0)['deliveryUnchanged']
+        assert api()['delivery']==original['delivery']
         split=dict(id=one,gross=220,tare=20,cargoCharge=101,localCharge=34)
         change({},shipment=split)
         charged=api()
@@ -419,6 +896,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()['delivery']=={a:51,b:50,c:900}
         before=api()
         add(dict(row,id=c,action='update',tracking='YT000010'),status=422)
+        add(dict(row,id=d,action='update',tracking='YT100001'),
+            dict(row,id=c,action='update',tracking='yt000010'),status=422)
+        bulk=[dict(row,id=f'260312-{i:014d}',tracking=f'ZT{i:09d}') for i in range(300)]
+        add(*bulk,dict(row,id=c,action='update',tracking='yt000010'),status=422)
+        assert api()==before
         load('assign',422,id=two,orders=[a])
         change({},422,shipment=dict(split,tare=21))
         assert before==api()
@@ -438,7 +920,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert before==api()
         assert before['loads'][str(one)]['delivered'] and before['loads'][str(one)]['closed']
         add(dict(row,id=a,action='force',tracking='YT000010'))
-        change({a:dict(who='Ира',grams=100,cost=155,currency='BYN')})
+        assert change({a:dict(who='Ира',grams=100,cost=155,currency='BYN')},pricesOnly=True)['deliveryUnchanged']
         after=api()
         assert after['delivery']==before['delivery'] and after['membership']==before['membership']
     with serve(path) as api:
@@ -458,6 +940,8 @@ with tempfile.TemporaryDirectory() as tmp:
     with serve(path) as api:
         before=api()
         assert before['arrivals']=={}
+        assert before['parcelStatuses']=={'YT000010':'transit'}
+        check_rows(api,before)
         assert scan('MISSING777')=={'kind':'missing'}
         scan('',422)
         scan('YT000010',422,action='undo')
@@ -468,8 +952,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert receipt['stamp'] and receipt['id']>=1
         assert scan('YT000010')==dict(one,kind='repeat')
         expected={k:dict(v,refresh=False) if k in (a,b) else v for k,v in before['pdd'].items()}
-        assert before['parcelStatuses']=={'YT000010':'transit'}
         assert api()==dict(before,pdd=expected,arrivals={'YT000010':receipt},parcelStatuses={'YT000010':'arrived'})
+        check_rows(api,api())
         three=load('create',name='Проверка',orders=[a])['loadId']
         load('close',id=three)
         assert scan('YT000010')==dict(one,kind='repeat')
@@ -588,14 +1072,24 @@ with tempfile.TemporaryDirectory() as tmp:
     def send(*rows,status=200):
         return api(dict(version=api()['version'],rows=list(rows)),status,'/api/orders')
     with serve(path) as api:
-        assert send(first,second,other)['added']==4
+        # A part number only comes from the explicit parcel composition.
+        assert send(first,second,dict(other,part=99))['added']==4
         data=api()
         assert len(data['orders'])==4
         assert data['pdd'][first['id']]['parts']==2
+        assert data['pdd'][first['id']]['part']==1 and data['pdd'][first['id']+'-2']['part']==2
+        assert data['pdd'][first['id']+'-2']['line']==first['id']
         assert data['pdd'][other['id']]['market']=='taobao'
+        assert data['pdd'][other['id']]['part']==1
         assert data['pdd'][first['id']+'-2']['lineId']=='20000002'
+        check_rows(api,data)
         assert [(r[6],r[7],r[9]) for r in data['orders'][:2]]==[(1,334,'ZT000001'),(2,667,'ZT000002')]
         assert send(first,second,other)['skipped']==3
+        assert api()==data
+        # A carrier-only correction keeps the stored barcode. Its other
+        # purchases still participate, including rows outside this batch.
+        send(dict(second,action='update',tracking='',carrier='SF'),status=422)
+        send(purchase('1688','second','20000002',tracking='zt000001'),status=422)
         assert api()==data
         for bad in (dict(first,account='other'),dict(other,market='1688'),dict(other,path='https://alicdn.com.example.org/p'),
                     dict(other,id='tb-'+'0'*32),dict(first,action='update',qty=4),
@@ -606,13 +1100,14 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api(dict(tracking='ZT000001',action='arrive'),200,'/api/arrivals')['kind']=='repeat'
         assert 'ZT000002' not in api()['arrivals']
         assert api(path='/api/pdd')[first['id']]['refresh']
-        assert send(dict(first,action='update',stage='signed'))['updated']==2
+        assert send(dict(first,action='update',stage='signed'),other)==dict(added=0,updated=2,skipped=1)
         assert send(dict(other,action='update',tracking='SF120001'))['updated']==1
         data=api()
         assert data['saved'][first['id']]['who']=='Тест' and len(data['orders'])==4
         assert data['pdd'][first['id']]['stage']=='signed'
+        check_rows(api,data)
         assert data['orders'][-1][9]=='SF120001'
-        assert 'account' not in api(path='/api/pdd')[other['id']]
+        assert all(set(item)=={'day','refresh'} for item in api(path='/api/pdd').values())
         late=purchase('taobao','main','20000008',qty=2,title='衬衣')
         assert send(late)['added']==1
         parts=[dict(tracking=track,carrier='ZTO',qty=1) for track in ('ZT000003','ZT000004')]
@@ -673,7 +1168,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert before['market_omissions']
     with serve(path) as api:
         with sqlite3.connect(path) as upgraded:
-            assert upgraded.execute('PRAGMA user_version').fetchone()==(5,)
+            assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
             assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
             for table,values in before.items():
                 assert upgraded.execute('SELECT * FROM '+table+' ORDER BY 1,2').fetchall()==values
@@ -695,7 +1190,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     dict(other,path=shoe['path']),dict(shoe,id='dw-'+'0'*32)):
             send(dew('new-item'),bad,status=422)
             assert api()==data
-        assert send(dict(shoe,who='',tracking='',path='',stage='signed',action='update'))['updated']==1
+        assert send(dict(shoe,who='',tracking='',path='',stage='signed',skuId='',action='update'))['updated']==1
+        assert api()['pdd'][shoe['id']]['skuId']==shoe['skuId']
         assert api()['saved'][shoe['id']]['who']=='Тест'
         assert next(o for o in api()['orders'] if o[1]==shoe['id'])[9:11]==['DW1234567',shoe['path']]
         assert api(dict(tracking='DW1234567',action='arrive'),200,'/api/arrivals')['kind']=='new'
@@ -704,6 +1200,54 @@ with tempfile.TemporaryDirectory() as tmp:
         assert api()==data
     print('PASS: Dewu import, v3 migration, retained boxes and omitted parts, tracking and restarts.')
     print('PASS: buyer sources, split parcels, account isolation, idempotency, exact prices, rollback, scans and restart.')
+
+    # A v14 workspace can include Dewu and an independently edited box.
+    # Copy allocations before installing the new inheritance trigger.
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            PRAGMA foreign_keys=OFF;
+            DROP VIEW market_parcels;
+            DROP TRIGGER inherit_market_line;
+            CREATE TRIGGER inherit_market_line AFTER INSERT ON market_allocations BEGIN SELECT 1; END;
+            CREATE TABLE legacy_lines(
+              id TEXT PRIMARY KEY,market TEXT NOT NULL CHECK(market IN ('1688','taobao','dewu')),
+              account TEXT NOT NULL,external_id TEXT NOT NULL,line_id TEXT NOT NULL,
+              UNIQUE(market,account,external_id,line_id)) STRICT;
+            INSERT INTO legacy_lines SELECT * FROM market_lines;
+            DROP TABLE market_lines;
+            ALTER TABLE legacy_lines RENAME TO market_lines;
+            PRAGMA user_version=14;
+        """)
+        old.execute("UPDATE orders SET title='Вторая коробка',who='Другой' WHERE id=?",(late['id']+'-2',))
+        assert old.execute('SELECT changes()').fetchone()==(1,)
+        snapshot={t:old.execute('SELECT * FROM '+t+' ORDER BY 1,2').fetchall() for t in before}
+        revision=old.execute('SELECT version FROM shipment').fetchone()
+        old.execute("INSERT INTO market_allocations VALUES('missing',?,2)",(shoe['id'],))
+    old.close()
+    failed=subprocess.run([root/'build/cargo',path,root/'public/index.html','18770'],
+                          cwd=tmp,capture_output=True,timeout=5)
+    assert failed.returncode==1 and b'Cannot initialize Cargo XXL tables' in failed.stderr,failed
+    with sqlite3.connect(path) as old:
+        assert old.execute('PRAGMA user_version').fetchone()==(14,)
+        assert 'market IN' in old.execute("SELECT sql FROM sqlite_schema WHERE name='market_lines'").fetchone()[0]
+        old.execute("DELETE FROM market_allocations WHERE order_id='missing'")
+        assert old.execute('SELECT changes()').fetchone()==(1,)
+    old.close()
+    for _ in range(2):
+        with serve(path) as api:
+            assert api()['version']==revision[0]
+            with sqlite3.connect(path) as upgraded:
+                assert upgraded.execute('PRAGMA user_version').fetchone()==(16,)
+                assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+                for table,values in snapshot.items():
+                    assert upgraded.execute('SELECT * FROM '+table+' ORDER BY 1,2').fetchall()==values
+                assert 'market IN' not in upgraded.execute("SELECT sql FROM sqlite_schema WHERE name='market_lines'").fetchone()[0]
+                assert 'NOT EXISTS' in upgraded.execute("SELECT sql FROM sqlite_schema WHERE name='inherit_market_line'").fetchone()[0]
+                try:upgraded.execute("INSERT INTO market_lines VALUES('bad','other','a','o','i')")
+                except sqlite3.IntegrityError:pass
+                else:raise AssertionError('Accepted unknown marketplace')
+            upgraded.close()
+    print('PASS v14 marketplace migration, rollback, independently edited boxes and unchanged revision')
 
     def clean(name):
         f=Path(tmp)/name
@@ -733,6 +1277,7 @@ with tempfile.TemporaryDirectory() as tmp:
         old=api()
         assert not old['bankLinks'] and len(old['ledger'])==3
         assert api(identical,200,'/api/bank',old['version'])=={'added':0}
+        assert api.unchanged is None,'merchant identity changed'
         priced=api()
         assert [r.get('market') for r in priced['ledger']]==[None,'dewu','taobao']
         assert priced['bankLinks'][shoe['id']]['payment']==62 and priced['bankLinks'][a['id']]['payment']==63
@@ -884,6 +1429,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert state['saved']=={a:dict(who='Тест',grams=120,cost=721,currency='BYN'),b:dict(who='')}
         assert state['manual'][a]==dict(batch=batch,shop=post['shop'],reference='EX-15',product=item['product'])
         assert state['manual'][b]['batch']==batch and state['parcelStatuses']=={'@'+batch:'waiting'}
+        check_rows(api,state)
         assert not api(path='/api/pdd')
         load=api(dict(version=state['version'],action='create',name='Тест',orders=[b]),200,'/api/loads')['loadId']
         assert api()['membership']=={a:load,b:load}
@@ -898,6 +1444,7 @@ with tempfile.TemporaryDirectory() as tmp:
         receipt=scan['receipt']
         manual(409,**change)
         assert api()['arrivals']=={key:receipt}
+        check_rows(api,api())
         key='TEST000102'
         change.update(receiptId=receipt['id'],tracking=key,status='arrived')
         manual(**change)

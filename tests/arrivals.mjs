@@ -145,7 +145,28 @@ export async function checkArrivals(parseHTML,base,request,read){
  assert.deepEqual(received.saved,before.saved);
  assert.deepEqual(received.delivery,before.delivery);
  assert.deepEqual(Object.keys(received.arrivals),['YT000001','YT000002']);
+ // A single locale formatter can serve all visible receipt labels.
+ vm.runInContext(`
+  let receiptFormats=0;
+  const formatDate=Intl.DateTimeFormat,formatLocal=Date.prototype.toLocaleString;
+  Intl.DateTimeFormat=new Proxy(formatDate,{construct(target,args){
+   if(args[1]?.minute)receiptFormats++;
+   return Reflect.construct(target,args)
+  }});
+  Date.prototype.toLocaleString=function(...args){
+   if(args[1]?.minute)receiptFormats++;
+   return formatLocal.apply(this,args)
+  }
+ `,sandbox);
  $('showReceived').onclick();
+ const labels=$('arrivalList').textContent;
+ for(const {stamp} of Object.values(received.arrivals)){
+  const date=new Date(stamp.replace(' ','T')+'Z');
+  const time=date.toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  assert.ok(labels.includes('Прибыла · '+time),labels)
+ }
+ assert.ok(vm.runInContext('receiptFormats',sandbox)<=1,'allocated a date formatter per receipt');
+ vm.runInContext('Intl.DateTimeFormat=formatDate;Date.prototype.toLocaleString=formatLocal',sandbox);
  const undo=$('arrivalList').querySelector('.undo-arrival');await undo.onclick();await undo.onclick();
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
  assert.ok(!(await read()).arrivals.YT000002);

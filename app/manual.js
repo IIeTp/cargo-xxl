@@ -427,7 +427,7 @@ function selectTrack(){
   showDelivery(true);
   if(accepted){
    if(!beforeMatch)beforeMatch={carrier:carrier.value,load:load.value,stage:stage.value};
-   carrier.value=existing.carrier||'';load.value=membership[existing.id]||'';
+   carrier.value=existing.carrier||'';load.value=loadFor(existing)?.id||'';
    stage.value=parcelState(existing);
    matchView.append(el('b','',shared?'Общая посылка':'Добавим в эту посылку'),el('span','',existing.title));
    if(!shared)matchView.append(btn('Отменить объединение',()=>{attached='';selectTrack()}))
@@ -482,7 +482,7 @@ function openForm({edit=null,key='',cargoId=0,debit=null}={}){
  if(key)stage.value='arrived';
  if(edit){
   track.value=edit.tracking;carrier.value=edit.carrier;date.value=edit.date.slice(0,10);stage.value=parcelState(edit);
-  load.value=membership[edit.id]||'';store.value=edit.manual.shop;
+  load.value=loadFor(edit)?.id||'';store.value=edit.manual.shop;
   if(!store.value&&edit.manual.shop){store.value='other';$('mpStore').value=edit.manual.shop}
   $('mpReference').value=edit.manual.reference;
   rows=mpEditing.map(o=>({
@@ -560,7 +560,7 @@ if(typeof history!=='undefined'&&history.state?.manual){
  const items=actual.filter(o=>o.manual?.batch===manual),first=items[0];
  if(first){
   if(action==='scan')lookup(first.tracking);
-  if(action==='freight')showLoads(membership[first.id]);
+  if(action==='freight')showLoads(loadFor(first)?.id);
   notify('Посылка сохранена · позиций '+items.length)
  }
 }

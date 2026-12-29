@@ -66,9 +66,20 @@ async function run(browser,width){
   await settle()
  };
  const check=box=>box.locator('.check input');
+ await page.goto(origin+'/#arrivals');
+ await page.locator('main:not([inert])').waitFor();
+ await settle();
+ assert.equal(await cards.count(),0);
+ await el('goOrders').click();
+ await card(0).waitFor();
+ await measure('fromScanner',cards);
+ assert.equal(await el('orderCount').textContent(),'Pinduoduo · 1200 из 1200');
  await page.goto(origin+'/#orders');
  await card(0).waitFor();
  await measure('initial',cards);
+ assert.equal(await el('currentList').locator(':scope > *').count(),0,'unused freight gallery on startup');
+ assert.equal(await cards.locator('.order-fields').count(),0,'windowed cards should not build closed editors');
+ assert.match(await card(0).locator('img.thumbnail').getAttribute('src'),/sample\/0\.png\?.*thumbnail\/375x/);
  counts.photos=photos.size;
  assert.ok(counts.photos<48);
  assert.equal(await el('orderCount').textContent(),'Pinduoduo · 1200 из 1200');
@@ -135,6 +146,8 @@ async function run(browser,width){
  assert.ok(y>0);
  await card(1199).locator('.photo').click();
  await el('orderView').waitFor();
+ assert.equal(await el('detailFields').locator('.price-edit input').inputValue(),'18,16');
+ assert.equal(await el('detailTrack').locator('.openParcel').textContent(),'ZTO · TRACK1199');
  // A nested assignment must return to the same product and survive virtual unmount.
  await el('detailOwner').click();await el('ownerSheet').waitFor();
  await el('ownerList').locator('label').last().click();
@@ -151,11 +164,15 @@ async function run(browser,width){
  await el('nextOrder').click();
  assert.equal(await el('detailOwner').locator('.owner-name').textContent(),'Ирина');
  assert.equal(await el('detailTitle').textContent(),title(0));
+ assert.equal(await el('detailFields').locator('.price-edit input').count(),1);
+ assert.equal(await el('detailTrack').locator('.openParcel').textContent(),'ZTO · TRACK0');
  await page.goBack();await el('orderView').waitFor({state:'hidden'});await settle();
  assert.ok(Math.abs(await position()-y)<3,'return to list position');
+ assert.equal(await el('currentList').locator(':scope > *').count(),0,'owner edit rendered the hidden freight list');
  await el('goFreight').click();
  const overview=el('currentList').locator('.load-row');
  await overview.first().waitFor();await measure('overview',overview);
+ assert.equal(await el('unassignedOrders').locator('.tab-count').textContent(),'600');
  await jump(1);await el('loadRow-1').click();
  const list=el('loadParcels'),boxes=list.locator('.load-parcel');
  await boxes.first().waitFor();
@@ -246,6 +263,22 @@ async function run(browser,width){
   assert.equal(await input(0).inputValue(),draft)
  }
  await el('pddClose').click();
+ // Keep every recipient accessible even when the browser skips the layout
+ // of the offscreen rows. A long label can change the final row height.
+ const lastName='Яна '+('Я'.repeat(44));
+ state.recipients.push(...Array.from({length:60},(_,i)=>'Имя '+i),lastName);
+ await page.goto(origin+'/?view=accounts#people');
+ const accounts=el('accountRows').locator('.account-edit');
+ await accounts.first().waitFor();
+ assert.equal(await accounts.count(),state.recipients.length);
+ const lastAccount=accounts.last();
+ assert.equal(await lastAccount.textContent(),lastName);
+ await jump(1);await lastAccount.click();
+ assert.equal(await el('personName').inputValue(),lastName);
+ await el('closePerson').click();
+ await jump(0);await accounts.first().click();
+ assert.equal(await el('personName').inputValue(),await accounts.first().textContent());
+ await el('closePerson').click();
  await page.goto(origin+'/?view=customer#recipient-demo');
  const purchases=el('myItems').locator('.my-item');
  await purchases.first().waitFor();await measure('recipient',purchases);

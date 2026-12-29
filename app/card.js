@@ -16,11 +16,10 @@ function parcelImage(item,onMissing){
  const img=el('img','thumbnail'),path=item.path||item.photo;
  img.width=375;img.height=375;img.alt='';img.draggable=false;
  img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
- const url=item.url||shopPhoto(path);
  const fallback=()=>img.replaceWith(el('span','image-missing','Нет фото'));
  if(!path&&!item.url)return el('span','image-missing','Нет фото');
- img.onerror=()=>{img.onerror=onMissing||fallback;img.src=url};
- img.src=item.thumb||item.url||shopPhoto(path,512);
+ img.onerror=()=>{img.onerror=onMissing||fallback;img.src=item.url||shopPhoto(path)};
+ img.src=item.thumb||item.url||shopPhoto(path,item.thumbWidth||512);
  return img
 }
 function parcelCover(item,open,onMissing){

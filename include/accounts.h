@@ -5,7 +5,6 @@
 #include <ws2tcpip.h>
 #endif
 #include "store.h"
-#include <event2/http.h>
 #include <sodium.h>
 
 typedef struct {
@@ -15,19 +14,33 @@ typedef struct {
 } Account;
 
 int ai_key_init(sqlite3 *db);
-void ai_info(sqlite3 *db,const Account *a,json_t *info);
+bool ai_info(sqlite3 *db,const Account *a,json_t *info);
 int accounts_init(sqlite3 *db);
 bool setup_needed(sqlite3 *db);
 bool existing_only(void);
 bool registration_open(sqlite3 *db);
 int set_registration(sqlite3 *db,const Account *a,json_t *in,json_t **out);
-int account_access(sqlite3 *db,struct evhttp_request *r,const char *op,json_t *in,json_t **out);
-bool session_account(sqlite3 *db,struct evhttp_request *r,Account *a);
+typedef struct {
+    const char *cookie;
+    char set_cookie[180];
+    sqlite3_int64 issued_for; // Reader scheduling only, never an authorization result.
+} Session;
+int account_access(sqlite3 *db,Session *session,const char *op,json_t *in,json_t **out);
+int session_account(sqlite3 *db,sqlite3_stmt **lookup,const Session *session,Account *a);
+// Opaque process-local scheduling hints. Never used to authorize a request.
+typedef struct { uint64_t client,group; } ReaderRoute;
+uint64_t session_tag(const unsigned char *key,const char *cookie);
+uint64_t account_tag(const unsigned char *key,sqlite3_int64 id);
+size_t restore_routes(sqlite3 *db,const unsigned char *key,ReaderRoute *routes,int limit);
+bool active_owner(sqlite3 *db,Account *a);
 json_t *account_info(const Account *a);
 sqlite3 *workspace(sqlite3 *db,const Account *a,bool create);
 int personal_link(sqlite3 *db,const Account *a,json_t *in,json_t **out);
 int personal_report(sqlite3 *master,json_t *in,json_t **out);
 int ai_request(sqlite3 *master,sqlite3 *db,const Account *a,const char *op,json_t *in,json_t **out);
 int save_translation(sqlite3 *db,json_t *in,json_t **out);
+// The opaque result is either a validated SQLite JSON aggregate or a
+// plan with marketplace aliases. Pass only this result to encode_pdd.
 int read_pdd(sqlite3 *db,json_t **out);
+char *encode_pdd(json_t *data);
 #endif

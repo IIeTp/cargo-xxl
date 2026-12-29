@@ -1,8 +1,18 @@
 // A load is a group of physical parcels. Each parcel may contain multiple orders.
-let loads=initialState.loads||{},membership=initialState.membership||{};
+let loads=initialState.loads||{},unassignedCount;
+function setLoads(state){
+ loads=state.loads||{};
+ unassignedCount=null;
+ const membership=state.membership||{};
+ for(const o of orders){
+  o.load=loads[membership[o.id]];
+  o.parcelStatus=null
+ }
+}
+if(initialState.membership)setLoads(initialState);
 let selectedLoad=0,archive=false,scope='current',loadBusy=false;
 const stages={open:'Собирается',closed:'Закрыт',delivered:'Доставлен'};
-const loadFor=o=>loads[membership[o.id]];
+const loadFor=o=>o.load;
 const delivered=o=>loadFor(o)?.status==='delivered';
 const movable=o=>!cancelledImport(o)&&(!loadFor(o)?!refunded(o):loadFor(o).status==='open');
 const configured=l=>l&&Number.isSafeInteger(l.gross);
@@ -18,10 +28,16 @@ const byLoad=new Map(),members=id=>byLoad.get(id)||[];
 const weighed=items=>items.reduce((sum,o)=>sum+weightOf(o),0);
 const sortedLoads=()=>Object.values(loads).sort((a,b)=>b.id-a.id);
 const loadName=l=>l.name+' · '+stages[l.status];
+const parcelGroupKey=o=>o.trackKey||o.manual?.batch||o;
+function countParcels(items){
+ const keys=new Set();
+ for(const o of items)keys.add(parcelGroupKey(o));
+ return keys.size
+}
 function parcels(items){
  const groups=new Map();
  for(const o of items){
-  const key=normal(o.tracking)||o.manual?.batch||o;
+  const key=parcelGroupKey(o);
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(o)
  }
@@ -29,16 +45,16 @@ function parcels(items){
 }
 function parcelItems(items){
  return parcels(items).flatMap(([o])=>{
-  if(normal(o.tracking))return matches(o.tracking);
+  if(o.trackKey)return trackItems(o.trackKey);
   return o.manual?actual.filter(item=>item.manual?.batch===o.manual.batch):[o]
  }).filter(o=>!refunded(o)||loadFor(o))
 }
 function matchesScope(o,scope){
- const l=loadFor(o);
  if(scope==='current')return activeParcel(o);
  if(scope.startsWith('parcel:'))return parcelState(o)===scope.slice(7);
- if(scope==='free')return !cancelledImport(o)&&!l&&!refunded(o);
  if(scope==='all')return true;
+ const l=loadFor(o);
+ if(scope==='free')return !cancelledImport(o)&&!l&&!refunded(o);
  return l&&(scope===l.status||scope===String(l.id))
 }
 function optionFor(value,label,selected){
@@ -71,7 +87,8 @@ function showLoads(id=0,source=null){
  listOrigin=source?{id,top:source.getBoundingClientRect().top}:null;
  selectedLoad=id;
  if(id)archive=loads[id].status==='delivered';
- renderLoads();refreshForm();switchPage('Freight');
+ if($('freightPage').hidden)switchPage('Freight');
+ else{renderLoads();refreshForm()}
  if(origin&&loads[origin.id]&&!$('loadRow-'+origin.id)){
   loadLists[archive?'deliveredList':'currentList'].reveal(loads[origin.id])
  }
@@ -188,6 +205,11 @@ const loadsFilters=listFilters('loads',()=>{
  fields:[personField,chinaField,['stage','Статус груза',[['all','Все статусы грузов'],...Object.entries(stages)]]],
  sort:[['date','Сначала новые'],['old','Сначала старые'],['name','По названию'],['count','Больше позиций']]
 });
+function refreshLoads(){
+ // Entering Freight already renders its current selection and form.
+ // Avoid grouping parcels and mounting a second gallery while it is hidden.
+ if(!$('freightPage').hidden||!canWindowList(actual))renderLoads()
+}
 function renderLoads(){
  const l=loads[selectedLoad];
  $('loadOverview').hidden=!!l;$('loadDetail').hidden=!l;
@@ -195,8 +217,11 @@ function renderLoads(){
  if(l){renderDetail(l);return}
  $('loadBatch').hidden=true;
  const filters=loadsFilters.read(),source=sortedLoads();
- const all=source.filter(l=>(filters.stage==='all'||filters.stage===l.status)&&
-  matchesGroup(members(l.id),filters,l.name,loadDate(l.delivered||l.closed||l.created)));
+ const all=source.filter(l=>{
+  if(filters.stage!=='all'&&filters.stage!==l.status)return false;
+  if(filters.query)return matchesGroup(members(l.id),filters,l.name,loadDate(l.delivered||l.closed||l.created));
+  return !filters.filtered||matchesGroup(members(l.id),filters)
+ });
  if(filters.sort==='old')all.reverse();
  if(filters.sort==='name')all.sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
  if(filters.sort==='count')all.sort((a,b)=>members(b.id).length-members(a.id).length);
@@ -204,7 +229,9 @@ function renderLoads(){
  $('loadSummary').textContent='Собираются · '+current.filter(x=>x.status==='open').length+'   /   Закрыты · '+current.filter(x=>x.status==='closed').length;
  $('currentLoads').querySelector('span').textContent=String(current.length);
  $('archivedLoads').querySelector('span').textContent=String(all.length-current.length);
- $('unassignedOrders').querySelector('span').textContent=String(parcels(members(0)).length);
+ // Membership changes only when setLoads installs a new snapshot.
+ unassignedCount??=countParcels(members(0));
+ $('unassignedOrders').querySelector('span').textContent=String(unassignedCount);
  for(const [id,gallery] of Object.entries(loadLists)){
   const panel=$(id),items=id==='currentList'?current:all.filter(item=>item.status==='delivered');
   gallery.clear();panel.replaceChildren();
@@ -270,7 +297,7 @@ function renderDetail(l){
 }
 const loadPicks=new Set();
 function trackBand({items},index,end){
- const track=normal(items[0].tracking),count=items.length;
+ const track=items[0].trackKey,count=items.length;
  const band=el('div','track-band');
  const range=(index+1===end?end:index+1+'–'+end)+' из '+count;
  const name='Общая посылка';
@@ -423,7 +450,7 @@ function createParcelPicker(){
  loadModal.onclose=()=>{
   if(!loadModal.open){rows=[];visible=[];marked.clear();gallery.clear();moveList.clear()}
  };
- return {render,selected:()=>rows.filter(r=>marked.has(r.id)).map(r=>r.id)}
+ return {render,selected:()=>rows.filter(r=>marked.has(r.id)).map(r=>r.group[0])}
 }
 const parcelPicker=createParcelPicker();
 const moveList=createGallery($('moveSummary'),group=>{
@@ -458,7 +485,7 @@ function loadDialog(action,items=[]){
  $('moveSummary').hidden=!assign;
  moveList.set(groups);
  if(assign){
-  const dest=$('loadTarget'),choices=sortedLoads().filter(x=>x.status==='open'&&!loadOrders.every(o=>membership[o.id]===x.id));
+  const dest=$('loadTarget'),choices=sortedLoads().filter(x=>x.status==='open'&&!loadOrders.every(o=>loadFor(o)===x));
   dest.replaceChildren(...choices.map(x=>optionFor(x.id,x.name)),optionFor('new','+ Создать новый груз'));
   if(loadOrders.some(loadFor))dest.append(optionFor(0,'Убрать из груза'));
   dest.options[0].selected=true;
@@ -500,11 +527,10 @@ async function submitLoad(request,error){
    error.textContent='Изменения не сохранены. Проверь название, статус и допустимый вес груза.';return false
   }
   const data=await result.json();
-  version=data.version;loads=data.loads;membership=data.membership;
+  version=data.version;setLoads(data);
   if(request.waybill||(request.action==='create'&&loadAction==='create'))selectedLoad=data.loadId;
   if(selectedLoad)archive=loads[selectedLoad].status==='delivered';
-  refreshLoadFilter();recalculate();
-  for(const o of actual)if(data.delivery[o.id]!==undefined)delivery.set(o,data.delivery[o.id]);
+  refreshLoadFilter();recalculate(data.delivery);
   if(request.waybill||request.shipment||!['assign','rename','collect'].includes(loadAction))refreshForm();
   refreshLogistics(false);
   if(!$('scanPage').hidden&&$('result').querySelector('.parcel-header'))lookup($('track').value,{reveal:false});
@@ -517,13 +543,13 @@ async function submitLoad(request,error){
 loadForm.onsubmit=async e=>{
  e.preventDefault();
  const error=$('loadError'),request={action:loadAction,id:selectedLoad};
+ const selected=loadAction==='collect'?parcelPicker.selected():loadOrders;
  if(loadAction==='collect'){
-  const picked=parcelPicker.selected();
-  if(!picked.length){error.textContent='Выбери хотя бы одну посылку.';return}
-  Object.assign(request,{action:'assign',orders:picked})
+  if(!selected.length){error.textContent='Выбери хотя бы одну посылку.';return}
+  request.action='assign'
  }
+ if(request.action==='assign')request.orders=selected.map(o=>o.id);
  if(loadAction==='assign'){
-  request.orders=loadOrders.map(o=>o.id);
   if($('loadTarget').value==='new')request.action='create';
   else request.id=Number($('loadTarget').value)
  }
@@ -536,7 +562,7 @@ loadForm.onsubmit=async e=>{
   request.name=name
  }
  if(request.action==='assign'){
-  const toMove=parcelItems(request.orders.map(id=>actualById.get(id)));
+  const toMove=parcelItems(selected);
   if(toMove.some(o=>!movable(o))){
    error.textContent='У посылки общий трек с заказом в закрытом грузе. Сначала открой этот груз заново.';return
   }

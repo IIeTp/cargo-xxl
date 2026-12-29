@@ -27,6 +27,22 @@ for(let n=1;n<=104;n++){
     }
   }
 }
+// Large groups should stay in the Wasm core and preserve the original order
+// at the rounding boundary, including the case of 10,000 identical weights.
+assert.ok(core.cargoCore.cargo_capacity()>=10000);
+for(const weights of [Array(10000).fill(100),Array.from({length:10000},(_,i)=>1+(313*i)%3329)]){
+ const gross=weights.reduce((x,y)=>x+y);
+ for(const charge of [15000,999999999]){
+  const expected=weights.map((w,i)=>{
+   const product=BigInt(charge)*BigInt(w);
+   return {i,base:Number(product/BigInt(gross)),rem:Number(product%BigInt(gross))};
+  });
+  const left=charge-expected.reduce((x,y)=>x+y.base,0);
+  for(const item of [...expected].sort((a,b)=>b.rem-a.rem||a.i-b.i).slice(0,left))item.base++;
+  assert.deepEqual(Array.from(core.cargoParts({gross,tare:0,charge},weights)),expected.map(x=>x.base));
+  tested++;
+ }
+}
 if(process.argv[2]){
  const html=fs.readFileSync(process.argv[2],'utf8');
  assert.ok(html.includes(code)&&html.includes("const costs=cargoParts(shipment,items.map(weightOf))"));

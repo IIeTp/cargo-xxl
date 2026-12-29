@@ -196,3 +196,25 @@ function sortByAmount(items,key,amount){
 function filterText(query,...values){
  return !query||values.join(' ').toLocaleLowerCase('ru').includes(query)
 }
+
+// Use the pause between focus and typing. Pasting immediately, changing a
+// filter or running without idle callbacks still uses the normal search path.
+function prepareSearch(input,entries,text){
+ if(typeof requestIdleCallback!=='function')return;
+ let job;
+ input.addEventListener('focus',()=>{
+  const rows=entries();
+  let i=0;
+  function prepare(deadline){
+   if(input.value||entries()!==rows)return;
+   const end=performance.now()+5;
+   while(i<rows.length&&deadline.timeRemaining()>1&&performance.now()<end){
+    const row=rows[i++];
+    row.search??=text(row)
+   }
+   if(i<rows.length)job=requestIdleCallback(prepare)
+  }
+  job=requestIdleCallback(prepare)
+ });
+ input.addEventListener('blur',()=>cancelIdleCallback(job))
+}

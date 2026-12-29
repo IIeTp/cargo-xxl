@@ -37,8 +37,35 @@ bool cargo_allocate(int32_t charge, const int32_t *w, int32_t n, int32_t *out) {
         out[i] = (int32_t)((int64_t)charge * w[i] / sum);
         remaining -= out[i];
     }
-    // A row that already received an extra unit has a negative residual.
-    // The usual case is a small number of purchases per participant.
+    if (remaining > 4) {
+        // Use the output buffer for exact remainders. Find the largest
+        // threshold met by at least 'remaining' rows in at most 31 passes.
+        int32_t low = sum, high = 0;
+        for (int32_t i = 0; i < n; ++i) {
+            out[i] = (int32_t)((int64_t)charge*w[i] - (int64_t)out[i]*sum);
+            if (out[i] < low) low = out[i];
+            if (out[i] > high) high = out[i];
+        }
+        while (low < high) {
+            const int32_t mid = low + (high - low + 1) / 2;
+            int32_t count = 0;
+            for (int32_t i = 0; i < n; ++i) count += out[i] >= mid;
+            if (count >= remaining) low = mid;
+            else high = mid - 1;
+        }
+        // All rows above the threshold win. Award the remaining ties in
+        // purchase order and restore the whole part of each share.
+        int32_t ties = remaining;
+        for (int32_t i = 0; i < n; ++i) ties -= out[i] > low;
+        for (int32_t i = 0; i < n; ++i) {
+            const bool tied = out[i] == low && ties > 0;
+            if (tied) --ties;
+            out[i] = (int32_t)((int64_t)charge*w[i] / sum) + (out[i] > low || tied);
+        }
+        return true;
+    }
+    // A few extra units are cheaper to award directly. An item that
+    // already received an extra unit has a negative residual.
     while (remaining > 0) {
         int32_t best = 0;
         int64_t max_residual = -1;

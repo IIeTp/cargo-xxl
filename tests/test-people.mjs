@@ -17,6 +17,36 @@ const state={shipment:{gross:1000,tare:0,charge:500},saved,version:4,profiles:{}
 state.loads={1:{id:1,name:'Груз 1',status:'open',created:'2026-01-02 00:00:00',...state.shipment}};
 state.membership={0:1,1:1,2:1};
 state.pdd={0:{stage:'transit'},1:{stage:'signed'},2:{stage:'completed'}};
+// Interleaved orders must retain every open load, or the most recent
+// closed load by date and id. Explicit selections still have priority.
+for(const open of [false,true]){
+ const {window,document}=parseHTML(fs.readFileSync('public/index.html','utf8'));
+ const get=id=>document.getElementById(id);
+ const fixture={...state,recipients:['Анна'],payments:[],orders:[],membership:{},loads:{},saved:{},pdd:{}};
+ for(const id of [1,2,3,4]){
+  const status=open&&id%2?'open':'closed';
+  fixture.loads[id]={id,status,name:'Груз '+id,created:'2026-01-02 00:00:00',
+   closed:status==='open'?null:(id===4?'2026-01-03':'2026-01-04')+' 10:00:00'}
+ }
+ for(const [i,load] of [2,3,1,4,0,3,2,1].entries()){
+  const row=state.orders[0].slice();
+  row[1]=String(i);row[2]='Товар '+i;row[9]='TRACK0000'+i;
+  fixture.orders.push(row);
+  fixture.saved[i]={who:'Анна',currency:'BYN',cost:(i+1)*100};
+  if(load)fixture.membership[i]=load
+ }
+ const context=vm.createContext({document,window,Event:window.Event,URL,Blob,AbortSignal,TextDecoder,TextEncoder,atob,console,
+  location:new URL('http://127.0.0.1:8777/#people'),setTimeout:()=>0,clearTimeout,fetch:async()=>Response.json(fixture)});
+ for(const script of document.querySelectorAll('script'))await vm.runInContext(script.textContent,context);
+ assert.equal(get('accountRows').querySelector('.account-period').textContent,open?'Открытые грузы · 2':'Последний приход · Груз 3');
+ const total=()=>get('accountTotal').textContent;
+ assert.equal(total(),open?'19,00 BYN':'8,00 BYN');
+ const select=get('peopleLoad');
+ for(const [key,expected] of [['2','8,00 BYN'],['all','36,00 BYN'],['free','5,00 BYN']]){
+  select.querySelector('[value="'+key+'"]').selected=true;select.onchange();
+  assert.equal(total(),expected)
+ }
+}
 state.account={space:'a'.repeat(24),login:'owner',super:true};
 Object.defineProperty(document,'baseURI',{value:'http://127.0.0.1:8777/#people'});
 for(const dialog of [$('personDialog'),$('reportDialog'),$('orderView'),$('photoView'),$('reportItem'),$('reportMagnified')]){
@@ -94,9 +124,12 @@ assert.equal($('myRecipient').textContent,'Ира');
 assert.equal($('myItems').querySelectorAll('.my-item').length,0);
 assert.equal($('myBalance').querySelectorAll('.account-totals').length,1);
 $('closePreview').onclick();
+const firstRows=[...$('accountRows').querySelectorAll('.account-row')];
 $('peopleSearch').value='нет такого имени';$('peopleSearch').oninput();
 assert.equal($('accountRows').querySelectorAll('.account-row').length,0);
 $('peopleResetFilters').onclick();
+assert.ok(firstRows.length&&firstRows.every((node,i)=>node===$('accountRows').children[i]),
+ 'a search must not rebuild unchanged balances');
 assert.equal($('accountTotal').textContent,'13,00 BYN');
 assert.equal($('accountPaid').textContent,'27,50 BYN');
 assert.equal($('accountDebt').textContent,'5,50 BYN');

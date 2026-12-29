@@ -59,23 +59,32 @@ $('copyReport').onclick=()=>copyPersonal(false);
 $('rotateReport').onclick=()=>copyPersonal(true);
 function balanceFor(name,items=mine(name),history=payments.filter(p=>p.name===name)){
  let goods=0,shipping=0,missingPrice=0,missingDelivery=0,review=0,charged=0;
+ let weight=0,measured=0;
  for(const o of items){
   if(!billable(o))continue;
   charged++;
-  const price=netCost(o),charge=freight(o);
+  const price=netCost(o),grams=weightOf(o),charge=freight(o,grams);
+  if(grams){measured++;weight+=grams}
   if(price===null)missingPrice++;else goods+=price;
   if(charge===null)missingDelivery++;else shipping+=charge;
-  if(matchesBank(o)&&debitOf(o)?.needsReview)review++
+  if(debitOf(o)?.needsReview&&matchesBank(o))review++
  }
  const paid=history.reduce((s,p)=>s+p.amount,0),total=goods+shipping;
- return {name,items,history,goods,shipping,total,paid,due:total-paid,missingPrice,missingDelivery,review,charged,
+ return {name,items,history,goods,shipping,total,paid,due:total-paid,missingPrice,missingDelivery,review,charged,weight,measured,
   partial:!!(missingPrice||missingDelivery||review)}
 }
 function measuredSummary(items){
- const measured=items.filter(weightOf);
- if(!measured.length)return 'Ещё не взвешено';
- const progress=measured.length<items.length?' ('+measured.length+' из '+items.length+')':'';
- return 'Взвешено · '+grams(weighed(measured))+progress
+ let weight=0,measured=0;
+ for(const o of items){
+  const g=weightOf(o);
+  if(g){measured++;weight+=g}
+ }
+ return measuredLabel(weight,measured,items.length)
+}
+function measuredLabel(weight,measured,count){
+ if(!measured)return 'Ещё не взвешено';
+ const progress=measured<count?' ('+measured+' из '+count+')':'';
+ return 'Взвешено · '+grams(weight)+progress
 }
 function pendingLabel(a){
  return 'Предварительно · '+[a.missingPrice?'нет цены в BYN у '+a.missingPrice:'',
@@ -90,7 +99,7 @@ function balanceLabel(a,due=a.due){
  return balanceTitle(a,due)+(due?' '+byn(Math.abs(due)):'')
 }
 const peopleScope=loadSwitcher('people',renderPeople);
-const peopleFilters=listFilters('people',renderPeople,{
+const peopleFilters=listFilters('people',()=>renderPeople({filtering:true}),{
  placeholder:'Имя или товар',
  fields:[['balance','Баланс',[['any','Любой баланс'],['due','К доплате'],['paid','Всё оплачено'],['credit','Аванс или переплата'],['partial','Сумма уточняется'],['empty','Нет покупок']],'orderPerson'],chinaField],
  sort:[['name','По имени'],['due','Больше долг'],['credit','Больше аванс'],['count','Больше покупок']]
@@ -128,8 +137,13 @@ function matchesBalance(a,key){
  return true
 }
 let peopleChoices;
-function renderPeople(){
- const rows=$('accountRows');rows.replaceChildren();
+const peopleRows=new Map();
+function renderPeople({repriced,filtering}={}){
+ // Search, balance filters and sorting change visibility only. A new
+ // period, membership or payment invalidates the rows, including hidden
+ // ones. Price and weight edits supply the owners affected by rounding.
+ if(!repriced&&!filtering)peopleRows.clear();
+ const rows=$('accountRows');
  if(peopleChoices!==loadChoices){
   peopleChoices=loadChoices;
   const options=loadChoices.filter(([key])=>key!=='all'&&key!=='current');
@@ -147,10 +161,21 @@ function renderPeople(){
   byRecipient.get(payment.name).push(payment)
  }
  for(const name of [...recipientNames].sort((a,b)=>a.localeCompare(b,'ru'))){
+  const previous=peopleRows.get(name);
+  if(repriced&&!repriced.has(name)){
+   if(previous?.row.parentNode===rows)users.push(previous);
+   continue
+  }
+  if(filtering&&previous){
+   if(matchesBalance(previous.account,filters.balance)&&matchesGroup(previous.items,filters,name,personalName(name)))
+    users.push(previous);
+   continue
+  }
+  peopleRows.delete(name);
   const account=balanceFor(name,mine(name),byRecipient.get(name)||[]);
   if(!matchesBalance(account,filters.balance))continue;
-  const period=recipientPeriod(account.items,loadFor,peopleScope.value);
-  const items=account.items.filter(o=>matchesScope(o,period.key));
+  const period=recipientPeriod(account.items,loadFor,peopleScope.value,matchesScope);
+  const items=period.items;
   if(!items.length&&peopleScope.value!=='current'&&peopleScope.value!=='all')continue;
   if(!matchesGroup(items,filters,name,personalName(name)))continue;
   const selected=items.length===account.items.length?account:balanceFor(name,items,[]);
@@ -160,10 +185,14 @@ function renderPeople(){
  if(filters.sort==='credit')users.sort((a,b)=>a.due-b.due);
  if(filters.sort==='count')users.sort((a,b)=>b.items.length-a.items.length);
  $('peopleCount').textContent=users.length;
+ const same=users.length&&rows.children.length===users.length&&users.every((a,i)=>a.row===rows.children[i]);
+ if(!same)rows.replaceChildren();
  let total=0,paid=0,debt=0,credit=0;
  for(const a of users){
   total+=a.total;paid+=a.paid;debt+=Math.max(0,a.due);credit+=Math.max(0,-a.due);
+  if(a.row){if(!same)rows.append(a.row);continue}
   const row=el('div','account-grid account-row'),profile=el('div','account-name');
+  a.row=row;peopleRows.set(a.name,a);
   const name=el('button','account-edit',a.name);name.type='button';
   name.setAttribute('aria-label','Изменить пользователя · '+a.name);
   name.onclick=()=>openAccount('rename',a.name);
@@ -187,7 +216,7 @@ function renderPeople(){
    cell.append(el('small','account-caption',title),el('span','',n&&n===a.charged?'—':byn(amount)));
    if(n&&n<a.charged)cell.append(el('small','',kind==='goods'?'Без цены · '+n:'Без расчёта · '+n));
    if(kind==='goods'&&n&&n===a.charged)cell.append(el('small','','Нет цены в BYN'));
-   if(kind==='shipping'&&a.charged)cell.append(el('small','',measuredSummary(a.items.filter(billable))));
+   if(kind==='shipping'&&a.charged)cell.append(el('small','',measuredLabel(a.weight,a.measured,a.charged)));
    row.append(cell)
   }
   const balance=el('div','account-due');
@@ -216,7 +245,7 @@ function renderPeople(){
  $('accountTotal').textContent=byn(total);$('accountPaid').textContent=byn(paid);
  $('accountDebt').textContent=byn(debt);$('accountCredit').textContent=byn(credit);
  $('peopleDebt').classList.toggle('large-sum',$('accountDebt').textContent.length>11);
- const missing=actual.filter(o=>billable(o)&&!whoKey(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
+ const missing=mine('').filter(o=>billable(o)&&(peopleScope.value==='current'||matchesScope(o,peopleScope.value))).length;
  const hint=$('accountHint');
  hint.textContent=[users.some(a=>a.missingDelivery)?'Часть доставки ещё не учтена.':
   users.some(a=>a.partial)?'Предварительный расчёт. Учтены известные цены в BYN и рассчитанная доставка.':'',
@@ -265,8 +294,8 @@ function openAccount(action,name=''){
   const summary=$('personSummary');
   summary.replaceChildren(el('strong','',balanceLabel(a)),el('small','','Начислено '+byn(a.total)+' · Внесено '+byn(a.paid)));
   if(a.items.length){
-   const period=recipientPeriod(a.items,loadFor,peopleScope.value);
-   const all=peopleScope.value==='all',items=a.items.filter(o=>matchesScope(o,period.key));
+   const period=recipientPeriod(a.items,loadFor,peopleScope.value,matchesScope);
+   const all=peopleScope.value==='all',items=period.items;
    const report=el('button','link',all?'Отчёт по всем покупкам':'Отчёт · '+(period.label||peopleScope.title));report.type='button';
    report.onclick=()=>personal(name,items,all,period.label||peopleScope.title);
    if(items.length)summary.append(report)
@@ -328,7 +357,7 @@ personForm.onsubmit=async event=>{
   const data=await result.json();
   version=data.version;payments=data.payments;profiles=data.profiles||profiles;
   if(action==='rename'&&request.newName!==a.name){
-   for(const o of a.items){info(o).who=request.newName;confirmed[o.id].who=request.newName}
+   for(const o of a.items)info(o).who=request.newName;
    if(filterWho===a.name)filterWho=request.newName
   }
   if(action!=='payment'){

@@ -4,6 +4,17 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f8f6f2">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; font-src data:; img-src data: blob: https:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<script>
+// Fetch while the browser parses the bundled CSS, fonts and scripts.
+const personalPrefix='#recipient-';
+const personalView=typeof location!=='undefined'&&location.hash.startsWith(personalPrefix);
+let stateRequest;
+if(!personalView){
+ stateRequest=fetch('/api/state',{headers:{'X-Cargo':'8777','X-Cargo-State':'rows-v1'},cache:'no-store',signal:AbortSignal.timeout(10000)});
+ // The retry UI awaits the original promise, even if it rejects before then.
+ stateRequest.catch(()=>{})
+}
+</script>
 <link rel="icon" href="data:image/svg+xml;base64,{{favicon}}">
 <title>Cargo XXL · Покупки</title>
 <style>
@@ -99,18 +110,46 @@ Custom one-dimensional reader bundle for Cargo XXL. Minified, uses native Error.
 {{gate.js}}
 {{order-filters.js}}
 {{bridge}}
-const response=await fetch('/api/state',{headers:{'X-Cargo':'8777'},cache:'no-store',signal:AbortSignal.timeout(10000)});
+const response=await stateRequest;
+stateRequest=null;
 if(response.status===401)return loginPage(await response.json());
 if(!response.ok)throw new Error('Сервер не вернул заказы');
 const initialState=await response.json();
-const data=initialState.orders;
-const yuan=n=>n===null?'—':(n/100).toFixed(2).replace('.',',')+' ¥';
+// Event handlers must not keep the entire server snapshot alive.
+const account=initialState.account;
+const yuan=n=>n===null?'—':currencyText(n,'¥');
 const thumbWidth=window.devicePixelRatio>1.5?512:375;
-const orders=data.map(([date,id,title,variant,original,sku,qty,amount,carrier,tracking,path])=>{
- const url=shopPhoto(path),manual=initialState.manual?.[id];
- const origin=manual?{manual,market:'manual:'+manual.shop,orderId:manual.reference||'МП-'+manual.batch.slice(3,11).toUpperCase(),product:manual.product}:initialState.pdd?.[id];
- return {...origin,date,id,title,variant,original,sku,qty,amount,carrier,tracking,path,url,thumb:shopPhoto(path,thumbWidth),selected:false,source:url}
-});
+function readOrders(rows,{manual,creditLinks,rowFormat,loads,saved,bankLinks,pdd}){
+ const hasManual=manual&&Object.keys(manual).length,hasCredits=creditLinks&&Object.keys(creditLinks).length;
+ // Read the fixed columns directly. The first eleven are common to the
+ // public API and rows-v1. Remaining columns follow src/read-rows.sql.
+ return rows.map(function readOrder(row){
+  const id=row[1],entered=hasManual?manual[id]:null;
+  const order={date:row[0],id,title:row[2],variant:row[3],original:row[4],sku:row[5],
+   qty:row[6],amount:row[7],carrier:row[8],tracking:row[9],path:row[10],thumbWidth,
+   selected:false,savedRow:null,bankLink:undefined,credit:hasCredits?orderCredit(creditLinks[id]):null,
+   debit:undefined,trackKey:'',load:null,delivery:undefined,parcelStatus:null,searchText:null};
+  if(rowFormat===1){
+   if(row[24]!=null)order.load=loads[row[24]];
+   // Keep absent values out of the next edit, just as on the public API.
+   const savedRow=order.savedRow={who:row[11]??''};
+   if(row[12]!=null)savedRow.grams=row[12];
+   if(row[13]!=null){savedRow.cost=row[13];savedRow.currency=row[14]}
+   if(row[15]!=null)order.bankLink={payment:row[15],kind:row[16],share:row[17]};
+   if(!entered){
+    order.stage=row[18];order.goodsId=row[19];order.skuId=row[20];
+    order.refresh=!!row[21];order.titleRu=!!row[22];order.variantRu=!!row[23];
+   }
+  }else{
+   order.savedRow=saved[id]??{who:''};
+   order.bankLink=bankLinks?.[id];
+   if(!entered)Object.assign(order,pdd?.[id])
+  }
+  if(entered)Object.assign(order,{manual:entered,market:'manual:'+entered.shop,orderId:entered.reference||'МП-'+entered.batch.slice(3,11).toUpperCase(),product:entered.product});
+  return order
+ })
+}
+const orders=readOrders(initialState.orders,initialState);
 let timer;
 function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3600)}
 {{orders.js}}
@@ -137,6 +176,7 @@ function notify(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeou
 if(typeof location!=='undefined'&&location.hash==='#arrivals')setScanMode(true);
 if(typeof location!=='undefined'&&location.hash==='#people')switchPage('People');
 if(typeof location!=='undefined'&&location.hash==='#freight')switchPage('Freight');
+if(!$('scanPage').hidden&&scanPending)initial();
 delete document.querySelector('main').dataset.opening;
 document.querySelector('main').removeAttribute('inert');
 })().catch(err=>{

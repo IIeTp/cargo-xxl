@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "accounts.h"
+#include "timing.h"
 #ifdef _WIN32
 #include <io.h>
 #define O_CLOEXEC (_O_NOINHERIT|_O_BINARY)
@@ -130,7 +131,7 @@ static int settings(sqlite3 *db,const Account *a,json_t **out){
     if(shared&&!*prompt)json_object_set_new(*out,"defaultPrompt",json_string(DEFAULT_PROMPT));
     sqlite3_finalize(s);
     if(rc!=SQLITE_DONE&&!row)return 500;
-    ai_info(db,a,*out);
+    if(!ai_info(db,a,*out))return 500;
     return a->root?grant_info(db,*out):200;
 }
 static int save_settings(sqlite3 *db,const Account *a,json_t *in,json_t **out){
@@ -430,12 +431,14 @@ static sqlite3_stmt *provider(sqlite3 *master,const Account *a){
 static int batch_limit(const char *model){
     return !strcmp(model,QWEN38)?QWEN38_BATCH_MAX:AI_BATCH_MAX;
 }
-void ai_info(sqlite3 *db,const Account *a,json_t *info){
+bool ai_info(sqlite3 *db,const Account *a,json_t *info){
     sqlite3_stmt *s=provider(db,a);
-    bool ready=s&&sqlite3_step(s)==SQLITE_ROW&&endpoint(col(s,2))&&*col(s,3);
-    json_object_set_new(info,"aiReady",json_boolean(ready));
-    if(ready)json_object_set_new(info,"aiBatchSize",json_integer(batch_limit(col(s,3))));
-    sqlite3_finalize(s);
+    if(!s)return false;
+    int rc=sqlite3_step(s);
+    bool ready=rc==SQLITE_ROW&&endpoint(col(s,2))&&*col(s,3);
+    bool ok=(rc==SQLITE_ROW||rc==SQLITE_DONE)&&!json_object_set_new(info,"aiReady",json_boolean(ready));
+    if(ok&&ready)ok=!json_object_set_new(info,"aiBatchSize",json_integer(batch_limit(col(s,3))));
+    return sqlite3_finalize(s)==SQLITE_OK&&ok;
 }
 
 // Validate the full selection locally. Identifiers, recipients and amounts
@@ -563,9 +566,18 @@ done:
     pthread_mutex_unlock(&lock);return status;
 }
 int ai_request(sqlite3 *master,sqlite3 *db,const Account *a,const char *op,json_t *in,json_t **out){
-    if(!strcmp(op,"settings"))return settings(master,a,out);
+    if(!strcmp(op,"settings")){
+        int status;
+        PROFILE_DB_PHASE(read_ai_settings,master,status=settings(master,a,out));
+        return status;
+    }
     if(!strcmp(op,"save"))return save_settings(master,a,in,out);
     if(!strcmp(op,"grant"))return grant(master,a,in,out);
-    if(!strcmp(op,"translate")||!strcmp(op,"preview")||!strcmp(op,"models")||!strcmp(op,"result"))return run_job(master,db,a,in,op,out);
+    if(!strcmp(op,"result")){
+        int status;
+        PROFILE_PHASE(read_ai_result,status=run_job(master,db,a,in,op,out));
+        return status;
+    }
+    if(!strcmp(op,"translate")||!strcmp(op,"preview")||!strcmp(op,"models"))return run_job(master,db,a,in,op,out);
     return 404;
 }

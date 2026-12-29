@@ -19,13 +19,18 @@ function validMarket(r){
   p.carrier.length<=96&&!/[\x00-\x1f\x7f]/.test(p.carrier)&&Number.isInteger(p.qty)&&p.qty>0&&
   (i?p.tracking>a[i-1].tracking:p.tracking===r.tracking))&&a.reduce((n,p)=>n+p.qty,0)===r.qty
 }
+const pddStages=['waiting','transit','signed','completed','refunded'];
+const pddNumber=s=>s===undefined||typeof s==='string'&&/^\d{1,32}$/.test(s);
+const pddText=(s,max)=>typeof s==='string'&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
 function validPdd(r){
- const field=(s,max)=>typeof s==='string'&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);
- return r&&r.paid===true&&(r.stage===undefined||['waiting','transit','signed','completed','refunded'].includes(r.stage))&&
-  ['goodsId','skuId'].every(k=>r[k]===undefined||typeof r[k]==='string'&&/^\d{1,32}$/.test(r[k]))&&field(r.original,512)&&r.original.trim()&&field(r.sku,512)&&field(r.carrier,96)&&
-  field(r.tracking,48)&&/^(?:[a-zA-Z0-9]{6,48})?$/.test(r.tracking)&&
-  (r.market?validMarket(r):field(r.id,31)&&/^\d{6}-\d{10,24}$/.test(r.id))&&field(r.date,19)&&/^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.date)&&
-  (r.market||field(r.path,512)&&/^[\w.-][\w./-]{2,511}$/.test(r.path)&&!r.path.includes('..')&&!r.path.includes('//'))&&
+ // The ASCII patterns bound the length and exclude control characters.
+ // Require strings explicitly since RegExp.test also accepts arrays.
+ return r&&r.paid===true&&(r.stage===undefined||pddStages.includes(r.stage))&&
+  pddNumber(r.goodsId)&&pddNumber(r.skuId)&&pddText(r.original,512)&&r.original.trim()&&pddText(r.sku,512)&&pddText(r.carrier,96)&&
+  typeof r.tracking==='string'&&/^(?:[a-zA-Z0-9]{6,48})?$/.test(r.tracking)&&
+  (r.market?validMarket(r):typeof r.id==='string'&&/^\d{6}-\d{10,24}$/.test(r.id))&&
+  typeof r.date==='string'&&/^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.date)&&
+  (r.market||typeof r.path==='string'&&/^[\w.-][\w./-]{2,511}$/.test(r.path)&&!r.path.includes('..')&&!r.path.includes('//'))&&
   Number.isSafeInteger(r.cny)&&r.cny>0&&r.cny<=999999999&&Number.isInteger(r.qty)&&r.qty>0&&r.qty<=9999
 }
 const importFields={stage:'Статус в Китае',parcels:'Состав посылок',goodsId:'ID товара',skuId:'ID варианта',tracking:'Трек',carrier:'Перевозчик',cny:'Цена',qty:'Количество',date:'Оформлен',original:'Название',sku:'Вариант',path:'Фото'};
@@ -37,27 +42,60 @@ const importGroups={
 };
 const pddPageSize=100,pddLimitBytes=32*1024*1024;
 let pddGroup='add',pddPage=0,pddNames,pddVisible=[];
+// The position of a box matters. The order of keys inside it does not.
+function sameParcels(a,b){
+ if(a===b)return true;
+ if(!a||!b||a.length!==b.length)return false;
+ for(let i=0;i<a.length;i++){
+  const left=a[i],right=b[i];
+  if(left.tracking!==right.tracking||left.carrier!==right.carrier||left.qty!==right.qty)return false
+ }
+ return true
+}
+// Compare the saved source, not a local translation. Keep display order
+// aligned with importFields. Missing optional fields leave old values intact.
+function changedImportFields(row,old){
+ const diff=[];
+ if(row.stage&&row.stage!==old.stage)diff.push('stage');
+ if(row.parcels&&!sameParcels(row.parcels,old.parcels))diff.push('parcels');
+ if(row.goodsId&&row.goodsId!==old.goodsId)diff.push('goodsId');
+ if(row.skuId&&row.skuId!==old.skuId)diff.push('skuId');
+ if(row.tracking&&row.tracking!==old.tracking)diff.push('tracking');
+ if(row.carrier&&row.carrier!==old.carrier)diff.push('carrier');
+ if(row.cny!==old.amount)diff.push('cny');
+ if(row.qty!==old.qty)diff.push('qty');
+ if(row.date!==old.date)diff.push('date');
+ if(row.original!==old.original)diff.push('original');
+ if(row.sku&&row.sku!==old.sku)diff.push('sku');
+ if(row.path&&row.path!==old.path)diff.push('path');
+ return diff
+}
 function comparePdd(rows,orders){
- const existing=new Map(orders.map(o=>[o.id,o])),unique=new Map(),conflicts=new Set();
+ const existing=new Map(),unique=new Map(),conflicts=new Set();
  const fields=Object.keys(importFields);
- const same=(key,a,b)=>key==='parcels'?JSON.stringify(a)===JSON.stringify(b):a===b;
+ const same=(key,a,b)=>key==='parcels'?sameParcels(a,b):a===b;
  // The preview and translation work per commercial item. Scanning works per allocation.
  // A page may omit the native line id present in a later file. Never
  // auto-select an unknown line of an existing order with uncertain identity.
  const orderKey=o=>o.market+'/'+o.account+'/'+o.orderId;
- const existingOrders=new Set(),provisional=new Set();
- const enteredTracks=new Map(),enteredOrders=new Map();
- for(const o of orders)if(o.manual){
-  if(o.tracking)enteredTracks.set(normal(o.tracking),o);
-  if(o.manual.reference)enteredOrders.set(o.manual.shop+'/'+o.manual.reference,o)
- }else if(o.market){
-  existingOrders.add(orderKey(o));
-  if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
- }
- const split=new Map();
- for(const o of orders)if(o.parts>1||o.line&&o.line!==o.id){
-  if(!split.has(o.line))split.set(o.line,[]);
-  split.get(o.line).push(o)
+ // Only an incoming provisional line can collide with an existing
+ // native line. Always keep the reverse check for stored provisional IDs.
+ const existingOrders=orders.length&&rows.some(r=>r.market&&r.lineId.startsWith('item-'))?new Set():null;
+ const provisional=new Set();
+ const enteredTracks=new Map(),enteredOrders=new Map(),split=new Map();
+ for(const o of orders){
+  existing.set(o.id,o);
+  if(o.manual){
+   if(o.tracking)enteredTracks.set(normal(o.tracking),o);
+   if(o.manual.reference)enteredOrders.set(o.manual.shop+'/'+o.manual.reference,o)
+  }else if(o.market){
+   if(existingOrders)existingOrders.add(orderKey(o));
+   if(o.lineId.startsWith('item-'))provisional.add(orderKey(o))
+  }
+  if(o.parts>1||o.line&&o.line!==o.id){
+   if(!split.has(o.line))split.set(o.line,[]);
+   split.get(o.line).push(o)
+  }
  }
  for(const [line,units] of split){
   units.sort((a,b)=>a.part-b.part);
@@ -66,7 +104,9 @@ function comparePdd(rows,orders){
  }
  for(const row of rows){
   const first=unique.get(row.id);
-  if(!first){unique.set(row.id,{...row});continue}
+  // These rows belong to the newly decoded packet. Only duplicates need
+  // their missing optional fields filled in.
+  if(!first){unique.set(row.id,row);continue}
   for(const key of fields){
    if(optionalPddFields.includes(key)&&(!first[key]||!row[key]))first[key]||=row[key];
    else if(!same(key,first[key],row[key]))conflicts.add(row.id)
@@ -78,21 +118,52 @@ function comparePdd(rows,orders){
   if(conflicts.has(row.id))continue;
   const old=existing.get(row.id);
   if(old?.amount===null){cancelled++;continue}
-  const before=old&&Object.fromEntries(fields.map(k=>[k,k==='cny'?old.amount:old[k]]));
-  const diff=old?fields.filter(k=>!same(k,before[k],row[k])&&(!optionalPddFields.includes(k)||row[k])):[];
+  const diff=old?changedImportFields(row,old):null;
   const shouldRefresh=old?.refresh===true||row.stage==='refunded'&&old?.stage!=='refunded';
-  const uncertain=!old&&row.market&&existingOrders.has(orderKey(row))&&
-   (row.lineId.startsWith('item-')||provisional.has(orderKey(row)));
+  const uncertain=!old&&row.market&&(row.lineId.startsWith('item-')?
+   !!existingOrders?.has(orderKey(row)):provisional.size>0&&provisional.has(orderKey(row)));
   // A shared label is a reason to compare, never proof that two goods are identical.
-  const manual=!old&&(enteredOrders.get(marketplaceName(row.market)+'/'+shopNumber(row))||
-   (row.parcels||[row]).map(p=>enteredTracks.get(normal(p.tracking))).find(Boolean));
+  let manual;
+  if(!old&&enteredOrders.size)manual=enteredOrders.get(marketplaceName(row.market)+'/'+shopNumber(row));
+  if(!old&&!manual&&enteredTracks.size){
+   if(!row.parcels)manual=enteredTracks.get(normal(row.tracking));
+   else for(const parcel of row.parcels){
+    manual=enteredTracks.get(normal(parcel.tracking));
+    if(manual)break
+   }
+  }
   const selected=old?shouldRefresh&&diff.length>0&&diff.every(k=>['stage','tracking','carrier','goodsId','skuId'].includes(k)):!uncertain&&!manual;
-  items.push({row,old,before,diff,selected,uncertain,manual,kind:!old?'add':diff.length?'update':'force'})
+  items.push({row,old,diff,selected,uncertain,manual,kind:!old?'add':diff.length?'update':'force'})
  }
  return {items,cancelled,duplicates:rows.length-unique.size,conflicts:[...conflicts]}
 }
 function importSelected(){return pddItems.filter(x=>x.selected)}
-let pddMatches=[];
+function emptyImport(){
+ return {groups:{add:[],update:[],force:[]},add:0,update:0,force:0,matched:0,
+  purchases:0,amount:0,refunds:0,remaining:0,linkedChanges:0}
+}
+let pddMatches=[],pddStats=emptyImport();
+// The groups last for one preview. Only selection and translation status
+// change while the user moves between pages and edits drafts.
+function countImport(item,delta){
+ const {kind,row}=item;
+ pddStats[kind]+=delta;
+ if(row.stage==='refunded')pddStats.refunds+=delta;
+ if(kind==='add'){
+  if(row.stage!=='refunded'){
+   pddStats.purchases+=delta;
+   pddStats.amount+=delta*row.cny
+  }
+  if(!item.translation)pddStats.remaining+=delta
+ }else if(kind==='update'&&linkFor(item.old)&&item.diff.some(k=>k==='date'||k==='cny'))pddStats.linkedChanges+=delta
+}
+function selectImport(item,checked){
+ if(item.selected===checked)return;
+ item.selected=checked;
+ const delta=checked?1:-1;
+ pddStats.matched+=delta;
+ countImport(item,delta)
+}
 const incomingFilters=listFilters('incoming',()=>showImportGroup(pddGroup),{
  fields:[['person','Получатель',()=>[['','Все получатели'],[noWho,'Без получателя'],...[...pddNames].sort((a,b)=>a.localeCompare(b,'ru')).map(name=>[name,name])],'orderPerson'],
   chinaField,['track','Трек',[['all','Все треки'],['known','Есть трек'],['missing','Без трека']]]],
@@ -106,46 +177,43 @@ function matchesImport(item,filters){
  if(filters.china==='pending'){
   if(!['waiting','transit'].includes(stage)||old&&(!activeParcel(old)||arrivedOrder(old)))return false
  }else if(filters.china!=='all'&&stage!==filters.china)return false;
- return filterText(filters.query,shopNumber(row),row.account,marketplaceName(row.market),row.parcels?.map(p=>p.tracking).join(' '),track,person,row.original,row.sku,incomingTitle(row),old?.title,
+ return !filters.query||filterText(filters.query,shopNumber(row),row.account,marketplaceName(row.market),row.parcels?.map(p=>p.tracking).join(' '),track,person,row.original,row.sku,incomingTitle(row),old?.title,
   importTitle(item),item.translation?.title,item.translation?.variant)
 }
 function importTotals(){
- const chosen=importSelected(),adds=chosen.filter(x=>x.kind==='add'),forced=chosen.filter(x=>x.kind==='force').length;
+ const {add,update,force,purchases,amount,remaining,matched:count}=pddStats;
  const group=pddMatches;
- const count=group.filter(x=>x.selected).length;
  $('pddAll').disabled=!group.length;
  $('pddAll').checked=count>0&&count===group.length;
  $('pddAll').indeterminate=count>0&&count<group.length;
  const totals=[];
- const purchases=adds.filter(x=>x.row.stage!=='refunded');
- if(purchases.length)totals.push('Добавить '+purchases.length+' на '+yuan(purchases.reduce((sum,x)=>sum+x.row.cny,0)));
- if(adds.length>purchases.length)totals.push('Возвраты · '+(adds.length-purchases.length));
- if(chosen.length>adds.length+forced)totals.push('Обновить '+(chosen.length-adds.length-forced));
- if(forced)totals.push('Принудительно '+forced);
- const hidden=pddItems.filter(item=>item.selected&&item.kind===pddGroup).length-count;
+ if(purchases)totals.push('Добавить '+purchases+' на '+yuan(amount));
+ if(add>purchases)totals.push('Возвраты · '+(add-purchases));
+ if(update)totals.push('Обновить '+update);
+ if(force)totals.push('Принудительно '+force);
+ const hidden=pddStats[pddGroup]-count;
  if(hidden)totals.push('Выбрано вне фильтра · '+hidden);
  $('pddTotal').textContent=totals.join(' · ')||'Ничего не выбрано';
- const remaining=adds.filter(x=>!x.translation).length;
- const offer=!!initialState.account?.aiReady&&remaining>0;
+ const offer=!!account?.aiReady&&remaining>0;
  const wants=offer&&$('pddAi').checked;
  $('pddAiChoice').hidden=!offer||!!pddTask;
- $('pddAiLabel').textContent=(remaining===adds.length?'Перевести новые товары':'Перевести оставшиеся')+' · '+remaining;
+ $('pddAiLabel').textContent=(remaining===add?'Перевести новые товары':'Перевести оставшиеся')+' · '+remaining;
  const save=$('pddSave'),hint=$('pddHint');
- save.disabled=importBusy||(!pddTask&&!chosen.length);
+ save.disabled=importBusy||(!pddTask&&!add&&!update&&!force);
  save.dataset.busy=String(!!pddTask);
  save.textContent=pddTask?'Остановить':wants?'Перевести и проверить':'Сохранить в покупках';
  hint.dataset.error='false';
  if(pddTask){hint.textContent='В запросе · '+pddTask.size+' · Готово '+pddTask.current+' из '+pddTask.count;return}
  const tips=[];
- if(chosen.some(x=>x.row.stage==='refunded'))tips.push('Возвраты попадут в историю без начислений получателю.');
+ if(pddStats.refunds)tips.push('Возвраты попадут в историю без начислений получателю.');
  if(wants){
-  if(remaining<adds.length)tips.push('Переведено · '+(adds.length-remaining)+' из '+adds.length+'.');
+  if(remaining<add)tips.push('Переведено · '+(add-remaining)+' из '+add+'.');
   const groupSize=aiBatchSize();
   tips.push(remaining>groupSize?'Названия и варианты отправятся группами до '+groupSize+' позиций.':'Модель получит названия и варианты выбранных товаров.');
   tips.push('Сохранение после проверки.')
  }
- else if(adds.length>remaining)tips.push('Переведено · '+(adds.length-remaining)+' из '+adds.length+'. Проверь названия и варианты.');
- if(chosen.some(x=>x.kind==='update'&&linkFor(x.old)&&x.diff.some(k=>k==='date'||k==='cny')))
+ else if(add>remaining)tips.push('Переведено · '+(add-remaining)+' из '+add+'. Проверь названия и варианты.');
+ if(pddStats.linkedChanges)
   tips.push('Дата или сумма изменится. Сумма банка и связь с выпиской сохранятся.');
  else if(!wants&&ledger.length)tips.push('Сверка с выпиской запустится автоматически.');
  hint.textContent=tips.join(' ')||'Сохранятся только отмеченные заказы.'
@@ -159,7 +227,7 @@ let previewSequence=0;
 function pddReset(){
  previewSequence++;
  pddTask=null;pddTranslations.clear();$('pddAi').checked=true;
- pddItems=[];pddVisible=[];pddMatches=[];pddNames=new Set(recipientNames);incomingFilters.clear();
+ pddItems=[];pddVisible=[];pddMatches=[];pddStats=emptyImport();pddNames=new Set(recipientNames);incomingFilters.clear();
  importGallery.clear();$('pddIntro').hidden=false;
  $('pddSummary').hidden=$('pddCommit').hidden=true;
  importStatus.textContent='Pinduoduo, Taobao, 1688 и Dewu · Выбери заказы в расширении или загрузи JSON.'
@@ -174,7 +242,8 @@ function pddDifference(item,key){
   }
   return el('span','',key==='cny'?yuan(v):key==='date'?pdfDate(v.slice(0,10))+' '+v.slice(11):String(v||'—'))
  }
- line.append(el('small','',importFields[key]),value(item.before[key]),el('span','arrow','→'),value(item.row[key]));
+ const previous=key==='cny'?item.old.amount:item.old[key];
+ line.append(el('small','',importFields[key]),value(previous),el('span','arrow','→'),value(item.row[key]));
  return line
 }
 function incomingTitle(row){
@@ -209,7 +278,7 @@ function renderImportItem(item){
  const {card:box,body:details,check}=parcelCard([{path:row.path}],{
   kind:'pdd-row',bodyClass:'card-body',interactive:true,select:{
    checked:item.selected,label:(kind==='add'?'Добавить ':kind==='update'?'Обновить ':'Принудительно обновить ')+row.id,
-   change:checked=>{item.selected=checked;importTotals()}
+   change:checked=>{selectImport(item,checked);importTotals()}
   }
  });
  item.check=check;
@@ -254,11 +323,14 @@ function renderImportItem(item){
 function showImportGroup(group,page=0){
  pddGroup=group;pddPage=page;
  const filters=incomingFilters.read();
- const list=pddItems.filter(x=>x.kind===group&&matchesImport(x,filters));
+ const items=pddStats.groups[group],filtered=filters.filtered||filters.query;
+ // Sorting is in place. Preserve the input order for reset and submission.
+ const list=filtered?items.filter(x=>matchesImport(x,filters)):filters.sort==='default'?items:items.slice();
+ pddStats.matched=filtered?list.reduce((sum,x)=>sum+Number(x.selected),0):pddStats[group];
  if(filters.sort==='new')list.sort((a,b)=>b.row.date.localeCompare(a.row.date));
  pddMatches=sortByAmount(list,filters.sort,item=>item.row.cny);
  for(const [key,[id,label]] of Object.entries(importGroups)){
-  const count=pddItems.filter(x=>x.kind===key).length,button=$(id);
+  const count=pddStats.groups[key].length,button=$(id);
   button.textContent=label+' · '+count;button.disabled=!count;
   button.setAttribute('aria-pressed',String(key===group))
  }
@@ -269,7 +341,7 @@ function showImportGroup(group,page=0){
  $('pddPages').hidden=list.length<=pddPageSize;
  $('pddPrev').disabled=!page;$('pddNext').disabled=from+pddPageSize>=list.length;
  $('pddPage').textContent=(from+1)+'–'+(from+pddVisible.length)+' из '+list.length;
- $('pddAllText').textContent=importGroups[group][2]+(filters.filtered||filters.query?' · '+list.length:'')+(list.length>pddPageSize?' на всех страницах':'');
+ $('pddAllText').textContent=importGroups[group][2]+(filtered?' · '+list.length:'')+(list.length>pddPageSize?' на всех страницах':'');
  $('pddGuide').textContent=list.length?importGroups[group][3]:'Заказы не найдены. Измени условия поиска или сбрось фильтры.';
  $('pddSummary').hidden=$('pddCommit').hidden=false;
  importTotals()
@@ -303,7 +375,12 @@ async function previewPdd(text){
  }
  const {items,duplicates,conflicts,cancelled}=comparePdd(rows,orders);
  pddItems=items;
- const uncertain=items.filter(x=>x.uncertain).length;
+ let uncertain=0;
+ for(const item of items){
+  pddStats.groups[item.kind].push(item);
+  if(item.selected)countImport(item,1);
+  if(item.uncertain)uncertain++
+ }
  if(uncertain)warnings.push('Проверь возможные повторы · '+uncertain);
  if(duplicates)warnings.push('Повторы '+duplicates);
  if(cancelled)warnings.push('Отменённые в базе '+cancelled);
@@ -311,7 +388,7 @@ async function previewPdd(text){
  importStatus.textContent=[source,'Получено '+(rows.length+ignored),...warnings].join(' · ');
  if(!items.length)return;
  $('pddIntro').hidden=true;
- showImportGroup(items.some(x=>x.kind==='add')?'add':items.some(x=>x.kind==='update')?'update':'force')
+ showImportGroup(pddStats.groups.add.length?'add':pddStats.groups.update.length?'update':'force')
 }
 $('pddOpen').onclick=()=>{pddReset();openImport()};
 $('pddClose').onclick=()=>importDialog.close();
@@ -319,9 +396,10 @@ importDialog.oncancel=e=>{if(importBusy)e.preventDefault()};
 importDialog.onclose=pddReset;
 $('pddAi').onchange=importTotals;
 $('pddAll').onchange=()=>{
+ const checked=$('pddAll').checked;
  for(const item of pddMatches){
-  item.selected=$('pddAll').checked;
-  if(item.check)item.check.checked=item.selected
+  selectImport(item,checked);
+  if(item.check)item.check.checked=checked
  }
  importTotals()
 };
@@ -334,7 +412,7 @@ $('pddFile').onchange=async()=>{
 };
 function revealImportItem(item){
  incomingFilters.clear();
- const index=pddItems.filter(x=>x.kind===item.kind).indexOf(item);
+ const index=pddStats.groups[item.kind].indexOf(item);
  showImportGroup(item.kind,Math.floor(index/pddPageSize));
  importGallery.reveal(item)
 }
@@ -346,6 +424,7 @@ async function translateNewOrders(items){
   await translateRows('preview',[...byRow.keys()],pddTranslations,row=>task===pddTask&&(!row||byRow.get(row).selected),(row,result)=>{
    const item=byRow.get(row),{original,sku}=row;
    const name=importTitle(item)||incomingTitle(row);
+   if(item.selected&&!item.translation)pddStats.remaining--;
    item.translation={
     title:name!==original||/[А-Яа-яЁё]/.test(name)?name:result.title,
     variant:/[А-Яа-яЁё]/.test(sku)?sku:result.variant
@@ -386,9 +465,15 @@ $('pddSave').onclick=async()=>{
  if(importBusy||!chosen.length)return;
  const hint=$('pddHint');
  if(pending||conflict){hint.textContent='Дождись сохранения изменений. Если данные изменились в другой вкладке, обнови страницу.';return}
+ let rowFormat;
+ if(chosen.length>=128){
+  if(chosen.every(item=>item.row.market))rowFormat='market-v1';
+  else if(chosen.every(item=>!item.row.market))rowFormat='pdd-v1'
+ }
  const rows=[];
  for(const item of chosen){
-  const {id,date,original,sku,qty,cny,tracking,carrier,path,paid}=item.row;
+  const {id,date,original,sku,qty,cny,carrier,path,paid,market,account,orderId,lineId,parcels}=item.row;
+  const tracking=market&&item.track!==undefined?item.track:item.row.tracking;
   if(item.pendingName!=null){
    const name=recipientName(item.pendingName,pddNames);
    if(!name){revealImportItem(item);item.picker?.finish();return}
@@ -400,27 +485,31 @@ $('pddSave').onclick=async()=>{
   }
   const title=importTitle(item)||item.translation?.title||incomingTitle(item.row),who=item.who||'';
   const {stage,goodsId,skuId}=item.row;
-  const row={id,date,original,sku,qty,cny,tracking,carrier,path,paid,title,who,stage,goodsId,skuId,action:item.kind};
-  if(item.row.market){
-   const {market,account,orderId,lineId,parcels}=item.row;
-   Object.assign(row,{market,account,orderId,lineId,parcels});
-   if(item.track!==undefined)row.tracking=item.track;
-   if(row.tracking&&!/^[A-Z0-9]{6,48}$/.test(row.tracking)){
-    revealImportItem(item);hint.textContent='Проверь трек для заказа '+orderId+'. Нужны 6–48 латинских букв или цифр.';return
-   }
+  const translation=item.translation?{variant:item.translation.variant.trim()}:undefined;
+  if(market&&tracking&&!/^[A-Z0-9]{6,48}$/.test(tracking)){
+   revealImportItem(item);hint.textContent='Проверь трек для заказа '+orderId+'. Нужны 6–48 латинских букв или цифр.';return
   }
-  if(item.translation)row.translation={variant:item.translation.variant.trim()};
+  if(rowFormat){
+   // See import.h. JSON.stringify writes null for missing optional fields.
+   const values=[date,id,title,original,sku,carrier,tracking,path,who,qty,cny,paid,item.kind,stage,goodsId,skuId,translation];
+   if(market)values.push(market,account,orderId,lineId,parcels);
+   rows.push(values);
+   continue
+  }
+  const row={id,date,original,sku,qty,cny,tracking,carrier,path,paid,title,who,stage,goodsId,skuId,action:item.kind};
+  if(market)Object.assign(row,{market,account,orderId,lineId,parcels});
+  if(translation)row.translation=translation;
   rows.push(row)
  }
- if(initialState.account?.aiReady&&$('pddAi').checked){
+ if(account?.aiReady&&$('pddAi').checked){
   const pendingTranslations=chosen.filter(x=>x.kind==='add'&&!x.translation);
   if(pendingTranslations.length){
    // The primary action prepares a preview. Only a second confirmation can write to SQLite.
    return translateNewOrders(pendingTranslations)
   }
  }
- const body=JSON.stringify({version,rows});
- if(new Blob([body]).size>pddLimitBytes){hint.textContent='Объём данных больше 32 МБ. Сократи период или сними часть отметок.';return}
+ const body=new Blob([JSON.stringify({version,rows,rowFormat})],{type:'application/json'});
+ if(body.size>pddLimitBytes){hint.textContent='Объём данных больше 32 МБ. Сократи период или сними часть отметок.';return}
  importBusy=true;$('pddClose').disabled=$('pddSave').disabled=true;$('pddRows').inert=$('pddSummary').inert=true;
  hint.textContent='Сохраняю покупки…';
  try{
@@ -436,10 +525,14 @@ $('pddSave').onclick=async()=>{
  }catch{hint.textContent='Нет подтверждения от сервера. Обнови страницу и проверь покупки. Повторный импорт не создаст копий.'}
  finally{importBusy=false;$('pddClose').disabled=$('pddSave').disabled=false;$('pddRows').inert=$('pddSummary').inert=false}
 };
-$('pddInbox').oninput=()=>{
- const text=$('pddInbox').value;$('pddInbox').value='';
+function receiveImport(text){
  if(text.length>pddLimitBytes){importStatus.textContent='Слишком большой объём данных. Выбери более короткий период.';return}
  if(text)return previewPdd(text)
+}
+const importInbox=$('pddInbox');
+importInbox.oninput=()=>{
+ const text=importInbox.value;importInbox.value='';
+ return receiveImport(text)
 };
 if(typeof location!=='undefined'){
  const success=location.hash.match(/^#orders-(\d+)-(\d+)$/);
@@ -451,6 +544,13 @@ if(typeof location!=='undefined'){
   }
  }else if(location.hash.startsWith('#pdd-import-')){
   pddReset();openImport();importStatus.textContent='Ожидаю данные расширения. Если они не появились, передай заказы ещё раз или выбери JSON.';
-  $('pddInbox').dataset.ready='yes'
+  // Acknowledge only a string. Older extensions still use the textarea.
+  importInbox.addEventListener('cargo-xxl-import',event=>{
+   if(typeof event.detail!=='string')return;
+   event.preventDefault();
+   receiveImport(event.detail)
+  });
+  importInbox.dataset.transfer='event';
+  importInbox.dataset.ready='yes'
  }
 }

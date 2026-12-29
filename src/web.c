@@ -1,7 +1,7 @@
 #include "cargo.h"
 #include <stddef.h>
 // One synchronous browser call at a time. Native code uses caller-owned buffers.
-static constexpr int32_t capacity = 2048;
+static constexpr int32_t capacity = 16384;
 static int32_t weights[capacity], shares[capacity];
 int32_t *cargo_weights(void) { return weights; }
 int32_t *cargo_shares(void) { return shares; }

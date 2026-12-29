@@ -1,4 +1,3 @@
-const account=initialState.account;
 const postAccount=(path,input={})=>sendJSON(path,input,requestHeaders);
 function aiFailure(err){
  const message=({
@@ -53,7 +52,7 @@ async function aiJob(action,input){
 // Cache only within this selection. An edited draft never mutates the cache.
 const aiBatchMax=128;
 function aiBatchSize(){
- const size=initialState.account?.aiBatchSize;
+ const size=account?.aiBatchSize;
  return Number.isInteger(size)&&size>0&&size<=aiBatchMax?size:aiBatchMax
 }
 const translationKey=row=>JSON.stringify([row.original,row.sku]);

@@ -10,25 +10,30 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     container: debian:trixie-slim
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends ca-certificates curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev python3 poppler-utils zint imagemagick nodejs npm pulseaudio pulseaudio-utils
-          npm install --ignore-scripts --no-save linkedom@0.18.12
+          apt-get install -y --no-install-recommends ca-certificates caddy libnss3-tools curl make clang-19 lld-19 libc6-dev pkg-config libsqlite3-dev libevent-dev libjansson-dev libsodium-dev libcurl4-openssl-dev libzstd-dev python3 poppler-utils zint imagemagick xz-utils pulseaudio pulseaudio-utils
           mkdir -p firefox
           rev=884ca901f8558657250d31ad486daad20e78e683
           curl -fsSL --retry 3 "https://raw.githubusercontent.com/IIeTp/cargo-xxl-extensions/$rev/firefox/deliver.js" -o firefox/deliver.js ||
             curl -fsSL --retry 3 -H 'Accept: application/vnd.github.raw+json' \
               "https://api.github.com/repos/IIeTp/cargo-xxl-extensions/contents/firefox/deliver.js?ref=$rev" -o firefox/deliver.js
           echo "417de4d3af5fc2ed2a630c296230df6fc8d5729da81ba0d1a544f876fc511d05  firefox/deliver.js" | sha256sum -c -
+      # The HTTP/2 client verifies zstd responses with node:zlib.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-save linkedom@0.18.12
       - name: C23, WebAssembly, SQLite, PDF and browser tests
         run: |
           export PATH="/usr/lib/llvm-19/bin:$PATH"
           make CC=clang test
+          python3 tests/test-http2.py
           for test in tests/test-*.mjs; do node "$test"; done
       - name: Fetch comparison source for browser profiles
         if: github.event_name == 'pull_request'
@@ -46,7 +51,11 @@ jobs:
           pulseaudio --start --exit-idle-time=-1 -n --load=module-native-protocol-unix --load="module-null-sink norewinds=1"
           pactl get-default-sink
           npm install --ignore-scripts --no-save playwright@1.62.1 linkedom@0.18.12
+          # The HTTP/2 test isolates Chromium's trust store in a separate HOME.
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
           npx playwright install --with-deps chromium firefox
+          python3 tests/test-http2-browser.py
+          node tests/test-profile-app.cjs --browser
           PARCEL_TOUR=/tmp/parcel-tour node tests/test-manual.cjs
           if [ -f profile-base/app/refund.js ] && { ! cmp -s profile-base/app/refund.js app/refund.js || ! cmp -s profile-base/app/refund.css app/refund.css; }; then
             PATH="/usr/lib/llvm-19/bin:$PATH" make -C profile-base public/index.html
@@ -104,6 +113,7 @@ jobs:
             mingw-w64-ucrt-x86_64-jansson
             mingw-w64-ucrt-x86_64-libsodium
             mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-zstd
             mingw-w64-ucrt-x86_64-poppler
       - shell: msys2 {0}
         run: |

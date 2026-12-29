@@ -1,9 +1,13 @@
+-- Unassigned purchases have no recipient report. Position is the rowid
+-- and already orders equal keys in this index.
+CREATE INDEX IF NOT EXISTS orders_recipient ON orders(who) WHERE who<>'';
 -- Keep former recipients available even after reassigning their last order.
 CREATE TABLE IF NOT EXISTS recipients(
  name TEXT PRIMARY KEY CHECK(length(name) BETWEEN 1 AND 64)
 ) STRICT;
+-- Skip equal keys in the index before trimming and rejecting blanks.
 INSERT OR IGNORE INTO recipients(name)
- SELECT DISTINCT trim(who) FROM orders WHERE trim(who)<>'';
+ SELECT trim(who) FROM (SELECT DISTINCT who FROM orders WHERE who<>'') WHERE trim(who)<>'';
 CREATE TRIGGER IF NOT EXISTS recipient_on_import AFTER INSERT ON orders
  WHEN trim(new.who)<>''
  BEGIN INSERT OR IGNORE INTO recipients(name) VALUES(trim(new.who)); END;

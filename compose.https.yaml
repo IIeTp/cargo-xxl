@@ -1,0 +1,22 @@
+services:
+  server:
+    environment:
+      CARGO_ORIGIN: ${CARGO_ORIGIN:?Set CARGO_ORIGIN to the public HTTPS origin}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CARGO_ORIGIN: ${CARGO_ORIGIN:?Set CARGO_ORIGIN to the public HTTPS origin}
+      CARGO_UPSTREAM: server:8777
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:

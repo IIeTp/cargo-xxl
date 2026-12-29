@@ -135,9 +135,24 @@ try{
  assert.equal($('arrivalScope'),null);
  assert.equal($('flowPanel').hidden,false);
  assert.equal($('arrivalCount').textContent,'Прибыло 0 из 2');
+ const parcelTitles=()=>[...$('arrivalList').querySelectorAll('.item-name')].map(e=>e.textContent);
+ const originalParcels=parcelTitles();
+ assert.equal(originalParcels.length,2);
+ $('arrivalSort').querySelector('[value="low"]').selected=true;$('arrivalSort').onchange();
+ assert.deepEqual(parcelTitles(),[...originalParcels].reverse());
+ $('arrivalResetFilters').onclick();
+ assert.deepEqual(parcelTitles(),originalParcels,'sorting must not change the default order');
+ for(const [text,n] of [['000001 аННа',1],['аннА zTo',2],['000002 анна sf',0]]){
+  $('arrivalSearch').value=text;$('arrivalSearch').oninput();
+  assert.equal(parcelTitles().length,n,text)
+ }
  $('arrivalSearch').value='YT000001';$('arrivalSearch').oninput();
  assert.equal($('arrivalList').querySelectorAll('.arrival-card').length,1);
+ const period=$('peopleLoad');
+ period.querySelector('[value="parcel:arrived"]').selected=true;period.onchange();
+ assert.equal($('accountTotal').textContent,'0,00 BYN');
  $('track').value='yt-000 002';await $('searchBox').onsubmit(event);
+ assert.equal($('accountTotal').textContent,'5,00 BYN','the selected parcel state should follow the scan');
  assert.equal($('eventKind').textContent,'Посылка прибыла');
  assert.match($('eventDetail').textContent,/^Без груза · Товар 2/);
  assert.equal($('arrivalCount').textContent,'Прибыло 1 из 2');
@@ -145,6 +160,8 @@ try{
  $('showReceived').onclick();
  const undoExternal=$('arrivalList').querySelector('.undo-arrival');
  await undoExternal.onclick();await undoExternal.onclick();
+ assert.equal($('accountTotal').textContent,'0,00 BYN','undo must remove the purchase from the selected period');
+ $('peopleScope').querySelector('[data-scope="all"]').onclick();
  assert.deepEqual((await read()).arrivals,{});
  $('weighMode').onclick();$('goFreight').onclick();
  assert.ok(!action('Удалить груз').hidden&&!action('Закрыть груз').hidden);
@@ -226,7 +243,7 @@ try{
  assert.match($('rates').textContent,/Распределено1,25 BYN/);
  assert.match($('reconcile').textContent,/Остаток 100 г/);
  assert.doesNotMatch($('accountRows').textContent,/Расчётный вес/);
- assert.match($('accountRows').textContent,/Взвешено · 200 г/);
+ assert.match($('accountRows').textContent,/Взвешено · 200 г \(2 из 3\)/);
  assert.match($('people').textContent,/Взвешено · 100 г/);
  $('people').querySelector('button').onclick();
  const report=$('personView').textContent;
@@ -269,7 +286,21 @@ try{
  assert.match($('reconcile').textContent,/Вес сходится/);
  const load=(await read()).loads['1'];
  assert.equal(load.charge,250);assert.equal(load.localCharge,55);
+ const loadDay=new Date((load.delivered||load.closed||load.created).replace(' ','T')+'Z').toLocaleDateString('ru-RU');
+ vm.runInContext(`
+  const dateLabel=Date.prototype.toLocaleDateString;
+  let dateLabels=0;
+  Date.prototype.toLocaleDateString=function(...args){dateLabels++;return dateLabel.apply(this,args)}
+ `,sandbox);
  $('backLoads').onclick();
+ assert.ok(vm.runInContext('dateLabels',sandbox)<=1,'empty freight search formatted an extra date');
+ assert.match($('loadRows').textContent,/2,50 BYN/);
+ $('loadsSearch').value='31.12.1900';$('loadsSearch').oninput();
+ assert.ok(!$('loadRows').querySelector('.load-row'));
+ $('loadsSearch').value=loadDay;$('loadsSearch').oninput();
+ assert.ok($('loadRows').querySelector('.load-row').textContent.includes(loadDay));
+ $('loadsSearch').value='';$('loadsSearch').oninput();
+ vm.runInContext('Date.prototype.toLocaleDateString=dateLabel',sandbox);
  assert.match($('loadRows').textContent,/2,50 BYN/);
  assert.equal($('backLoads').closest('.topline'),$('loadTitle').closest('.topline'));
  const firstRow=$('loadRows').querySelector('.load-row');
@@ -290,6 +321,7 @@ try{
  assert.equal(window.scrollY,0);
  $('backLoads').onclick();
  assert.equal(window.scrollY,120);
+ assert.equal($('unassignedOrders').textContent,'Без груза 1','a shared track leaves a single free parcel');
  $('loadRows').querySelector('.load-row').onclick();
  assert.equal($('charge').value,'1,95');
  assert.equal($('localCharge').value,'0,55');
@@ -318,15 +350,30 @@ try{
  await mark('transit');assert.equal(visible().length,3);
  for(const state of ['cancelled','returned','lost']){
   await mark(state);
+  assert.match($('accountRows').textContent,/Взвешено · 100 г/);
+  assert.doesNotMatch($('accountRows').textContent,/Взвешено · 100 г \(/);
   assert.ok($('rows').children[0].hidden&&$('rows').children[1].hidden);
   $('people').querySelector('button').onclick();
   assert.match($('personView').textContent,/Итого за груз · 0,00 BYN/);
   $('personal').close();
   await mark('transit');
+  assert.match($('accountRows').textContent,/Взвешено · 300 г/);
   assert.ok(!$('rows').children[0].hidden&&!$('rows').children[1].hidden)
  }
  await mark('delivered');assert.equal($('scannedCount').textContent,'Взвешено 1 из 1');
+ assert.equal(visible().length,1);
+ $('chinaFilter').querySelector('[value="all"]').selected=true;
+ $('chinaFilter').dispatchEvent(new window.Event('change'));
+ assert.equal(visible().length,1);
+ $('orderSearch').value='Товар 1';
+ $('orderSearch').dispatchEvent(new window.Event('input'));
+ assert.equal(visible().length,0);
  await mark('transit');
+ assert.equal(visible().length,1);
+ assert.match(visible()[0].textContent,/Товар 1/);
+ $('orderSearch').value='';
+ $('orderSearch').dispatchEvent(new window.Event('input'));
+ assert.equal(visible().length,3);
  console.log('PASS: shared parcel changes, per-load report, balances and restored charges.');
  $('manageLoad').onclick();action('Закрыть груз').onclick();assert.ok(!$('loadMenu').open);await confirm();
  assert.ok(action('Закрыть груз').hidden&&!action('Отметить доставленным').hidden);
@@ -339,6 +386,7 @@ try{
  assert.ok($('addLoadBill').hidden&&$('checkLoadArrival').hidden);
  const archived=await read();
  $('goScan').onclick();$('flowMode').onclick();
+ assert.equal($('arrivalCount').textContent,'Прибыло 0 из 1','a delivered load must leave the receiving queue');
  $('track').value='YT000001';await $('searchBox').onsubmit(event);
  assert.equal($('eventKind').textContent,'Уже доставлена');
  assert.equal($('showUnknown').textContent,'Не найдены · 0');

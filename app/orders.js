@@ -1,7 +1,46 @@
 const cancelledImport=o=>o.amount===null&&!o.manual;
-const creditParts=o=>initialState.creditLinks?.[o.id]||[];
-const creditedTo=o=>creditParts(o).reduce((sum,part)=>sum+part.share,0);
-const fullCredit=o=>creditParts(o).some(part=>part.full);
+const actual=[];
+for(const o of orders)if(!cancelledImport(o))actual.push(o);
+function attachMarketDetails(lines){
+ if(!lines.length)return;
+ // Imports usually keep surviving boxes in purchase order. Walk that
+ // order once, then fall back to a single index on the first mismatch.
+ // Each remaining line has at least one surviving box. If the ID lies
+ // beyond this boundary, the rest cannot be in purchase order.
+ let next=0,limit=actual.length-lines.length,actualById;
+ function purchase(id){
+  if(!actualById){
+   while(next<limit){
+    const o=actual[next++];
+    if(o.id===id)return o
+   }
+   actualById=new Map();
+   for(const o of actual)actualById.set(o.id,o);
+  }
+  return actualById.get(id)
+ }
+ for(const row of lines){
+  limit++;
+  const line=row[0],market=row[1],account=row[2],orderId=row[3],lineId=row[4],boxes=row[5];
+  for(let i=0;i<boxes.length;i++){
+   const o=purchase(boxes[i]??line);
+   if(!o||o.manual)continue;
+   o.market=market;o.account=account;o.orderId=orderId;o.lineId=lineId;
+   o.line=line;o.part=i+1;o.parts=boxes.length
+  }
+ }
+}
+if(initialState.marketDetails)attachMarketDetails(initialState.marketDetails);
+// Refund edits reload the workspace. Balances and parcel filters can reuse
+// the same shares, amount and final-refund flag for this page.
+function orderCredit(parts){
+ if(!parts?.length)return null;
+ return {parts,amount:parts.reduce((sum,part)=>sum+part.share,0),full:parts.some(part=>part.full)}
+}
+const noCredits=[];
+const creditParts=o=>o.credit?.parts||noCredits;
+const creditedTo=o=>o.credit?.amount||0;
+const fullCredit=o=>o.credit?.full||false;
 const refunded=o=>o.stage==='refunded'||fullCredit(o);
 const shopLabels={waiting:'Ожидает отправки',transit:'В пути по Китаю',signed:'Вручено в Китае',completed:'Сделка завершена',refunded:'Деньги возвращены'};
 const chinaLabels={waiting:'Ждёт отправки',transit:'В пути',signed:'Вручено',completed:'Сделка закрыта',refunded:'Возврат'};
@@ -24,8 +63,8 @@ function previewPhoto(o){
  img.hidden=zoom.disabled=false;missing.hidden=true;
  zoom.setAttribute('aria-label','Увеличить фото');
  if(!o.path)return unavailable();
- img.onerror=()=>{img.onerror=unavailable;img.src=full?o.thumb:o.url};
- img.src=full?o.url:o.thumb
+ img.onerror=()=>{img.onerror=unavailable;img.src=shopPhoto(o.path,full?o.thumbWidth:0)};
+ img.src=shopPhoto(o.path,full?0:o.thumbWidth)
 }
 function chinaLine(item){
  const china=el('span','card-china');
@@ -130,7 +169,9 @@ if(panelHistory)window.addEventListener('popstate',e=>{
 });
 function zoomOrder(o,restoring=false){
  $('photoTitle').textContent=o.title;
- const full=$('photoLarge');full.alt=o.title;full.onerror=()=>{full.onerror=null;full.src=o.thumb};full.src=o.url;
+ const full=$('photoLarge');full.alt=o.title;
+ full.onerror=()=>{full.onerror=null;full.src=shopPhoto(o.path,o.thumbWidth)};
+ full.src=shopPhoto(o.path);
  openPanel(photoView,restoring)
 }
 function restoreFields(){
@@ -147,7 +188,7 @@ function detailPrice(o){
  detailOwner.hidden=weight.parentElement.hidden=cancelledImport(o);
  if(cancelledImport(o))return;
  const cost=netCost(o),charge=freight(o),g=weightOf(o);
- const total=chargedTotal(o,charge);
+ const total=chargedTotal(o,cost,charge);
  const main=price.querySelector('strong'),sum=total??cost;
  main.textContent=sum===null?'Нет цены в BYN':(sum/100).toFixed(2).replace('.',',');
  if(sum!==null)main.append(el('small','',' BYN'));
@@ -183,14 +224,16 @@ async function copyOrderText(button,text,fallback){
 }
 $('numberCopy').onclick=()=>copyOrderText($('numberCopy'),shopNumber(currentOrder),$('numberCopy').querySelector('span'));
 function orderCaption(o){
- return [o.variant,o.qty+' шт.'].filter(Boolean).join(' · ')
+ return (o.variant?o.variant+' · ':'')+o.qty+' шт.'
 }
 function galleryCaption(o){
- return o.qty===1&&o.variant?o.variant:o.caption
+ return o.qty===1&&o.variant?o.variant:orderCaption(o)
 }
 function updateOrderText(o,title,variant){
  o.titleRu||=title!==o.title;o.variantRu||=variant!==o.variant;
- o.title=title;o.variant=variant;o.caption=orderCaption(o);
+ o.title=title;o.variant=variant;
+ o.searchText=null;
+ invalidateStatement();
  const name=o.ui.row.querySelector('.card-name');
  name.title=name.firstElementChild.textContent=title;
  o.ui.row.querySelector('.card-meta').textContent=galleryCaption(o);
@@ -199,25 +242,30 @@ function updateOrderText(o,title,variant){
  o.ui.costInput.setAttribute('aria-label','Цена BYN · '+title);
  setOrderRecipient(o.ui.recipient,o);
  $('detailTitle').textContent=title;
- $('detailVariant').textContent=o.caption;
+ $('detailVariant').textContent=orderCaption(o);
  $('detailZoom').querySelector('img').alt=title;
  labelParcel(o.ui.badge,o);update();refreshDetailStatus(o);refreshStatement();
- renderPeople();renderLoads();renderArrivals()
+ renderPeople();refreshLoads();renderArrivals()
 }
 function showOrder(o,list=null,restoring=false){
  // Firefox may restore a different scroll position when leaving a nested photo.
  // Keep the list position from the first open, also when paging through products.
  if(panelHistory&&!orderView.open)listScroll=pageOffset();
- restoreFields();orderCard(o);currentOrder=o;detailList=list;
+ restoreFields();orderCard(o);
+ if(!o.ui.fields){
+  orderFields(o);
+  if(!cancelledImport(o))refreshOrderCard(o)
+ }
+ currentOrder=o;detailList=list;
  if(panelHistory)lastDetail={order:o,list,url:location.href};
  $('detailTitle').textContent=o.title;
  orderRemovalActions(o);
  showCreditLinks(o);
- $('detailVariant').textContent=o.caption;
+ $('detailVariant').textContent=orderCaption(o);
  $('shopLabel').textContent=o.manual?marketplaceName(o.market):'Заказ на '+marketplaceName(o.market);
  $('shopLabel').hidden=setProductLink($('productLink'),o.goodsId,o.market,o.product);
  $('syncSingle').hidden=!!o.manual||$('syncPdd').hidden||cancelledImport(o);
- $('translateOrder').hidden=!!o.manual||!initialState.account||cancelledImport(o);
+ $('translateOrder').hidden=!!o.manual||!account||cancelledImport(o);
  const edit=$('editOrder');
  edit.hidden=o.manual?!activeParcel(o)||!!loadFor(o)&&loadFor(o).status!=='open':$('translateOrder').hidden;
  edit.title=o.manual?'Изменить посылку':'Изменить название и характеристики';
@@ -244,7 +292,7 @@ function stepOrder(delta){
  if(i>=0&&items.length>1)showOrder(items[(i+delta+items.length)%items.length],detailList);
  else if(i<0&&items.length){
   // The status just changed and the open item no longer matches the filter.
-  const start=orderedItems.indexOf(currentOrder),n=orderedItems.length;
+  const start=orderedItems.indexOf(currentOrder),n=orderedItems.length,shownSet=new Set(shownOrders);
   for(let k=1;k<n;k++){
    const next=orderedItems[(start+delta*k+n)%n];
    if(shownSet.has(next)){showOrder(next);break}
@@ -264,11 +312,12 @@ orderView.onkeydown=e=>{
  if(e.target.matches('select,input,textarea'))return;
  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stepOrder(e.key==='ArrowRight'?1:-1)}
 };
-for(const o of orders)o.caption=orderCaption(o);
-let shownSet=new Set();
-const orderGallery=createGallery(grid,orderCard,{release:o=>{
- if(o!==currentOrder)releaseOrderCard(o)
-}});
+let filteredOrders=[];
+const orderGallery=createGallery(grid,orderCard,{
+ // Direct links show this panel via CSS before switchPage clears hidden.
+ canMeasure:()=>!$('ordersPage').hidden||document.querySelector('main').dataset.opening==='Orders',
+ release:o=>{if(o!==currentOrder)releaseOrderCard(o)}
+});
 function releaseOrderCard(o){
  o.ui=null
 }
@@ -290,8 +339,21 @@ function orderCard(o){
  o.ui.prices=productPrices(o.amount,{block:true,unknown:'—'});
  o.ui.end=el('div','card-end');
  body.append(caption,chinaLine(o),o.ui.prices,o.ui.end);
+ body.before(o.ui.badge);
+ check.checked=o.selected;r.classList.toggle('marked',o.selected);
+ // Windowed cards are discarded while scrolling. Build their editor
+ // only on first open, keeping its controls for the life of that card.
+ if(!grid.classList.contains('windowed'))orderFields(o);
+ if(!cancelledImport(o)){
+  o.ui.recipient=orderRecipient(()=>openRecipients(o));
+  o.ui.end.prepend(o.ui.recipient);
+  refreshOrderCard(o)
+ }
+ return r
+}
+function orderFields(o){
  const fields=el('div','order-fields');o.ui.fields=fields;fields.hidden=true;
- if((!initialState.account||cancelledImport(o))&&(o.title!==o.original||o.variant!==o.sku)){
+ if((!account||cancelledImport(o))&&(o.title!==o.original||o.variant!==o.sku)){
   const details=el('details');details.append(el('summary','','Текст заказа'),el('p','',o.original),el('p','',o.sku));
   fields.append(details)
  }
@@ -306,10 +368,8 @@ function orderCard(o){
  o.ui.price=el('span','payment-value');o.ui.ex=el('div');
  if(cancelledImport(o)){o.ui.price.textContent='—';o.ui.ex.textContent='—';breakdown.hidden=true}
  cost.append(o.ui.price);final.append(o.ui.ex);breakdown.append(cost,final);fields.append(meta,breakdown);
- body.before(o.ui.badge);r.append(fields);
- check.checked=o.selected;r.classList.toggle('marked',o.selected);
- if(!cancelledImport(o)){assignRow(o);refreshOrderCard(o)}
- return r
+ o.ui.row.append(fields);
+ if(!cancelledImport(o))assignRow(o)
 }
 let orderedItems=orders;
 const noWho='\u0001';
@@ -325,7 +385,7 @@ function refreshOrderPeople(){
  select.replaceChildren(...personChoices.map(([value,label])=>optionFor(value,label,filterWho)))
 }
 function orderSearchText(o){
- return [o.title,o.original,o.variant,o.sku,shopNumber(o),marketplaceName(o.market),o.account,o.tracking].join(' ').toLocaleLowerCase('ru')
+ return o.searchText??=[o.title,o.original,o.variant,o.sku,shopNumber(o),marketplaceName(o.market),o.account,o.tracking].join(' ').toLowerCase()
 }
 const shopFilter=$('shopFilter'),shops=new Set(orders.map(o=>o.market||'pdd'));
 for(const key of shops)shopFilter.append(optionFor(key,marketplaceName(key),false));
@@ -361,20 +421,28 @@ function matchesOrder(o,{person,china,load,status}){
 function matchesGroup(items,filters,...labels){
  // The same item must satisfy all conditions. A hit keeps the whole parcel.
  const {query}=filters;
- const groupHit=filterText(query,...labels);
+ const groupHit=!query||labels.length>0&&filterText(query,...labels);
  if(groupHit&&!filters.filtered)return true;
  if(!items.length)return groupHit&&!filters.person&&filters.china==='all'&&(!filters.load||filters.load==='all');
- return items.some(o=>matchesOrder(o,filters)&&(groupHit||filterText(query,orderSearchText(o),whoKey(o)||'Без получателя',o.carrier)))
+ return items.some(o=>{
+  if(!matchesOrder(o,filters))return false;
+  if(groupHit)return true;
+  // The title, identifiers and track are already lowercase. Keep the
+  // boundary spaces so one query can also span the track and recipient.
+  const extra=(whoKey(o)||'Без получателя')+' '+(o.carrier??'');
+  return (orderSearchText(o)+' '+extra.toLowerCase()).includes(query)
+ })
 }
 function sortProducts(rows,key,items){
  if(key==='arrival')return rows.sort((a,b)=>Number(items(b).some(arrivedOrder))-Number(items(a).some(arrivedOrder)));
  return sortByAmount(rows,key,row=>items(row).reduce((sum,o)=>sum+o.amount,0))
 }
-function filterOrders(){
- const filters={china:chinaFilter.value,person:filterWho,load:scope};
+function filterOrders(current){
+ const filters={china:chinaFilter.value,person:filterWho,load:current?null:scope},shop=shopFilter.value;
  const search=$('orderSearch').value.trim().toLocaleLowerCase('ru');
- return orderedItems.filter(o=>{
-  if((shopFilter.value&&shopFilter.value!==(o.market||'pdd'))||!matchesOrder(o,filters))return false;
+ if(current&&!shop&&!filters.person&&filters.china==='all'&&!search)return current;
+ return (current||orderedItems).filter(o=>{
+  if((shop&&shop!==(o.market||'pdd'))||!matchesOrder(o,filters))return false;
   return !search||orderSearchText(o).includes(search)
  })
 }
@@ -382,7 +450,8 @@ function totalsOf(items){
  let cny=0,bynSum=0,priced=0,paid=0,missingCny=0;
  for(const o of items){
   if(cancelledImport(o))continue;
-  const cost=chargedTotal(o)??netCost(o);if(o.amount===null)missingCny++;else cny+=o.amount;
+  const price=netCost(o),cost=chargedTotal(o,price)??price;
+  if(o.amount===null)missingCny++;else cny+=o.amount;
   paid++;
   if(cost!==null){bynSum+=cost;priced++}
  }
@@ -397,7 +466,7 @@ function clearOrderSelection(){
  updateOrderSelection()
 }
 function updateOrderSelection(){
- const selected=orders.filter(o=>o.selected),n=shownOrders.filter(o=>o.selected).length;
+ const selected=orders.filter(o=>o.selected),n=selected.length?shownOrders.filter(o=>o.selected).length:0;
  const mode=!!selected.length;
  syncSelectAll($('checkShown'),n,shownOrders.length);
  $('orderBatch').hidden=!mode;
@@ -418,34 +487,66 @@ $('checkShown').onchange=()=>{
 };
 $('clearOrders').onclick=clearOrderSelection;
 $('groupOrders').onclick=()=>loadDialog('assign',orders.filter(o=>o.selected&&!cancelledImport(o)));
-const arrivedOrder=o=>['arrived','delivered','archived'].includes(parcelState(o));
+const arrivedState=state=>state==='arrived'||state==='delivered'||state==='archived';
+const arrivedOrder=o=>arrivedState(parcelState(o));
+const missingPrice=(o,state)=>valueOfOrder(o)===null&&!exempt(state??parcelState(o));
 const orderFilters={
  allOrders:()=>true,
  onTheWay:o=>parcelState(o)==='transit',
  receivedOrders:arrivedOrder,
- missingOnly:o=>billable(o)&&valueOfOrder(o)===null
+ missingOnly:o=>missingPrice(o)
 };
-for(const id of Object.keys(orderFilters))$(id).onclick=()=>{orderStatus=orderStatus===id?'allOrders':id;update()};
+for(const id of Object.keys(orderFilters))$(id).onclick=()=>{
+ orderStatus=orderStatus===id?'allOrders':id;
+ // Status narrows the existing search and never changes the badge counts.
+ displayOrders(filteredOrders)
+};
 function sortOrders(sort){
  const ranked=[...orders];
  if(sort==='arrival')ranked.sort((a,b)=>Number(arrivedOrder(b))-Number(arrivedOrder(a)));
  return sortByAmount(ranked,sort,o=>o.amount)
 }
-function update(){
+function updateOrderTotals(){
+ const totals=totalsOf(shownOrders);
+ $('sum').textContent=totals.cny;$('sumBYN').textContent=totals.byn;
+ $('pricedCount').textContent='Учтено '+totals.priced+' из '+totals.paid
+}
+function updateOrderPrices(){
+ // Only “Без цены” depends on the bank price. Ordering uses the original
+ // amount in yuan. A selection can also contain currently hidden orders.
+ if(orderStatus==='missingOnly'){
+  displayOrders(filteredOrders);
+  $('missingOnly').querySelector('span').textContent=shownOrders.length;
+  return
+ }
+ let missing=0;
+ for(const o of filteredOrders)if(orderFilters.missingOnly(o))missing++;
+ $('missingOnly').querySelector('span').textContent=missing;
+ updateOrderTotals();
+ if(!$('orderBatch').hidden)updateOrderSelection()
+}
+function update(current){
+ // Input and change handlers receive an Event instead of a purchase list.
+ if(!Array.isArray(current))current=null;
  refreshOrderFilters();
  toggleFilters.classList.toggle('active',!!shopFilter.value||!!filterWho||scope!=='current'||chinaFilter.value!=='all');
- const filtered=filterOrders();
- for(const [id,test] of Object.entries(orderFilters)){
-  $(id).querySelector('span').textContent=filtered.filter(test).length;
-  $(id).setAttribute('aria-pressed',String(orderStatus===id))
+ const filtered=filteredOrders=filterOrders(current);
+ const counts={allOrders:filtered.length,onTheWay:0,receivedOrders:0,missingOnly:0};
+ for(const o of filtered){
+  const state=parcelState(o);
+  if(state==='transit')counts.onTheWay++;
+  else if(arrivedState(state))counts.receivedOrders++;
+  if(missingPrice(o,state))counts.missingOnly++
  }
- const shown=filtered.filter(orderFilters[orderStatus]);
+ for(const [id,count] of Object.entries(counts))$(id).querySelector('span').textContent=count;
+ displayOrders(filtered)
+}
+function displayOrders(filtered){
+ for(const id of Object.keys(orderFilters))$(id).setAttribute('aria-pressed',String(orderStatus===id));
+ const shown=orderStatus==='allOrders'?filtered:filtered.filter(orderFilters[orderStatus]);
  shownOrders=shown;
- const totals=totalsOf(shown);
- $('sum').textContent=totals.cny;$('sumBYN').textContent=totals.byn;
- $('pricedCount').textContent='Учтено '+totals.priced+' из '+totals.paid;
+ updateOrderTotals();
  $('orderCount').textContent=(shops.size>1&&!shopFilter.value?'Все площадки':marketplaceName(shopFilter.value||orders[0]?.market))+' · '+shown.length+' из '+orders.length;
- shownSet=new Set(shown);
  grid.hidden=!shown.length;
  orderGallery.set(orderedItems,shown);
  updateOrderSelection();

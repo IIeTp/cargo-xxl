@@ -1,6 +1,9 @@
 // The records, not the mounted cards, own selection, filters and form values.
 // Short lists and browsers without layout observers use the same renderer in full.
-function createGallery(grid,render,{release,wide,cell=node=>node}={}){
+function canWindowList(items){
+ return items.length>48&&typeof ResizeObserver==='function'&&typeof requestAnimationFrame==='function'
+}
+function createGallery(grid,render,{release,wide,cell=node=>node,canMeasure}={}){
  const mounted=new Map(),heading=grid.lastElementChild;
  let items=[],observer,frame,root,columns=0,width=0,gap=0,estimate=380;
  let measure=true,padding=0,starts=[],offsets=[],heights=[],first=0,last=0,visibleY=0;
@@ -54,7 +57,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   items=[];starts=[];heights=[];offsets=[]
  }
  function set(all,shown=all){
-  const virtual=all.length>48&&typeof ResizeObserver==='function'&&typeof requestAnimationFrame==='function';
+  const virtual=canWindowList(all);
   const next=virtual?shown:all;
   if(virtual&&observer&&items.length===next.length&&items.every((item,i)=>item===next[i]))return;
   items=next;
@@ -103,7 +106,8 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   reserve(after,offsets.at(-1)-offsets[last]-gap)
  }
  function layout(){
-  if(!observer||!grid.isConnected||!grid.clientWidth)return;
+  // ResizeObserver will schedule layout when a hidden panel becomes visible.
+  if(!observer||!grid.isConnected||canMeasure?.()===false||!grid.clientWidth)return;
   const previousRoot=root;
   let count=columns,reset=false;
   if(measure||!columns||width!==grid.clientWidth){
@@ -146,19 +150,24 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
   if(moved){
    first=start;last=end;
    reconcile(starts[first],starts[last]);
-   spacers()
+   spacers();
+   // At the top there is no scroll offset to preserve. Let the rest of
+   // this render finish before asking for the newly mounted row heights.
+   if(reset&&!scroll&&!switched&&anchor===0){
+    measure=true;schedule();return
+   }
   }
   // CSS Grid stretches each row to its tallest card. Measure the first cell of
   // each row, including wrapped names, translations and shared-track covers.
   measure=false;
-  const prior=offsets[anchor];
+  const prior=offsets[anchor],learn=reset||heights[first]===undefined&&first===0;
   let dirty=false;
   for(let r=first;r<last;r++){
    const h=cell(mounted.get(items[starts[r]])).getBoundingClientRect().height;
    if(h&&h!==heights[r]){heights[r]=h;dirty=true}
   }
   if(dirty){
-   if(reset&&heights[first])estimate=heights[first];
+   if(learn&&heights[first])estimate=heights[first];
    sumHeights();spacers();
    schedule()
   }
@@ -187,7 +196,7 @@ function createGallery(grid,render,{release,wide,cell=node=>node}={}){
 // mounted. A group without items (e.g. an unmatched debit) gets a full row.
 function createGroupedGallery(grid,render,describe){
  grid.classList.add('grouped-gallery');
- let columns=2;
+ let columns=2,hasBands=false;
  function paint(row,{group,index,position}){
   const count=group.items.length,col=position%columns;
   row.querySelector('.gallery-band')?.remove();
@@ -211,7 +220,7 @@ function createGroupedGallery(grid,render,describe){
   cell:node=>node.classList.contains('gallery-cell')?node.firstElementChild:node
  });
  function syncColumns(){
-  if(!grid.clientWidth)return;
+  if(!hasBands||!grid.clientWidth)return;
   const count=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
   if(count===columns)return;
   columns=count;
@@ -220,13 +229,16 @@ function createGroupedGallery(grid,render,describe){
  if(typeof ResizeObserver==='function')new ResizeObserver(syncColumns).observe(grid);
  else window.addEventListener('resize',syncColumns);
  function set(groups){
-  syncColumns();
+  // Only a band spanning several cards depends on the column count.
+  hasBands=false;
   const cells=[];
   let position=0;
   for(const group of groups){
    if(!group.items.length){cells.push({group});position=0;continue}
+   if(group.items.length>1)hasBands=true;
    for(let index=0;index<group.items.length;index++)cells.push({group,index,position:position++})
   }
+  syncColumns();
   gallery.set(cells)
  }
  return {set}

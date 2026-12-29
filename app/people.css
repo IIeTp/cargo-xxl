@@ -99,6 +99,11 @@
 }
 .account-head{align-items:center;text-align:right;background:var(--soft);font-size:14px;font-weight:600;color:var(--muted);padding-block:12px;border-bottom:1px solid var(--line)}
 .account-head>span:first-child{text-align:left}
+/* Keep rows available to find-in-page and keyboard navigation. Reserve
+   an estimate only until each row has been measured at its actual size. */
+@media screen{
+ .account-row{content-visibility:auto;contain-intrinsic-block-size:auto 90px}
+}
 .account-row+.account-row{border-top:1px solid var(--line)}
 .account-list .empty{border-radius:0}
 .account-name{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:0 12px}
@@ -150,6 +155,7 @@
  #accountRows{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
  .account-head{display:none}
  .account-row{
+  contain-intrinsic-block-size:auto 240px;
   grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0;padding:12px var(--summary-inset) 16px;
   background:var(--surface);border:1px solid var(--line);border-radius:var(--summary-radius)
  }

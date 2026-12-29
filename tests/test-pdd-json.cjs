@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const info=fs.readFileSync('app/import.js','utf8');
-const read=vm.runInNewContext(info.slice(info.indexOf('function validPdd'),info.indexOf('function importSelected'))+
+const read=vm.runInNewContext(info.slice(info.indexOf('const marketPrefixes='),info.indexOf('const importFields='))+
  '\n'+fs.readFileSync('app/pdd-json.js','utf8')+'\ndecodePddExport',{URL});
 const id='260414-999999999999999',time='2026-04-13T17:10:30.000Z';
 const image='https://img.pddpic.com/test/a.jpeg?imageMogr2/thumbnail/123x';

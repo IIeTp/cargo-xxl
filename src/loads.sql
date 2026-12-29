@@ -31,13 +31,5 @@ CREATE TABLE IF NOT EXISTS waybills(
  carrier TEXT NOT NULL, number TEXT NOT NULL, details TEXT NOT NULL,
  UNIQUE(carrier,number)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS parcel_tracking ON orders(upper(replace(trim(tracking),'-',''))) WHERE cny IS NOT NULL;
-
--- Only the original, single-batch database has version 1. Its existing
--- charge, rounding groups and order sequence must survive the upgrade.
-INSERT INTO loads(id,name,gross,tare,charge)
- SELECT 1,'Первая партия',gross,tare,charge FROM shipment
- WHERE (SELECT user_version FROM pragma_user_version)=1
-   AND EXISTS(SELECT 1 FROM orders WHERE cny IS NOT NULL);
-INSERT INTO load_items(order_id,load_id)
- SELECT id,1 FROM orders WHERE cny IS NOT NULL AND (SELECT user_version FROM pragma_user_version)=1;
+-- Scans also match manual purchases without a CNY price.
+CREATE INDEX IF NOT EXISTS parcel_tracking ON orders(upper(replace(trim(tracking),'-','')));

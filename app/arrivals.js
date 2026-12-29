@@ -1,6 +1,15 @@
 // One receipt per physical tracking number, separate from weights and payments.
-const arrivals=new Map(Object.entries(initialState.arrivals||{}));
-const receiptOf=o=>arrivals.get(parcelKey(o));
+// The response is already keyed by parcel. Keep only its own keys for lookups.
+// Skip hashing every tracking number when the workspace has no entries.
+function parcelTable(data,present){
+ return data&&(present||Object.keys(data).length)?Object.setPrototypeOf(data,null):null
+}
+let arrivals=parcelTable(initialState.arrivals,initialState.hasArrivals);
+const receiptOf=o=>arrivals?.[parcelKey(o)];
+function setReceipt(key,receipt){
+ if(receipt)(arrivals??=Object.create(null))[key]=receipt;
+ else delete arrivals?.[key]
+}
 const unknownTracks=new Map();
 let flowMode=false,receiptTab='Waiting',listLimit=40;
 let audioContext=null,cueBuffers=null,currentCue=null,soundOn=true,scanningReceipt=false;
@@ -121,16 +130,26 @@ function openArrivalScanner(){
 }
 const receiptTabs=['Waiting','Received','Unknown'];
 for(const name of receiptTabs)$('show'+name).onclick=()=>{receiptTab=name;listLimit=40;renderArrivals()};
+let arrivalOverview;
 function overview(){
+ if(arrivalOverview)return arrivalOverview;
  // The progress counter excludes archived and cancelled parcels. Their tracks
  // are still recognised by the scanner without reopening them.
  const grouped=parcels(actual.filter(o=>!delivered(o)&&billable(o)));
  const received=[],waiting=[];
- for(const items of grouped)(receiptOf(items[0])?received:waiting).push(items);
- return {grouped,received,waiting}
+ let noCode=0;
+ for(const items of grouped){
+  if(receiptOf(items[0]))received.push(items);
+  else{waiting.push(items);if(!items[0].trackKey)noCode++}
+ }
+ return arrivalOverview={total:grouped.length,received,waiting,noCode}
 }
+let receiptFormat;
 function receiptTime(r){
- return new Date(r.stamp.replace(' ','T')+'Z').toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+ const date=new Date(r.stamp.replace(' ','T')+'Z');
+ if(Number.isNaN(date.getTime()))return date.toString();
+ receiptFormat??=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ return receiptFormat.format(date)
 }
 const arrivalFilters=listFilters('arrival',renderArrivals,{
  fields:[personField,chinaField,loadField],
@@ -138,8 +157,7 @@ const arrivalFilters=listFilters('arrival',renderArrivals,{
 });
 function renderArrivals(){
  if(!flowMode)return;
- const {grouped,received,waiting}=overview(),total=grouped.length,got=received.length;
- const noCode=waiting.filter(row=>!normal(row[0].tracking)).length;
+ const data=overview(),{total,received,waiting,noCode}=data,got=received.length;
  $('arrivalCount').textContent='Прибыло '+got+' из '+total;
  if(camera.open)cameraTitle();
  $('leftCount').textContent=total&&!waiting.length?'Всё на месте':'Осталось · '+waiting.length;
@@ -150,17 +168,24 @@ function renderArrivals(){
  const filters=arrivalFilters.read();
  // An unknown track has no linked purchase, recipient or price.
  arrivalFilters.host.classList.toggle('search-only',receiptTab==='Unknown');
- const pending=waiting.filter(row=>matchesGroup(row,filters));
- const arrived=received.filter(row=>matchesGroup(row,filters));
+ if(receiptTab==='Received'&&!data.ordered){
+  received.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
+  data.ordered=true
+ }
+ const filtering=filters.query||filters.filtered;
+ const pending=filtering?waiting.filter(row=>matchesGroup(row,filters)):waiting;
+ const arrived=filtering?received.filter(row=>matchesGroup(row,filters)):received;
  const unknown=[...unknownTracks].reverse().filter(([code])=>filterText(filters.query,code));
  for(const [i,name] of receiptTabs.entries()){
   const b=$('show'+name);b.setAttribute('aria-pressed',String(receiptTab===name));
   b.textContent=['Ожидаются','Прибыли','Не найдены'][i]+' · '+[pending.length,arrived.length,unknown.length][i]
  }
  const list=$('arrivalList');
- const rows=receiptTab==='Waiting'?pending:receiptTab==='Unknown'?unknown:
-  arrived.sort((a,b)=>receiptOf(b[0]).id-receiptOf(a[0]).id);
- if(receiptTab!=='Unknown')sortProducts(rows,filters.sort,items=>items);
+ let rows=receiptTab==='Waiting'?pending:receiptTab==='Unknown'?unknown:arrived;
+ if(receiptTab!=='Unknown'&&filters.sort!=='default'){
+  if(!filtering)rows=rows.slice();
+  sortProducts(rows,filters.sort,items=>items)
+ }
  if(!rows.length||receiptTab==='Unknown'){arrivalGallery.clear();list.replaceChildren()}
  else if(list.querySelector('.arrival-item,.empty'))list.replaceChildren();
  if(!rows.length){
@@ -188,7 +213,7 @@ const arrivalGallery=createGallery($('arrivalList'),({group,items})=>{
  if(!o.tracking)desc.prepend(el('small','no-track','Без трека'));
  if(receipt){
   desc.append(el('small','','Прибыла · '+receiptTime(receipt)));
-  if(parcelState(o)==='delivered'||!normal(o.tracking)){
+  if(parcelState(o)==='delivered'||!o.trackKey){
    body.append(el('small','',parcelState(o)==='delivered'?'Доставлена':'Изменить в покупках'));return row
   }
   const undo=el('button','undo-arrival','Снять отметку');
@@ -214,9 +239,11 @@ function scanFeedback(kind,title,code,detail=''){
 const changedTracks=new Set();
 let unknownChanged=false;
 function rememberArrival(key,r){
- const received=arrivals.has(key);
- if(r)arrivals.set(key,r);else arrivals.delete(key);
- if(parcelStatuses.has(key))parcelStatuses.set(key,r?'arrived':'transit');
+ arrivalOverview=null;
+ const received=arrivals&&Object.hasOwn(arrivals,key);
+ setReceipt(key,r);
+ if(parcelStatuses&&Object.hasOwn(parcelStatuses,key))parcelStatuses[key]=r?'arrived':'transit';
+ for(const o of trackItems(key))o.parcelStatus=null;
  changedTracks.add(key);
  if(!camera.open){flushScanLists();return}
  if(flowMode&&r&&!received&&matches(key).some(o=>!delivered(o)&&billable(o))){
@@ -229,9 +256,11 @@ function rememberArrival(key,r){
 function flushScanLists(){
  if(!changedTracks.size&&!unknownChanged)return;
  if(changedTracks.size){
+  invalidateStatement();
   for(const key of changedTracks)for(const o of matches(key))showReceipt(o);
   if(orderView.open&&currentOrder&&changedTracks.has(parcelKey(currentOrder)))refreshDetailStatus(currentOrder);
   changedTracks.clear();
+  if(peopleScope.value.startsWith('parcel:')||$('peopleChina').value==='pending')renderPeople();
   if($('orderSort').value==='arrival')$('orderSort').onchange();else update()
  }
  unknownChanged=false;
@@ -239,8 +268,9 @@ function flushScanLists(){
 }
 function showReceipt(o){
  if(!o.ui)return;
- const r=receiptOf(o);
  labelParcel(o.ui.badge,o);
+ if(!o.ui.arrival)return;
+ const r=receiptOf(o);
  o.ui.arrival.hidden=!r||delivered(o)||!billable(o);
  o.ui.arrival.textContent=r?'Прибыла · '+receiptTime(r):''
 }

@@ -1,0 +1,14 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$CARGO_ORIGIN} {
+	@bulk {
+		method GET
+		path / /api/state /api/pdd
+	}
+	encode @bulk zstd gzip
+	reverse_proxy {$CARGO_UPSTREAM:127.0.0.1:8777}
+}

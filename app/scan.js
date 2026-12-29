@@ -60,7 +60,21 @@ function stop(){
 }
 function switchPage(page){
  if(!$(page.toLowerCase()+'Page').hidden)return;
+ // Read the old viewport before changing panel visibility. On the first
+ // navigation there is no previous tab to scroll back to the top.
+ const opening=document.querySelector('main').hasAttribute('inert');
+ if(!opening){
+  const scroller=pageScroller();
+  if(scroller.scrollTop??window.scrollY)scroller.scrollTo(0,0)
+  // Saving scroll state can force layout. Keep the old panels in place
+  // for this read and preserve import hashes during the initial opening.
+  if(typeof history!=='undefined'){
+   const hash={Scan:flowMode?'#arrivals':'',Orders:'#orders',People:'#people',Freight:'#freight',Bank:'#statement'}[page];
+   if(location.hash!==hash)history.replaceState(null,'','/'+hash)
+  }
+ }
  stop();$('scanHint').textContent=helpText;
+ if(page==='Scan'&&scanPending)initial();
  if(page==='Scan'&&flowMode)renderArrivals();
  if(page==='Scan'&&!flowMode&&$('result').querySelector('.parcel-header'))lookup($('track').value,{reveal:false});
  if(page==='Freight'){renderLoads();refreshForm()}
@@ -70,31 +84,46 @@ function switchPage(page){
  if(page==='Bank'){
   if($('manualBank').hidden)refreshStatement();else drawChoices()
  }
- // Keep the active section on refresh. At startup the hash may still be
- // carrying the extension's import ID or the result of a just-completed import.
- if(typeof history!=='undefined'&&!document.querySelector('main').hasAttribute('inert')){
-  const hash={Scan:flowMode?'#arrivals':'',Orders:'#orders',People:'#people',Freight:'#freight',Bank:'#statement'}[page];
-  if(location.hash!==hash)history.replaceState(null,'','/'+hash)
- }
- if(pageOffset())pageScroller().scrollTo(0,0)
 }
 for(const id of ['Scan','Orders','People','Freight','Bank'])$('go'+id).onclick=()=>switchPage(id);
-const normal=code=>String(code||'').normalize('NFKC').toUpperCase().replace(/[\s-]/g,'');
-const tracks=new Map(),cancelledTracks=new Map();
-for(const o of orders){
- const key=normal(o.tracking);if(!key)continue;
- // Only use a cancelled import as a fallback when no paid order owns this code.
- if(cancelledImport(o)){cancelledTracks.set(key,o);continue}
- if(!tracks.has(key))tracks.set(key,[]);
- tracks.get(key).push(o);
+function normal(code){
+ const text=String(code||'');
+ return /[^A-Z0-9]/.test(text)?text.normalize('NFKC').toUpperCase().replace(/[\s-]/g,''):text
 }
-const matches=txt=>tracks.get(normal(txt))||[];
+// All panels need normalized keys for parcel status. Build the groups only
+// on the first scan or parcel lookup. Tracking changes reload the workspace.
+let tracks,scanPending=true;
+const cancelledTracks=new Map();
+for(const o of orders)o.trackKey=normal(o.tracking);
+function buildTrackIndex(items){
+ const index=new Map();
+ for(const o of items){
+  const key=o.trackKey;
+  if(!key)continue;
+  // Only use a cancelled import as a fallback when no paid order owns this code.
+  if(cancelledImport(o)){cancelledTracks.set(key,o);continue}
+  const group=index.get(key);
+  if(!group)index.set(key,o);
+  else if(Array.isArray(group))group.push(o);
+  else index.set(key,[group,o])
+ }
+ return index
+}
+const trackIndex=()=>tracks??=buildTrackIndex(orders);
+const matches=txt=>trackItems(normal(txt));
+function trackItems(key){
+ const group=trackIndex().get(key);
+ return Array.isArray(group)?group:group?[group]:[]
+}
 const helpText='Помести штрихкод целиком в рамку по горизонтали.';
 function message(title,text){
  const note=el('div','empty');
  const logo=document.querySelector('.brand svg').cloneNode(true);note.append(logo,el('strong','',title),el('p','',text));$('result').replaceChildren(note)
 }
-function initial(){message('Треков в списке · '+tracks.size,'Отсканируй посылку, проверь имя получателя и введи вес в граммах.')}
+function initial(){
+ message('Треков в списке · '+trackIndex().size,'Отсканируй посылку, проверь имя получателя и введи вес в граммах.');
+ scanPending=false
+}
 function focusWeight(input){
  input.focus({preventScroll:true});
  if(!compactScan?.matches||document.activeElement!==input)return;
@@ -139,7 +168,7 @@ function renderParcel(o){
  const edit=el('div','receiver'),label=el('label','','Кому отправить');
  const picker=recipientPicker('Получатель · '+o.title,whoKey(o),name=>{
   if(name===whoKey(o))return;
-  current.who=name;owner.textContent=name||'Не указан';
+  editInfo(o).who=name;owner.textContent=name||'Не указан';
   refreshLogistics();savedNotice('Получатель обновлён')
  });
  label.htmlFor=picker.box.querySelector('select').id='rec-'+o.id;
@@ -157,6 +186,8 @@ function renderParcel(o){
 }
 function lookup(raw,{reveal=true,scanned=false}={}){
  if(flowMode)setScanMode(false);
+ // A manual receipt may restore a lookup before the first page opens.
+ scanPending=false;
  const live=scanned&&!!feed&&camera.open;
  if(!live)stop();
  if(!live)$('scanEvent').hidden=true;
@@ -164,7 +195,7 @@ function lookup(raw,{reveal=true,scanned=false}={}){
  $('scanHint').textContent=scanned?'Штрихкод прочитан · '+normal(raw):helpText;
  if(!result.length){
   message(scanned?'Штрихкод прочитан':'Трек не найден',
-   normal(raw)+' · '+(tracks.size?'В покупках нет такого трека. Проверь номер или обнови заказы.':'В базе пока нет треков. Добавь заказы в разделе «Покупки».'));
+   normal(raw)+' · '+(trackIndex().size?'В покупках нет такого трека. Проверь номер или обнови заказы.':'В базе пока нет треков. Добавь заказы в разделе «Покупки».'));
   offerManual(normal(raw));
   return
  }
@@ -430,4 +461,3 @@ async function openCamera(mode,onCode=null){
 }
 window.addEventListener('pagehide',stop);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('lens').hidden){stop();$('scanHint').textContent=helpText}});
-initial();

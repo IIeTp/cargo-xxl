@@ -1,5 +1,9 @@
 const pdfTabs={Match:'Сопоставлены',Other:'Без пары',Refund:'Возвраты',Credit:'Зачисления',All:'Все'};
-const pdfDate=formatDay;
+const pdfDays=new Map();
+function pdfDate(day){
+ if(!pdfDays.has(day))pdfDays.set(day,formatDay(day));
+ return pdfDays.get(day)
+}
 const ledgerSum=list=>list.reduce((s,r)=>s+r.byn,0);
 const ledger=[...transactions.values()];
 for(const r of ledger)r.group=r.allocated?'Refund':r.byn>0?'Credit':r.items.length&&!r.partial?'Match':'Other';
@@ -20,23 +24,29 @@ function showStatement(){
  refreshStatement()
 }
 function drawStatementSummary(){
+ let first=ledger[0].date,last=first,spent=0,credited=0,debits=0,credits=0;
+ for(const r of ledger){
+  if(r.date<first)first=r.date;
+  if(r.date>last)last=r.date;
+  if(r.byn<0){spent-=r.byn;debits++}
+  else if(r.byn>0){credited+=r.byn;credits++}
+ }
  // The statement dates have no time zone. Keep the calendar day in every locale.
- const dates=ledger.map(r=>r.date).sort();
  const period=new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'});
- $('pdfPeriod').textContent=period.formatRange(new Date(dates[0]),new Date(dates.at(-1))).replace(/\s+г\.$/,'');
+ $('pdfPeriod').textContent=period.formatRange(new Date(first),new Date(last)).replace(/\s+г\.$/,'');
  const stats=$('statementStats');stats.replaceChildren();
- function metric(label,rows,sign){
+ function metric(label,total){
   const block=el('div');
-  block.append(el('small','',label),el('strong','',byn(sign*ledgerSum(rows))));
+  block.append(el('small','',label),el('strong','',byn(total)));
   stats.append(block)
  }
- const spent=ledger.filter(r=>r.byn<0),credits=ledger.filter(r=>r.byn>0);
- metric('Списания · '+spent.length,spent,-1);
- metric('Зачисления · '+credits.length,credits,1);
- $('netSpent').textContent=byn(-ledgerSum(ledger))
+ metric('Списания · '+debits,spent);
+ metric('Зачисления · '+credits,credited);
+ $('netSpent').textContent=byn(spent-credited)
 }
 const paymentLabels={exact:'Сумма и дата',repeat:'Равные списания',split:'Доля платежа',previous:'Дата по Минску'};
-const ledgerItems=r=>transactions.get(r.refundOf)?.items||r.items;
+const refundedPayment=r=>r.refundOf==null?undefined:transactions.get(r.refundOf);
+const ledgerItems=r=>refundedPayment(r)?.items||r.items;
 let visiblePurchases=[];
 function ledgerDay(r){
  const day=el('span','ledger-day',pdfDate(r.date));
@@ -60,7 +70,7 @@ function ledgerParcel(o){
 }
 function ledgerItem(r,o){
  const product=el('span','ledger-product'),day=ledgerDay(r);
- const original=transactions.get(r.refundOf),credit=refunds.get(r.id);
+ const original=refundedPayment(r),credit=refunds.get(r.id);
  const link=linkFor(o),split=link?.kind==='split',part=r.shares?.get(o.id);
  const {card:button,cover:photo,body}=parcelCard([o],{
   kind:'ledger-item ledger-row'+(r.byn>0?' credit':''),open:()=>showOrder(o,visiblePurchases),
@@ -152,34 +162,63 @@ function statementRow({r},item){
  row.append(ledgerDay(r),details,ledgerAmounts(r.byn,r.usd??r.cny,r.usd!=null));
  return row
 }
-// Search whole operations, keeping all shares and the original total together.
-let statementEntries=[];
+// Keep cards and their index across tab changes. Recipients, text, loads,
+// parcel state and price adjustments can change behind another tab.
+function invalidateStatement(){
+ statementEntries=[];visiblePayments=null
+}
 const ledgerGallery=createGroupedGallery($('statementRows'),statementRow,paymentBand);
-function statementSearch(r){
+function statementSearch({r,items}){
  const values=[bankLabel(r),r.date,r.posted,pdfDate(r.date),pdfDate(r.posted),byn(Math.abs(r.byn)),bankAmount(r)];
  if(r.partial)values.push(byn(r.available),'остаток');
  if(r.free>0)values.push(byn(r.free),'остаток');
  if(r.shares)values.push('возврат',byn(r.allocated),...[...r.shares.values()].map(part=>byn(part.share)));
  if(r.baseCny)values.push(yuan(r.baseCny),paymentFeeLabel(r));
- for(const o of ledgerItems(r)){
-  values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),o.caption);
+ for(const o of items){
+  values.push(orderSearchText(o),whoKey(o),o.carrier,loadFor(o)?.name,parcelLabel(parcelState(o)),chinaStatus(o,true),orderCaption(o));
   const link=linkFor(o);
   if(link?.kind==='split')values.push(byn(link.share),yuan(o.amount));
   values.push(paymentLabels[link?.kind])
  }
- const other=transactions.get(r.refundOf)||refunds.get(r.id);
+ const other=refundedPayment(r)||refunds.get(r.id);
  if(other)values.push(pdfDate(other.date),byn(Math.abs(other.byn)),bankAmount(other));
- return values.join(' ').toLocaleLowerCase('ru')
+ return values.join(' ').toLowerCase()
 }
+prepareSearch($('ledgerSearch'),()=>statementEntries,statementSearch);
 const ledgerFilters=listFilters('ledger',filterStatement,{
  fields:[personField,chinaField,loadField],
  sort:[['default','По выписке'],['new','Сначала новые'],['old','Сначала старые'],['price','Сначала крупные, BYN'],['low','Сначала мелкие, BYN']]
 });
+function displayPayments(matches){
+ const credit=pdfFilter==='Credit';
+ if(visiblePayments?.credit===credit&&visiblePayments.matches.length===matches.length&&
+  matches.every((entry,i)=>entry===visiblePayments.matches[i]))return;
+ visiblePayments={credit,matches};
+ const groups=[],purchases=new Set();
+ for(const entry of matches){
+  // Both sides of a refund can lead to the same purchase.
+  for(const item of entry.items)purchases.add(item);
+  // Only the summary is actionable in the credit tab. The summary and
+  // its items still count as one transaction in every tab and total.
+  if(entry.r.partial||entry.r.shares){
+   groups.push({r:entry.r,items:[]});
+   if(credit)continue
+  }
+  groups.push(entry)
+ }
+ ledgerGallery.set(groups);
+ visiblePurchases=[...purchases]
+}
 function filterStatement(){
+ if(!statementEntries.length)statementEntries=ledger.map(r=>({r,items:ledgerItems(r),search:null}));
  const filters=ledgerFilters.read(),{query,filtered,sort}=filters;
  const amount=query.replace(/^(\d+)\.(\d{1,2})$/,'$1,$2');
- const found=statementEntries.filter(({search,items})=>
-  (!query||search.includes(query)||search.includes(amount))&&(!filtered||items.some(o=>matchesOrder(o,filters))));
+ const found=statementEntries.filter(entry=>{
+  if(filtered&&!entry.items.some(o=>matchesOrder(o,filters)))return false;
+  if(!query)return true;
+  const search=entry.search??=statementSearch(entry);
+  return search.includes(query)||amount!==query&&search.includes(amount)
+ });
  const counts={All:found.length};
  for(const {r} of found){
   counts[r.group]=(counts[r.group]||0)+1;
@@ -193,16 +232,8 @@ function filterStatement(){
  const matches=pdfFilter==='All'?found:found.filter(({r})=>pdfFilter==='Credit'?r.free>0:r.group===pdfFilter);
  if(sort==='old'||sort==='new')matches.sort((a,b)=>(sort==='new'?-1:1)*a.r.date.localeCompare(b.r.date));
  sortByAmount(matches,sort,entry=>Math.abs(entry.r.byn));
+ displayPayments(matches);
  const rows=matches.map(entry=>entry.r);
- // A partially used debit has one actionable summary above its assigned
- // items. It still counts as a single transaction in every tab and total.
- ledgerGallery.set(matches.flatMap(entry=>{
-  if(!entry.r.partial&&!entry.r.shares)return [entry];
-  const summary={r:entry.r,items:[]};
-  return pdfFilter==='Credit'?[summary]:[summary,entry]
- }));
- // In “Все” both sides of a refund lead to the same purchase.
- visiblePurchases=[...new Set(rows.flatMap(ledgerItems))];
  const status=$('ledgerStatus');
  if(rows.length&&pdfFilter==='Match'){
   status.replaceChildren(el('span','','Списаний · '+rows.length+' · Позиций · '+visiblePurchases.length),
@@ -219,10 +250,7 @@ function filterStatement(){
   query||filtered?'По этому запросу операций нет.':'Нет операций в этой группе.'
 }
 function refreshStatement(){
- if(!ledger.length||$('statement').hidden||$('bankPage').hidden)return;
- statementEntries=ledger.map(r=>{
-  return {r,items:ledgerItems(r),search:statementSearch(r)}
- });
+ if(statementEntries.length||!ledger.length||$('statement').hidden||$('bankPage').hidden)return;
  filterStatement()
 }
 for(const id of Object.keys(pdfTabs))$('filter'+id).onclick=()=>{
@@ -235,7 +263,8 @@ $('showManual').onclick=()=>{
  startPayment(null);drawChoices()
 };
 $('returnStatement').onclick=showStatement;
-$('ledgerAdd').onclick=()=>{showManualPayment();drawChoices();$('statementFile').click()};
+$('ledgerAdd').onclick=$('pickStatement').onclick;
+const noNewPayments='Новых операций нет. Сверка выполнена повторно.';
 $('statementFile').onchange=async()=>{
  const file=$('statementFile').files[0];if(!file)return;
  $('statementFile').value='';
@@ -251,6 +280,12 @@ $('statementFile').onchange=async()=>{
    return
   }
   const data=await result.json();
+  if(data.added===0&&result.headers?.get('X-Cargo-Unchanged')==='1'){
+   message.textContent='';
+   showStatement();
+   notify(noNewPayments);
+   return
+  }
   location.replace('/#statement-'+data.added);
   location.reload()
  }catch{
@@ -262,7 +297,7 @@ if(typeof location!=='undefined'&&/^#statement(?:-\d+|-refunds|-credits)?$/.test
  const added=location.hash.match(/^#statement-(\d+)$/)?.[1];
  switchPage('Bank');
  if(added){
-  notify(added==='0'?'Новых операций нет. Сверка выполнена повторно.':'Добавлено операций · '+added+' · Цены в покупках обновлены');
+  notify(added==='0'?noNewPayments:'Добавлено операций · '+added+' · Цены в покупках обновлены');
   history.replaceState(null,'','/#statement')
  }
 }
